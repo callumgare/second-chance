@@ -110,7 +110,10 @@ struct NancyDrewQuitScenario {
         let screen = CGDisplayBounds(CGMainDisplayID())
         CGWarpMouseCursorPosition(CGPoint(x: screen.minX + 2, y: screen.midY))
 
-        let environment = ["SECOND_CHANCE_PUPPET_DIR": directory, "SECOND_CHANCE_APP_SUPPORT_DIR": directory + "/data"]
+        // Muted, its sound still measured, unless whoever started this said
+        // SECOND_CHANCE_MUTE=0 (docs/testing.md#muted).
+        let environment = ["SECOND_CHANCE_PUPPET_DIR": directory, "SECOND_CHANCE_APP_SUPPORT_DIR": directory + "/data",
+                           WrappMute.variable: ProcessInfo.processInfo.environment[WrappMute.variable] ?? "1"]
         let launchedAt = Date()
         guard let app = ProcessControl.launch(appPath: wrapp.appPath, arguments: options.debugMode ? ["--debug"] : [],
                                               environment: environment) else {

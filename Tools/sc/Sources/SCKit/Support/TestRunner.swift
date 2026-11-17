@@ -155,7 +155,7 @@ struct TestRunner {
 
     func integration(
         games requested: [CatalogGame], sources: [IntegrationSource] = [.disk], refresh: WrappRefresh, wrappsDir: URL,
-        ignoreLoad: Bool = false, keepFailedBuilds: Bool = false, buildConcurrency: Int = 1, diskMargin: Double = 10,
+        ignoreLoad: Bool = false, keepFailedBuilds: Bool = false, sound: Bool = false, buildConcurrency: Int = 1, diskMargin: Double = 10,
         keepRecordings: Bool = false, vm: TestVM.Prepared? = nil, stamp: String
     ) async throws -> TestRun {
         let games = requested.isEmpty ? Catalog.games : requested
@@ -219,6 +219,9 @@ struct TestRunner {
         if refresh != .full { env["TEST_RUNNER_SKIP_BUILD"] = "1" }
         if ignoreLoad { env["TEST_RUNNER_IGNORE_LOAD"] = "1" }
         if keepFailedBuilds { env["TEST_RUNNER_SECOND_CHANCE_KEEP_FAILED_BUILD"] = "1" }
+        // Muted unless asked: the builds' Wine programs inherit it from the
+        // test host, and WrappPuppeteer passes it on to each wrapp it starts.
+        env["TEST_RUNNER_SECOND_CHANCE_MUTE"] = sound ? "0" : "1"
         env.merge(Self.recordingEnvironment(keepRecordings: keepRecordings)) { _, new in new }
         if keepRecordings && vm != nil {
             ui.warning("--keep-recordings keeps nothing from a VM: WrappPuppeteer doesn't record the screen there.")

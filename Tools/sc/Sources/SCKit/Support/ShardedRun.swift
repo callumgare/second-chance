@@ -626,6 +626,7 @@ struct ShardCoordinator: Sendable {
         if let count = integration.buildConcurrency { arguments += ["--build-concurrency", "\(count)"] }
         if integration.ignoreLoad { arguments.append("--ignore-load") }
         if integration.keepFailedBuilds { arguments.append("--keep-failed-builds") }
+        if integration.sound { arguments.append("--sound") }
         if integration.keepRecordings { arguments.append("--keep-recordings") }
         // Always this Mac's build, sent by the sync: a test user has no
         // signing certificate to build the app with.

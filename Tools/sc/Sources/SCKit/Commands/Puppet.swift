@@ -92,7 +92,12 @@ struct PuppetStartCommand: AsyncParsableCommand {
         if let existing = try? PuppetSession.load(name), existing.isRunning {
             throw SCError("\(name) is already running \(existing.app).", hints: ["Stop it first: sc puppet stop \(name)"])
         }
-        let debugEffect = try debug.effect()
+        var debugEffect = try debug.effect()
+        // A puppet session is muted unless `--debug sound` (or the caller's
+        // SECOND_CHANCE_MUTE) says otherwise: docs/testing.md#muted.
+        if debugEffect.environment["SECOND_CHANCE_MUTE"] == nil {
+            debugEffect.environment["SECOND_CHANCE_MUTE"] = ProcessInfo.processInfo.environment["SECOND_CHANCE_MUTE"] ?? "1"
+        }
         try PuppetSession.clearFolder(name, keepingSaves: keepSaves)
         let app: URL
         var program: [String]?
@@ -258,6 +263,11 @@ struct PuppetServeCommand: AsyncParsableCommand {
             environment["HOME"] = puppet.home.path
             environment["DYLD_INSERT_LIBRARIES"] = helper
             environment["PUPPET_CONTROL_EXE"] = URL(fileURLWithPath: command[0]).lastPathComponent
+            // No wrapp to set SDL's driver, as one does when muted.
+            if environment["SECOND_CHANCE_MUTE"] == "1" {
+                environment["SDL_AUDIODRIVER"] = "dummy"
+                environment["SDL_AUDIO_DRIVER"] = "dummy"
+            }
             process.currentDirectoryURL = URL(fileURLWithPath: command[0]).deletingLastPathComponent()
         } else {
             process.executableURL = URL(fileURLWithPath: puppet.app).appendingPathComponent("Contents/MacOS/WrappTemplate")

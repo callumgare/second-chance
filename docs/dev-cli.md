@@ -253,6 +253,8 @@ They map onto the app's and wrapp's own switches:
 | `no-prestart-desktop`     | `SECOND_CHANCE_PRESTART_DESKTOP=0`    |           |               | ✓           |
 | `no-diagnostics`          | `SECOND_CHANCE_DIAGNOSTICS=0`         |           |               | ✓           |
 | `slow-start=<seconds>`    | `SECOND_CHANCE_DIAG_SLOW_SECONDS`     |           |               | ✓           |
+| `mute`                    | `SECOND_CHANCE_MUTE=1`                | ✓         | ✓             | ✓           |
+| `sound`                   | `SECOND_CHANCE_MUTE=0`                |           |               | ✓           |
 | `reporting`               | `SECOND_CHANCE_REPORTING=1`           | ✓         | ✓             | ✓           |
 
 The table lives in one place, `DebugOption.all` in
@@ -1090,7 +1092,8 @@ test would script it. `sc puppet start <name> --wrapp <app>` starts a server
 (a LaunchAgent in this user's GUI session), which holds the screen lease,
 starts the wrapp with WrappPuppeteer's in-process helper armed
 ([wine-in-process-helpers.md](wine-in-process-helpers.md#puppet-control)),
-gets past its save warning, and stops it when asked (`stop`), when it's been
+gets past its save warning, muted unless started with `--debug sound`
+([testing.md](testing.md#muted)), and stops it when asked (`stop`), when it's been
 idle (`--idle`, 10 minutes) or after `--max` (2 hours). Stopping asks the game
 to quit, then ends the wrapp and anything left in its Wine prefix
 (`WineServer.kill`), and says when the screen was held. Each session keeps

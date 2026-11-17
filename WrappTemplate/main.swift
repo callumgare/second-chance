@@ -46,7 +46,7 @@ func main() {
     appNapOff = ProcessInfo.processInfo.beginActivity(
         options: .userInitiatedAllowingIdleSystemSleep, reason: "Watching over the game while it runs")
     // Before any Wine process starts, so that every one inherits them.
-    for (name, value) in Wine.wrappSessionVariables() {
+    for (name, value) in Wine.wrappSessionVariables().merging(WrappMute.wrappVariables()) { $1 } {
         setenv(name, value, 1)
     }
 

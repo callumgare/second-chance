@@ -15,7 +15,7 @@ wrapp does not have:
 | Cocoa start wait | `Packages/Modules/wine/InProcessHelpers/cocoa_start_wait.m` | Lets each Wine program's Mac driver wait for its main thread to start Cocoa beyond Wine's 5 s, which a fully loaded Mac runs out, leaving the program with no display driver for good | Nothing: every Wine process, unless its Wine has the fix ([below](#cocoa-start-wait)) | `SECOND_CHANCE_COCOA_START_WAIT=0` |
 | Hidden windows | `Packages/Modules/wine/InProcessHelpers/hidden_windows.m` | Keeps Big Fish's Game Manager's windows and Dock icon off the screen, but while the person signs in | `HIDDEN_WINDOWS_EXE`, set on the Game Manager; `*` for everything it runs during a build ([below](#hidden-windows)) | — |
 | Puppet control | `Packages/Modules/wine/InProcessHelpers/puppet_control.m` | Lets the integration tests' WrappPuppeteer capture and click the game window | `PUPPET_CONTROL_EXE`, set only when `SECOND_CHANCE_PUPPET_DIR` is | — (never armed for players) |
-| Audio levels | `Packages/Modules/wine/InProcessHelpers/audio_levels.m` | Measures how loud the game is from the samples it hands Core Audio, for puppet control's `audio`, so a test can tell a game whose sound works from one playing silence | As puppet control is, in a Wine game only ([below](#audio-levels)) | — (never armed for players) |
+| Audio levels | `Packages/Modules/wine/InProcessHelpers/audio_levels.m` | Measures how loud the game is from the samples it hands Core Audio, for puppet control's `audio`, so a test can tell a game whose sound works from one playing silence; and, muted, silences them once measured | As puppet control is, in a Wine game only ([below](#audio-levels)); muting by `SECOND_CHANCE_MUTE=1`, in every Wine process ([muting](#muting)) | — (never armed for players) |
 | Virtual pointer | `Packages/Modules/wine/InProcessHelpers/virtual_pointer.m` | Shows the game (Wine, or ScummVM) a pointer that goes where it's put, in a login where the Mac's can't be moved (a test session), so puppet control's clicks land | As puppet control is, and only once a warp is seen not to move the pointer ([below](#virtual-pointer)) | — (never armed for players) |
 
 ## How they get into the game process
@@ -1563,6 +1563,20 @@ the driver. The scenario action `expect-sound` uses it
 ([testing.md](testing.md#scenarios)), and `sc puppet audio` asks it first,
 falling back to the tap when it can't answer
 ([dev-cli.md](dev-cli.md#puppet-sessions)).
+
+### Muting
+
+**A test's games are muted, their sound still measured.** With
+`SECOND_CHANCE_MUTE=1` in its environment, which a Wine program passes on to
+those it starts, every Wine process wraps `winecoreaudio.so` the same way,
+puppet control or not, and the wrapper zeroes each buffer once it has
+measured it (when it measures at all), marking it
+`kAudioUnitRenderAction_OutputIsSilence`. Wine and the game see nothing
+change: the buffers are taken at the same pace, so the game plays as it would
+heard, and `expect-sound` still hears what it played. It says
+`second-chance-helper[AudioLevels] notice: muting the program's sound in
+winecoreaudio.so` once it has wrapped the driver. Who sets the switch, and how
+to hear a test's games, is in [testing.md](testing.md#muted).
 
 **ScummVM and DOSBox aren't measured yet.** Both play through SDL's Core
 Audio backend, which (SDL 2) opens an `AudioQueue` with

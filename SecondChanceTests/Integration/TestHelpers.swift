@@ -493,7 +493,9 @@ enum AppPuppetRunner {
                 arguments: [wrappURL.path, "--max-runtime", String(Int(Self.maxRuntime)), "--exit-code-file", exitCodeFile.path,
                             "--parent-pid", String(getpid()), "--screen-recording", screenRecording.path]
                     + recordingLimitArguments + extraArguments,
-                environment: ["SECOND_CHANCE_LOG_FILE": puppeteerLogFile.path],
+                // Muted unless the run says otherwise (`sc test integration --sound`).
+                environment: ["SECOND_CHANCE_LOG_FILE": puppeteerLogFile.path,
+                              WrappMute.variable: ProcessInfo.processInfo.environment[WrappMute.variable] ?? "1"],
                 exitCodeFile: exitCodeFile
             )
 

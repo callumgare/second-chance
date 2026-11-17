@@ -1214,6 +1214,28 @@ cursor in the middle and at the left edge alike, where a 2560x1440 display
 without a notch gives 0.023, so the window's shape counted and the sprite
 didn't.
 
+### Muted
+
+**Whatever a test runs is muted**, so a test session's games and installers
+aren't heard over the Mac's speakers, which every login on a Mac shares.
+`sc test integration` gives the test host `SECOND_CHANCE_MUTE=1`, which the
+builds' Wine programs inherit and the test passes on to WrappPuppeteer;
+WrappPuppeteer gives it to each wrapp it starts (`1` when it was given none),
+and `sc puppet start` to its session. A wrapp with it set mutes what it runs
+(`WrappMute`):
+
+- a Wine program through the audio levels helper, which zeroes its sound
+  once it has measured it, so `expect-sound` still hears what the game played
+  ([wine-in-process-helpers.md](wine-in-process-helpers.md#muting));
+- ScummVM, DOSBox and Basilisk II through SDL's dummy audio driver
+  (`SDL_AUDIODRIVER`, and SDL 3's `SDL_AUDIO_DRIVER`), which takes the sound
+  at a real driver's pace and plays it nowhere. `sc puppet audio` can't tap
+  one muted (it says so).
+
+To hear them: `sc test integration --sound`, `sc puppet start … --debug sound`
+(either sets `SECOND_CHANCE_MUTE=0`). `--debug mute` mutes `sc app run`,
+`sc wrapp build` and `sc wrapp run`. A player's wrapp never has it.
+
 ## Testing in a VM
 
 `sc test integration --vm <name>` launches each game in a

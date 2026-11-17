@@ -41,6 +41,13 @@ struct IntegrationOptions: ParsableArguments {
                              discussion: "Each is the build's working folder in the temporary folder, gigabytes for a Wine game, left until removed by hand."))
     var keepFailedBuilds = false
 
+    @Flag(help: ArgumentHelp(
+        "Let the games be heard.",
+        discussion: "Normally every program a test builds or launches is muted (SECOND_CHANCE_MUTE=1, docs/testing.md#muted), "
+            + "its sound still measured for the checks that listen for it."
+    ))
+    var sound = false
+
     @Option(help: ArgumentHelp(
         "How many games to build at once. Games still launch one at a time. Defaults to one per four performance cores.",
         discussion: "Builds also wait for disk: each reserves what its game's build took last time (or an estimate), "
@@ -192,7 +199,7 @@ struct TestAllCommand: AsyncParsableCommand {
         let integrationRun = try await integration.withVM(session) { vm in
             try await runner.integration(
                 games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
-                ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds,
+                ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
                 buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
                 keepRecordings: integration.keepRecordings, vm: vm, stamp: stamp
             )
@@ -340,7 +347,7 @@ struct TestIntegrationCommand: AsyncParsableCommand {
         let run = try await integration.withVM(session) { vm in
             try await runner.integration(
                 games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
-                ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds,
+                ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
                 buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
                 keepRecordings: integration.keepRecordings, vm: vm, stamp: stamp
             )

@@ -159,6 +159,15 @@ struct DebugOptionTests {
         #expect(try DebugOption.resolve(["skip-installer"], for: .app).arguments == ["--skip-installer"])
     }
 
+    @Test("mute silences any program; sound unmutes a puppet session")
+    func muteAndSound() throws {
+        for target in [DebugTarget.app, .wrappBuild, .wrapp] {
+            #expect(try DebugOption.resolve(["mute"], for: target).environment == ["SECOND_CHANCE_MUTE": "1"])
+        }
+        #expect(try DebugOption.resolve(["sound"], for: .wrapp).environment == ["SECOND_CHANCE_MUTE": "0"])
+        #expect(throws: ValidationError.self) { try DebugOption.resolve(["sound"], for: .app) }
+    }
+
     @Test("Every option is offered to at least one program, with help")
     func tableIsComplete() {
         for option in DebugOption.all {

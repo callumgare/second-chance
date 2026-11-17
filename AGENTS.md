@@ -598,6 +598,9 @@ direct assignment.
   `SECOND_CHANCE_WINE_SYNC=esync` or `none` turns off Wine's msync, or msync
   and esync both, so every wait goes through wineserver — for every Wine
   program, the build's too.
+  `SECOND_CHANCE_MUTE=1` silences whatever a wrapp or build runs, its
+  sound still measured; every test run sets it unless told `--sound`
+  ([docs/testing.md](docs/testing.md#muted)).
   `SECOND_CHANCE_UPDATES=1` turns on the update checks a Debug build leaves
   off — Second Chance's own, and a wrapp's look for a newer Second Chance
   when its launch fails ([docs/updates.md](docs/updates.md)) — and

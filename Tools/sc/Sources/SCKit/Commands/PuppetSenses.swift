@@ -243,6 +243,10 @@ struct PuppetAudioCommand: AsyncParsableCommand {
             show(measured.levels, session: session)
             return
         }
+        if puppet.debugEnvironment?["SECOND_CHANCE_MUTE"] == "1" {
+            throw SCError("\(name) is muted, so a tap would hear nothing, and its helper can't measure its sound.",
+                          hints: ["Start it again with --debug sound to listen to it: sc puppet stop \(name), then sc puppet start … --debug sound"])
+        }
         let signer = try await AudioTapApp.ensure(repo: session.repo.root, ui: session.ui)
         var permission = try await AudioTapApp.run(["check"]).lines.first ?? ""
         if permission == "permission unknown" {

@@ -31,6 +31,11 @@
 //  PUPPET_CONTROL_EXE: WrappPuppeteer or `sc puppet` started the wrapp), never
 //  for players. See docs/wine-in-process-helpers.md#audio-levels.
 //
+//  It also mutes: with SECOND_CHANCE_MUTE=1, in any Wine process, the same
+//  wrapper zeroes every buffer once it's measured, so a test can check the
+//  game's sound without anyone hearing it. See
+//  docs/wine-in-process-helpers.md#muting.
+//
 //  Built into in_process_helpers.dylib by build-in-process-helpers.sh.
 //
 
@@ -69,6 +74,10 @@ static const double kSquareUnit = 16777216.0;
 
 static LevelWindow gWindows[kWindowCount];
 static double gTicksPerSecond;
+/// Set once, before winecoreaudio.so arrives: whether to measure (under
+/// puppet control) and whether to silence what's played (SECOND_CHANCE_MUTE).
+static BOOL gMeasuring;
+static BOOL gMuting;
 static uint64_t gStartTicks;
 
 static uint64_t currentWindow(void) {
@@ -180,11 +189,25 @@ static _Atomic uint64_t gBuffers;
 typedef OSStatus (*SetPropertyFunction)(AudioUnit, AudioUnitPropertyID, AudioUnitScope, AudioUnitElement, const void *, UInt32);
 static SetPropertyFunction gSetProperty;
 
+static void measure(Stream *stream, const AudioUnitRenderActionFlags *flags, const AudioBufferList *data);
+
 static OSStatus measuringRender(void *refCon, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *time,
                                 UInt32 bus, UInt32 frames, AudioBufferList *data) {
     Stream *stream = refCon;
     OSStatus status = stream->callback(stream->refCon, flags, time, bus, frames, data);
     if (status != noErr || !data) return status;
+    if (gMeasuring) measure(stream, flags, data);
+    if (gMuting) {
+        for (UInt32 b = 0; b < data->mNumberBuffers; b++) {
+            if (data->mBuffers[b].mData) memset(data->mBuffers[b].mData, 0, data->mBuffers[b].mDataByteSize);
+        }
+        if (flags) *flags |= kAudioUnitRenderAction_OutputIsSilence;
+    }
+    return status;
+}
+
+/// One buffer's levels, as Wine wrote it, into the window it ends in.
+static void measure(Stream *stream, const AudioUnitRenderActionFlags *flags, const AudioBufferList *data) {
     atomic_fetch_add_explicit(&gBuffers, 1, memory_order_relaxed);
     SampleFormat format = (SampleFormat)atomic_load_explicit(&stream->format, memory_order_relaxed);
     size_t size = bytesPerSample(format);
@@ -207,7 +230,6 @@ static OSStatus measuringRender(void *refCon, AudioUnitRenderActionFlags *flags,
     // NaN or worse from a bad format would poison the window.
     if (!(peak >= 0) || peak > 1000) peak = 0;
     addLevels(peak, sumSquares, samples);
-    return status;
 }
 
 static Stream *streamFor(AudioUnit unit) {
@@ -272,16 +294,20 @@ static void imageAdded(const struct mach_header *header, intptr_t slide) {
     int replaced = replaceImageImport((const struct mach_header_64 *)header, (void *)AudioUnitSetProperty, (void *)measuringSetProperty);
     if (replaced > 0) {
         atomic_store(&gHooked, 1);
-        helperReport("AudioLevels", "notice", "measuring the game's sound in winecoreaudio.so");
-    } else {
+        if (gMeasuring) helperReport("AudioLevels", "notice", "measuring the game's sound in winecoreaudio.so");
+        if (gMuting) helperReport("AudioLevels", "notice", "muting the program's sound in winecoreaudio.so");
+    } else if (gMeasuring) {
         helperReport("AudioLevels", "warning", "couldn't redirect winecoreaudio.so's AudioUnitSetProperty; the game's sound can't be measured");
+    }
+    if (replaced <= 0 && gMuting) {
+        helperReport("AudioLevels", "warning", "couldn't redirect winecoreaudio.so's AudioUnitSetProperty; the program's sound isn't muted");
     }
 }
 
 #pragma mark - Reading them back
 
 int audioLevelsArmed(void) {
-    return gTicksPerSecond > 0;
+    return gMeasuring;
 }
 
 NSString *audioLevelsListen(double seconds) {
@@ -327,15 +353,23 @@ NSString *audioLevelsListen(double seconds) {
 __attribute__((constructor))
 static void audioLevelsInit(void) {
     gLog = os_log_create("com.secondchance.gamewrapper", "AudioLevels");
-    // Armed as puppet_control.m is: `*` arms it in every process.
+    // Measuring arms as puppet_control.m does: `*` arms it in every process.
+    // Muting arms in every Wine process that has SECOND_CHANCE_MUTE=1, which
+    // a Wine program passes on to those it starts.
     const char *directory = getenv("SECOND_CHANCE_PUPPET_DIR");
     const char *exe = getenv("PUPPET_CONTROL_EXE");
+    const char *mute = getenv("SECOND_CHANCE_MUTE");
     BOOL everywhere = exe && strcmp(exe, "*") == 0;
-    if (!directory || !*directory || !(everywhere || processRunsExeNamedBy("PUPPET_CONTROL_EXE"))) return;
+    BOOL measuring = directory && *directory && (everywhere || processRunsExeNamedBy("PUPPET_CONTROL_EXE"));
+    BOOL muting = mute && strcmp(mute, "1") == 0;
+    if (!measuring && !muting) return;
     // A ScummVM wrapp loads this dylib into scummvm, which plays through SDL,
     // not winecoreaudio.so: nothing to wrap there (the docs say what would
-    // be). In Wine, winemac.so is what loaded this dylib.
+    // be; the wrapp mutes it through SDL). In Wine, winemac.so is what loaded
+    // this dylib.
     if (!loadedImageNamed("winemac.so", NULL, NULL)) return;
+    gMeasuring = measuring;
+    gMuting = muting;
     mach_timebase_info_data_t timebase;
     mach_timebase_info(&timebase);
     gTicksPerSecond = 1e9 * (double)timebase.denom / (double)timebase.numer;
