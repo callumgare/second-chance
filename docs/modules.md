@@ -503,8 +503,10 @@ builds. Wine's:
   cache for each copy of them
   ([wrapp-launch.md](wrapp-launch.md#gstreamers-plugin-cache)).
 - The Mac driver (`winemac.so`) gets a weak dependency on the in-process
-  helpers, and Sikarugir's `wineserver`, which asks for `@rpath/libinotify`,
-  a run path to `Frameworks` (a WineHQ build's has its own, and no room for
+  helpers, unless the version `has:` `plugin-hook`, whose driver loads them
+  from `WINEMAC_PLUGINS` and is left as it came; and Sikarugir's
+  `wineserver`, which asks for `@rpath/libinotify`, a run path to
+  `Frameworks` (a WineHQ build's has its own, and no room for
   another). Both are load commands written into the file's header
   padding (`MachOPatch`), as `install_name_tool` would, which only comes
   with Xcode's tools. Every other Wine program finds the frameworks through
@@ -834,6 +836,7 @@ module's data directly. The wine module's names:
 | `cocoa-start-wait` | Wine waits for a program's main thread to start Cocoa for as long as it takes | the [cocoa start wait](wine-in-process-helpers.md#cocoa-start-wait) helper |
 | `rosetta-fs-addr32` | Wine emulates an `fs:` access with the 0x67 prefix, which Rosetta faults on | with `rosetta-softice-probes` too, the [Rosetta fault fix](big-fish.md#armadillo-under-rosetta) to its ntdll when the engine is prepared |
 | `rosetta-softice-probes` | Wine skips the Windows 9x SoftICE probes (`int 68h`, `int 41h`) Armadillo makes | as above |
+| `plugin-hook` | Wine's Mac driver loads each dylib `WINEMAC_PLUGINS` names (`:`-separated, or its `Plugins` value), in `macdrv_init`, before Cocoa starts | preparing the engine leaves `winemac.so` unpatched; `Wine` sets `WINEMAC_PLUGINS` to the in-process helpers ([how they load](wine-in-process-helpers.md#how-they-load)) |
 | `gdi-scaled-centred` | Wine 11's Mac driver puts a GDI picture win32u scaled up from an emulated mode at the window's rect, with black bars, in the window's own surface rather than a client view | nothing stands down; [native fullscreen](wine-in-process-helpers.md#mode-scaling) takes such a window, which has no client view to recognise it by, into a Space |
 
 Only Sikarugir's 10.0_8 has any of these so far (`msync`). A name is added

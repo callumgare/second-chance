@@ -28,9 +28,23 @@ WrappTemplate target — add any new source to that phase's input files too, or
 edits to it won't rebuild), so every wrapp's launcher carries it, and the
 launcher's revision hashes their source. `DYLD_INSERT_LIBRARIES` can't load them: wine-preloader reaches
 its entry point before dyld runs initializers, so an inserted dylib is mapped
-but its constructor never runs. Instead preparing Wine (`WineBuild.prepare`,
-[modules.md](modules.md#engine-packages)) gives Wine's Mac driver,
-`winemac.so`, a weak dependency on the dylib (`MachOPatch`). The header
+but its constructor never runs. Instead the Mac driver loads them, one of
+two ways ([how they load](#how-they-load)).
+
+### How they load
+
+A Wine whose module.yaml `has:` `plugin-hook` (wine-mac-builds' macfixes
+builds that carry its patch) loads each dylib `WINEMAC_PLUGINS` names, in
+`macdrv_init`, after the driver has read its options and before Cocoa
+starts, in every process that loads the driver. `Wine` sets it to the
+helpers in the tree's or wrapp's `Contents/Frameworks` whenever they're
+there (`pluginVariables`), and preparing such a Wine leaves `winemac.so` as
+it came.
+
+Any other Wine has its `winemac.so` given a weak dependency on the dylib when
+it is prepared (`WineBuild.prepare`, `MachOPatch`,
+[modules.md](modules.md#engine-packages)), relative to the driver so it
+survives the wrapp being moved, and ignores `WINEMAC_PLUGINS`. The header
 comment of `native_fullscreen.m` has the details.
 
 Every process that talks to the Mac driver loads `winemac.so` — `explorer.exe`

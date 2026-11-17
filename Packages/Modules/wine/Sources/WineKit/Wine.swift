@@ -62,6 +62,28 @@ nonisolated public struct Wine: Sendable {
         /// Wine waits for Cocoa to start for as long as it takes, so the
         /// cocoa start wait helper stands down.
         public static let cocoaStartWait = "cocoa-start-wait"
+        /// The Mac driver loads each dylib `WINEMAC_PLUGINS` names, so
+        /// preparing the engine leaves `winemac.so` unpatched and the
+        /// in-process helpers come in that way (`pluginVariables`).
+        public static let pluginHook = "plugin-hook"
+    }
+
+    /// The in-process helpers, which a build's Wine executor lays into a
+    /// tree's Frameworks and every wrapp's launcher carries.
+    static let helpersName = "in_process_helpers.dylib"
+
+    /// `WINEMAC_PLUGINS`, naming the in-process helpers wherever they are:
+    /// a Mac driver with the plugin hook loads them from it, before Cocoa
+    /// starts, in every process that loads the driver. It's set whatever
+    /// the engine (a build's tree doesn't know its engine's `has:`): a
+    /// driver without the hook ignores it, and had a weak dependency on the
+    /// helpers written into it instead when it was prepared, which one with
+    /// the hook doesn't, so the helpers are never loaded twice
+    /// (docs/wine-in-process-helpers.md#how-they-load).
+    var pluginVariables: [String: String] {
+        let helpers = frameworksDir.appendingPathComponent(Self.helpersName)
+        guard FileManager.default.fileExists(atPath: helpers.path) else { return [:] }
+        return ["WINEMAC_PLUGINS": helpers.path]
     }
 
     /// The variables Second Chance sets for Wine, and only those.
@@ -123,6 +145,7 @@ nonisolated public struct Wine: Sendable {
             "DOTNET_EnableWriteXorExecute": "0"
         ].merging(mayHaveMsync ? Self.syncVariables() : [:]) { $1 }
             .merging(engineHasVariables) { $1 }
+            .merging(pluginVariables) { $1 }
             .merging(sessionVariables) { ours, _ in ours }
     }
 

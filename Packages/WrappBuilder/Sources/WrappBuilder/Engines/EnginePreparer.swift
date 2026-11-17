@@ -159,6 +159,9 @@ nonisolated extension WineBuild {
     /// What a version must have (`has:`) for its ntdll to need no
     /// `RosettaFaultFix`: both the faults the patch deals with.
     static let rosettaFaultsFixed: Set<String> = ["rosetta-fs-addr32", "rosetta-softice-probes"]
+    /// What a version must have (`has:`) for its Mac driver to load the
+    /// in-process helpers from `WINEMAC_PLUGINS` rather than being patched to.
+    static let pluginHook = "plugin-hook"
 
     /// Sikarugir's Wine (`wine`) in `SharedSupport/wine`, and the frameworks
     /// of its wrapper template (`wineskin`) in `Frameworks`: its Mac driver
@@ -223,8 +226,14 @@ nonisolated extension WineBuild {
             if try MachOPatch.addRunPath(program, path: frameworksRunPath) { toSign.append(program) }
         }
 
+        // A Mac driver with the plugin hook loads the helpers from
+        // `WINEMAC_PLUGINS` (`Wine`), and is left as it came, signature and all.
         let driver = wine.appendingPathComponent("lib/wine/x86_64-unix/winemac.so")
-        if try MachOPatch.addWeakDylib(driver, reference: helpersReference) { toSign.append(driver) }
+        if job.has.contains(pluginHook) {
+            logger.notice("[Engine] This Wine's Mac driver loads plugins: it isn't patched to load the in-process helpers")
+        } else if try MachOPatch.addWeakDylib(driver, reference: helpersReference) {
+            toSign.append(driver)
+        }
 
         // Rosetta 2 raises faults Windows wouldn't for two things the DRM on
         // Big Fish's games (Armadillo) does: an fs: access with the 0x67
