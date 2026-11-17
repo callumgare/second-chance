@@ -23,6 +23,10 @@
   why: >-
     A game's music played through Windows' media stack, stopped as the game
     quits: Iji logs it on every quit from its own menu.
+- pattern: ":err:quartz:BaseMemAllocator_Decommit Waiting"
+  why: >-
+    The same media stack waiting for its buffers back as it stops, as the
+    game quits: Iji logs it just before the send_buffer line on Wine 11.
 - pattern: ":err:dmsynth:synth_sink_render_thread WaitForMultipleObjects returned 0"
   why: >-
     Wine 10's DirectMusic synthesiser stopping as it should, as a game quits:
@@ -31,6 +35,10 @@
   why: >-
     The synthesiser falling behind for a moment: a click in the sound, not a
     failure.
+- pattern: ":err:dmsynth:synth_sink_wait_write Underrun detected"
+  why: >-
+    The same on Wine 11, which renamed the function: Iji logs it while
+    loading its sounds.
 - pattern: ":err:ddraw:ddraw_surface_update_frontbuffer Failed to blit to/from screen"
   why: >-
     DirectDraw drawing to a window that's changing size or closing: Webmaster

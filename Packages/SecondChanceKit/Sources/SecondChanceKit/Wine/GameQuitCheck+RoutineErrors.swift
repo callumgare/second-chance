@@ -29,12 +29,18 @@ nonisolated extension GameQuitCheck {
         // A game's music played through Windows' media stack, stopped as the
         // game quits: Iji logs it on every quit from its own menu.
         ":err:quartz:send_buffer Failed to get a sample",
+        // The same media stack waiting for its buffers back as it stops, as the
+        // game quits: Iji logs it just before the send_buffer line on Wine 11.
+        ":err:quartz:BaseMemAllocator_Decommit Waiting",
         // Wine 10's DirectMusic synthesiser stopping as it should, as a game
         // quits: it logs this on every stop (Iji, from its own menu).
         ":err:dmsynth:synth_sink_render_thread WaitForMultipleObjects returned 0",
         // The synthesiser falling behind for a moment: a click in the sound, not
         // a failure.
         ":err:dmsynth:synth_sink_write_data Underrun detected",
+        // The same on Wine 11, which renamed the function: Iji logs it while
+        // loading its sounds.
+        ":err:dmsynth:synth_sink_wait_write Underrun detected",
         // DirectDraw drawing to a window that's changing size or closing:
         // Webmaster logs it as it starts, between screens and as it quits from
         // its own menu.
