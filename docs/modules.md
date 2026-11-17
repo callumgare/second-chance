@@ -339,8 +339,9 @@ address>`: the handle is taken off the stack as the stdcall would have, and
 the call's address stays as an operand, so the base relocation over it still
 lands harmlessly if the DLL loads elsewhere. The call is found from the
 `_endthread` export to the next export, by kernel32's `CloseHandle` import
-slot, and must be the only one there and be followed by `push eax` (its
-result unused). The handle then stays the thread's, signalled once it ends,
+slot, and must be the only one there and be followed by an instruction that
+puts the stack back without reading its result: `push eax` in Wine's GCC
+builds, `sub esp, 4` in its llvm-mingw ones (Wine 11's). The handle then stays the thread's, signalled once it ends,
 at the cost of one handle per `_beginthread` thread for the life of the
 process. Changing what the patch makes means raising
 `KeepThreadHandles.revision`, which only that step's key holds.

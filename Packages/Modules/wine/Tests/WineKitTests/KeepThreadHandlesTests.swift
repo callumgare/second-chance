@@ -20,15 +20,15 @@ struct KeepThreadHandlesTests {
     static let closeHandleSlot = 0x2064
 
     /// Wine 10's `_endthread` from its first instruction to the call's
-    /// `push eax`, with the call through `slot` (an absolute address).
-    static func endthread(slot: Int, next: UInt8 = 0x50, calls: Int = 1) -> [UInt8] {
+    /// `push eax` (or `next`), with the call through `slot` (an absolute address).
+    static func endthread(slot: Int, next: [UInt8] = [0x50], calls: Int = 1) -> [UInt8] {
         let address = KeepThreadHandles.littleEndian(slot)
         var code: [UInt8] = [0x55, 0x89, 0xe5, 0x53, 0x83, 0xec, 0x18]   // push ebp; mov ebp,esp; push ebx; sub esp,0x18
         code += [0x8b, 0x40, 0x04, 0x83, 0xf8, 0xff, 0x74, 0x1d]          // mov eax,[eax+4]; cmp eax,-1; je …
         for _ in 0..<calls {
             code += [0x89, 0x04, 0x24]                                     // mov [esp],eax
             code += [0xff, 0x15] + address                                 // call [CloseHandle]
-            code += [next]                                                 // push eax
+            code += next                                                   // push eax
         }
         code += [0xc7, 0x43, 0x04, 0xff, 0xff, 0xff, 0xff]                // mov dword [ebx+4],-1
         return code
@@ -113,6 +113,20 @@ struct KeepThreadHandlesTests {
         #expect(Array(patched[call + 2..<call + 6]) == KeepThreadHandles.littleEndian(Self.imageBase + Self.closeHandleSlot))
     }
 
+    @Test func llvmsStackFixUpAfterTheCallIsTakenToo() throws {
+        // Wine 11's llvm-mingw build: `sub esp, 4` after the call, not `push eax`.
+        let code = Self.endthread(slot: Self.imageBase + Self.closeHandleSlot, next: [0x83, 0xec, 0x04])
+        let original = Self.fakeMsvcrt(endthread: code)
+        let (data, outcome) = try KeepThreadHandles.patch(Data(original))
+        #expect(outcome == .patched)
+        let call = 0x400 + 15 + 3
+        #expect(Array([UInt8](data)[call..<call + 2]) == [0x59, 0xa9])
+        // sub esp with another size isn't the stack put back.
+        #expect(throws: KeepThreadHandles.PatchError.resultUsed(0x83)) {
+            try KeepThreadHandles.patch(Data(Self.fakeMsvcrt(endthread: Self.endthread(slot: Self.imageBase + Self.closeHandleSlot, next: [0x83, 0xec, 0x08]))))
+        }
+    }
+
     @Test func patchingAgainChangesNothing() throws {
         let (once, _) = try KeepThreadHandles.patch(Data(Self.fakeMsvcrt()))
         let (twice, outcome) = try KeepThreadHandles.patch(once)
@@ -130,7 +144,7 @@ struct KeepThreadHandlesTests {
         }
         // test eax,eax: the result is used, so it can't simply vanish.
         #expect(throws: KeepThreadHandles.PatchError.resultUsed(0x85)) {
-            try KeepThreadHandles.patch(Data(Self.fakeMsvcrt(endthread: Self.endthread(slot: slot, next: 0x85))))
+            try KeepThreadHandles.patch(Data(Self.fakeMsvcrt(endthread: Self.endthread(slot: slot, next: [0x85, 0xc0]))))
         }
         #expect(throws: KeepThreadHandles.PatchError.importMissing("CloseHandle")) {
             try KeepThreadHandles.patch(Data(Self.fakeMsvcrt(importsCloseHandle: false)))
@@ -207,23 +221,22 @@ struct KeepThreadHandlesTests {
 
     // MARK: - The real one
 
-    /// Wine's 32-bit msvcrt.dll from an engine store on this Mac, if one has it.
-    nonisolated static let realMsvcrt: URL? = {
+    /// Wine's 32-bit msvcrt.dll from every engine store on this Mac that has
+    /// one, so each Wine there (GCC- and llvm-mingw-built) is tried.
+    nonisolated static let realMsvcrts: [URL] = {
         let caches = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/SecondChance/engines")
         let shared = URL(fileURLWithPath: "/Users/Shared/second-chance/engines")
-        for root in [caches, shared] {
-            guard let engines = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { continue }
-            for engine in engines.sorted(by: { $0.path < $1.path }) {
-                let dll = engine.appendingPathComponent("SharedSupport/wine/lib/wine/i386-windows/msvcrt.dll")
-                if FileManager.default.isReadableFile(atPath: dll.path) { return dll }
-            }
+        return [caches, shared].flatMap { root -> [URL] in
+            let engines = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+            return engines.sorted { $0.path < $1.path }
+                .map { $0.appendingPathComponent("SharedSupport/wine/lib/wine/i386-windows/msvcrt.dll") }
+                .filter { FileManager.default.isReadableFile(atPath: $0.path) }
         }
-        return nil
     }()
 
     // Needs a prepared Wine in this Mac's engine store (`sc engine fetch`).
-    @Test(.enabled(if: realMsvcrt != nil)) func wines32BitMsvcrtPatchesInTwoBytes() throws {
-        let dll = try #require(Self.realMsvcrt)
+    @Test(.enabled(if: !realMsvcrts.isEmpty), arguments: realMsvcrts)
+    func wines32BitMsvcrtPatchesInTwoBytes(dll: URL) throws {
         let original = try Data(contentsOf: dll)
         let (patched, outcome) = try KeepThreadHandles.patch(original)
         #expect(outcome == .patched)

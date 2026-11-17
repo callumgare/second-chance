@@ -59,7 +59,7 @@ public nonisolated enum KeepThreadHandles {
             case .callNotFound: "msvcrt.dll's _endthread doesn't call CloseHandle; this Wine's isn't the one the patch knows"
             case .severalCalls(let count): "msvcrt.dll's _endthread calls CloseHandle \(count) times; this Wine's isn't the one the patch knows"
             case .resultUsed(let next):
-                String(format: "msvcrt.dll's _endthread uses CloseHandle's result (the next byte is %02x, not a push); ", next)
+                String(format: "msvcrt.dll's _endthread may use CloseHandle's result (the next byte is %02x, not push eax or sub esp, 4); ", next)
                     + "this Wine's isn't the one the patch knows"
             }
         }
@@ -70,9 +70,11 @@ public nonisolated enum KeepThreadHandles {
     /// `pop ecx; test eax, imm32`: the handle off the stack, and the slot's
     /// address kept as an operand nothing reads.
     static let popAndTest: [UInt8] = [0x59, 0xa9]
-    /// `push eax`: what Wine's GCC puts after a stdcall call whose result it
-    /// doesn't need, putting back the stack space the callee popped.
-    static let pushEAX: UInt8 = 0x50
+    /// What may follow the call: an instruction that puts back the stack
+    /// space the stdcall callee popped without reading its result. Wine's
+    /// GCC builds put `push eax`; its llvm-mingw builds (Wine 11's) put
+    /// `sub esp, 4`.
+    static let restoresTheStack: [[UInt8]] = [[0x50], [0x83, 0xec, 0x04]]
     /// How far into `_endthread` the call is looked for, where no export
     /// after it says sooner where it ends.
     static let longestFunction = 0x200
@@ -101,8 +103,10 @@ public nonisolated enum KeepThreadHandles {
         if calls.isEmpty, places(of: popAndTest).count == 1 { return (dll, .alreadyPatched) }
         guard let call = calls.first else { throw PatchError.callNotFound }
         guard calls.count == 1 else { throw PatchError.severalCalls(calls.count) }
-        let next = call + 6 < bytes.count ? bytes[call + 6] : 0
-        guard next == pushEAX else { throw PatchError.resultUsed(next) }
+        let after = call + 6
+        guard restoresTheStack.contains(where: { after + $0.count <= bytes.count && Array(bytes[after..<after + $0.count]) == $0 }) else {
+            throw PatchError.resultUsed(after < bytes.count ? bytes[after] : 0)
+        }
 
         bytes.replaceSubrange(call..<call + 2, with: popAndTest)
         return (Data(bytes), .patched)
