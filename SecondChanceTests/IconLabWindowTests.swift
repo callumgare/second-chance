@@ -4,7 +4,7 @@
 //
 //  The Icon Lab window's web view, offscreen: the page loads through the
 //  iconlab:// scheme handler and its API answers, over a scratch data
-//  folder. And moving the standalone lab's data in.
+//  folder.
 
 import Foundation
 import Testing
@@ -90,34 +90,5 @@ import WebKit
         #expect(paths.host.bundles?.path == "/nonexistent/Bundles")
         #expect(paths.data.path == "/nonexistent/data")
         #expect(paths.host.knownPrograms.count == known.count)
-    }
-
-    @Test func oldDataIsOfferedOnlyIntoAnEmptyFolder() async throws {
-        try await withScratch { dir in
-            let old = dir.appendingPathComponent("old"), new = dir.appendingPathComponent("new")
-            #expect(IconLabMigration.offer(from: old, to: new) == nil)   // nothing to move
-            try FileManager.default.createDirectory(at: old.appendingPathComponent("programs/skifree"), withIntermediateDirectories: true)
-            try Data("{}".utf8).write(to: old.appendingPathComponent("programs/skifree/program.json"))
-            #expect(IconLabMigration.offer(from: old, to: new) == old)
-            // empty folders, as the engine makes, still count as empty
-            try FileManager.default.createDirectory(at: new.appendingPathComponent("cache"), withIntermediateDirectories: true)
-            #expect(IconLabMigration.offer(from: old, to: new) == old)
-            try Data("x".utf8).write(to: new.appendingPathComponent("cache/file"))
-            #expect(IconLabMigration.offer(from: old, to: new) == nil)
-            #expect(throws: (any Error).self) { try IconLabMigration.move(old, to: new) }
-            #expect(FileManager.default.fileExists(atPath: old.appendingPathComponent("programs/skifree/program.json").path))
-        }
-    }
-
-    @Test func movingBringsEverythingAcross() async throws {
-        try await withScratch { dir in
-            let old = dir.appendingPathComponent("old"), new = dir.appendingPathComponent("support/Icon Lab")
-            try FileManager.default.createDirectory(at: old.appendingPathComponent("programs/skifree"), withIntermediateDirectories: true)
-            try Data("{}".utf8).write(to: old.appendingPathComponent("programs/skifree/program.json"))
-            try FileManager.default.createDirectory(at: new.appendingPathComponent("programs"), withIntermediateDirectories: true)
-            try IconLabMigration.move(old, to: new)
-            #expect(FileManager.default.fileExists(atPath: new.appendingPathComponent("programs/skifree/program.json").path))
-            #expect(!FileManager.default.fileExists(atPath: old.path))
-        }
     }
 }

@@ -12,8 +12,7 @@ Lab` (`SECOND_CHANCE_ICON_LAB_DATA` names another). It lists Second Chance's
 programs first when finding one (each opens as the program for its bundle);
 a Debug build also reads the checkout's `.env`, lists its `built-apps/`
 wrapps to scan and try designs on, saves pinned designs to its `Bundles/`
-(`SECOND_CHANCE_ICON_LAB_BUNDLES` names another), and offers to move the
-standalone lab's `.local/tools/icon-lab/data` in when its own is empty.
+(`SECOND_CHANCE_ICON_LAB_BUNDLES` names another).
 
 Where things are:
 
@@ -33,7 +32,7 @@ Where things are:
   documents, imaging, the models' pure code and the API's routes. The live
   model tests run only with `ICONLAB_MODELS_LIVE=1` (they download about
   320 MB); `ICONLAB_DATA` names the data folder they and the tokenizer tests
-  read, by default the checkout's `.local/tools/icon-lab/data`.
+  read, by default the app's, `~/Library/Application Support/SecondChance/Icon Lab`.
 - `docs/api.md`: the API, the contract the page is written against.
   `docs/document.md`: the document model.
 - `Sources/IconLabAPI/Resources/web/`: the page, built from

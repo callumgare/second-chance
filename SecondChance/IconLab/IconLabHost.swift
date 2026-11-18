@@ -25,15 +25,12 @@ nonisolated struct IconLabPaths: Sendable {
     var tools: LabTools
     /// The programs Second Chance has bundles for, and the checkout's `Bundles/` to save designs to.
     var host: LabHostInfo
-    /// The standalone lab's data, which the window offers to move in (`IconLabMigration`).
-    var oldData: URL?
 
-    init(data: URL, env: URL? = nil, tools: LabTools = LabTools(), host: LabHostInfo = LabHostInfo(), oldData: URL? = nil) {
+    init(data: URL, env: URL? = nil, tools: LabTools = LabTools(), host: LabHostInfo = LabHostInfo()) {
         self.data = data
         self.env = env
         self.tools = tools
         self.host = host
-        self.oldData = oldData
     }
 
     /// `<Application Support>/SecondChance/Icon Lab`, beside the app's other folders.
@@ -45,21 +42,18 @@ nonisolated struct IconLabPaths: Sendable {
 
     /// This build's: the programs Second Chance has bundles for, and Xcode's `ictool` if it's there; in a Debug
     /// build, the checkout it was built from also gives the keys (its `.env`), `built-apps/`, `Bundles/` (to save
-    /// designs to) and the old data. `SECOND_CHANCE_ICON_LAB_BUNDLES` and `SECOND_CHANCE_ICON_LAB_OLD_DATA` name others.
+    /// designs to). `SECOND_CHANCE_ICON_LAB_BUNDLES` names another `Bundles/`.
     static func current(environment: [String: String] = ProcessInfo.processInfo.environment) -> IconLabPaths {
         var tools = LabTools(ictool: LabTools.installedICTool)
         var host = LabHostInfo(knownPrograms: knownPrograms())
         var env: URL?
-        var oldData: URL?
         if let checkout = sourceCheckout {
             tools.builtApps = LabTools.inCheckout(checkout).builtApps
             host.bundles = checkout.appendingPathComponent("Bundles", isDirectory: true)
             env = checkout.appendingPathComponent(".env")
-            oldData = checkout.appendingPathComponent(".local/tools/icon-lab/data", isDirectory: true)
         }
         if let path = environment["SECOND_CHANCE_ICON_LAB_BUNDLES"], !path.isEmpty { host.bundles = URL(fileURLWithPath: path, isDirectory: true) }
-        if let path = environment["SECOND_CHANCE_ICON_LAB_OLD_DATA"], !path.isEmpty { oldData = URL(fileURLWithPath: path, isDirectory: true) }
-        return IconLabPaths(data: dataFolder(environment: environment), env: env, tools: tools, host: host, oldData: oldData)
+        return IconLabPaths(data: dataFolder(environment: environment), env: env, tools: tools, host: host)
     }
 
     /// Every program in the game catalogue (the shipped bundles, and the extra ones `sc --bundle` named), once each.

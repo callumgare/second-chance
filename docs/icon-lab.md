@@ -171,11 +171,6 @@ has the details):
   pins, saved icons), caches, the catalogues' local copies (LaunchBox,
   TheGamesDB, My Abandonware: about 300 MB) and the models (about 400 MB),
   which are downloaded the first time they're needed.
-- **Moving the old data in**: the first time the window opens with nothing in
-  the data folder, a Debug build offers to move the standalone lab's
-  `.local/tools/icon-lab/data` in (`SECOND_CHANCE_ICON_LAB_OLD_DATA` names
-  another). It's moved, never copied and deleted, and never into a folder that
-  already has files.
 - **The checkout** a Debug build came from is recorded in its Info.plist as
   `SourceCheckout` (`$(SECOND_CHANCE_SOURCE_CHECKOUT)`, set for Debug only),
   and gives the keys (its `.env`), `built-apps/` and `Bundles/`

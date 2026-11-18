@@ -9,12 +9,11 @@ private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Sec
 /// What a live test found, for whoever runs it.
 nonisolated func log(_ items: Any...) { logger.notice("\(items.map { "\($0)" }.joined(separator: " "))") }
 
-/// Icon Lab's data: `$ICONLAB_DATA`, else the checkout's `.local/tools/icon-lab/data`, where the standalone lab kept it.
+/// Icon Lab's data: `$ICONLAB_DATA`, else the app's, `~/Library/Application Support/SecondChance/Icon Lab`.
 nonisolated enum TestData {
     static let dir = ProcessInfo.processInfo.environment["ICONLAB_DATA"].map { URL(fileURLWithPath: $0) }
-        ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent(".local/tools/icon-lab/data")
+        ?? FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/SecondChance/Icon Lab", isDirectory: true)
 }
 
 /// Runs the real models on the lab's own images. Off unless ICONLAB_MODELS_LIVE=1: it downloads ~320 MB the first

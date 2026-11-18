@@ -16,7 +16,7 @@ enum IconLabPaths {
     static func web(_ repo: Repo) -> URL { repo.root.appendingPathComponent("Tools/icon-lab/web") }
     static func server(_ repo: Repo) -> URL { repo.root.appendingPathComponent("Tools/icon-lab/server") }
     static func resources(_ repo: Repo) -> URL { repo.root.appendingPathComponent("Packages/IconLab/Sources/IconLabAPI/Resources") }
-    /// The dev host's data when none is named: a scratch folder of this checkout's, never the standalone tool's.
+    /// The dev host's data when none is named: a scratch folder of this checkout's.
     static func scratchData(_ repo: Repo) -> URL { repo.root.appendingPathComponent(".local/icon-lab-dev/data") }
 
     /// The page's packages, installed once (`npm ci`) when there are none.
@@ -120,11 +120,6 @@ struct IconLabServeCommand: AsyncParsableCommand {
 
     @Option(help: "The page's dev server's port.")
     var webPort: Int = 5173
-
-    func validate() throws {
-        // The standalone tool's engine uses 8766; two engines on one data folder would fight over it.
-        guard port != 8766 else { throw ValidationError("Port 8766 is the standalone Icon Lab's: choose another.") }
-    }
 
     func run() async throws {
         let session = try Session.start(global)
