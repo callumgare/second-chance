@@ -138,8 +138,13 @@ each stuck attach also wedged the disk service for every user: `diskutil
 list` hung, and other mounts took minutes or failed, until the
 `diskimages-helper` serving the stuck image was killed; `hdiutil detach
 -force` hung too, and `hdiutil` ignored SIGTERM. So a hung attach is killed
-along with this user's helper for that image (found in `hdiutil info
--plist`), and fails with `DiskImage.HungError`, leaving the Mac as it was. If
+along with this user's helpers for that image that have nothing mounted
+(found in `hdiutil info -plist`; another build's mounted copy is left
+alone), and fails with `DiskImage.HungError`, leaving the Mac as it was. An
+attach `hdiutil` gives up on itself ("attach failed - Operation timed out",
+a couple of minutes in on a Mac whose disk service is slow) leaves its image
+attached with nothing mounted, so it is released and fails the same way,
+rather than being taken for an image that won't open. If
 attaches keep hanging, the Mac's disk service is stuck itself, and a restart
 clears it.
 

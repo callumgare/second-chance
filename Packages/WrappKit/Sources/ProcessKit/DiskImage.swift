@@ -16,7 +16,10 @@ import Foundation
 /// was killed (`hdiutil detach -force` hung too, and a SIGTERM to `hdiutil`
 /// was ignored). So an attach that outlasts its time is killed, along with
 /// this user's helper for that image, and reported as hung, which leaves
-/// the Mac as it was rather than wedged.
+/// the Mac as it was rather than wedged. An attach `hdiutil` gives up on
+/// itself ("attach failed - Operation timed out", a couple of minutes in on
+/// a Mac whose disk service is slow) leaves its image attached with nothing
+/// mounted, so it is released and reported in the same way.
 nonisolated public enum DiskImage {
     /// How long an attach may take. A disc image attaches in seconds, and
     /// under load in under a minute; nothing signals a hang, so it is timed.
@@ -26,8 +29,13 @@ nonisolated public enum DiskImage {
     public struct HungError: LocalizedError, Sendable {
         public let image: URL
         public let timeout: Duration
+        /// hdiutil gave up itself, rather than outlasting `timeout`.
+        public var timedOutItself = false
         public var errorDescription: String? {
-            "hdiutil attach of \(image.lastPathComponent) hung (no answer in \(timeout)); it was stopped, and its disk image released. "
+            let what = timedOutItself
+                ? "hdiutil attach of \(image.lastPathComponent) timed out by itself"
+                : "hdiutil attach of \(image.lastPathComponent) hung (no answer in \(timeout))"
+            return what + "; it was stopped, and its disk image released. "
                 + "If attaches keep hanging, the Mac's disk service is stuck: restarting it clears it."
         }
     }
@@ -54,16 +62,28 @@ nonisolated public enum DiskImage {
             await release(image)
             throw HungError(image: image, timeout: timeout)
         }
-        return ProcessOutput(
+        let output = ProcessOutput(
             status: process.terminationStatus,
             output: String(decoding: outputPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self),
             errorOutput: String(decoding: errorPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         )
+        if timedOutItself(output) {
+            await release(image)
+            throw HungError(image: image, timeout: timeout, timedOutItself: true)
+        }
+        return output
     }
 
-    /// Stop the helpers serving this user's attachments of `image`, which
-    /// is what lets a stuck one go: their pids from `hdiutil info`, whose
-    /// listing still answers when attaching doesn't.
+    /// Whether hdiutil gave up on the attach itself: it is attached, but
+    /// its volume never mounted.
+    static func timedOutItself(_ output: ProcessOutput) -> Bool {
+        !output.succeeded && (output.output + output.errorOutput).localizedCaseInsensitiveContains("timed out")
+    }
+
+    /// Stop the helpers serving this user's attachments of `image` that have
+    /// nothing mounted, which is what lets a stuck one go, while another
+    /// build's mounted copy of the same image is left alone: their pids from
+    /// `hdiutil info`, whose listing still answers when attaching doesn't.
     static func release(_ image: URL) async {
         guard let info = try? await Process.output(of: "/usr/bin/hdiutil", ["info", "-plist"]), info.succeeded else { return }
         for pid in helpers(of: image, infoPlist: Data(info.output.utf8), user: getuid()) {
@@ -72,7 +92,7 @@ nonisolated public enum DiskImage {
     }
 
     /// The `diskimages-helper` pids `hdiutil info -plist` gives for `user`'s
-    /// attachments of `image`.
+    /// attachments of `image` with no volume mounted.
     static func helpers(of image: URL, infoPlist: Data, user: uid_t) -> [pid_t] {
         guard let info = try? PropertyListSerialization.propertyList(from: infoPlist, format: nil) as? [String: Any],
               let images = info["images"] as? [[String: Any]] else { return [] }
@@ -82,6 +102,8 @@ nonisolated public enum DiskImage {
                   URL(fileURLWithPath: path).resolvingSymlinksInPath().path == wanted,
                   (entry["owner-uid"] as? NSNumber)?.uint32Value == user,
                   let pid = (entry["hdid-pid"] as? NSNumber)?.int32Value, pid > 0 else { return nil }
+            let entities = entry["system-entities"] as? [[String: Any]] ?? []
+            guard !entities.contains(where: { $0["mount-point"] != nil }) else { return nil }
             return pid
         }
     }
