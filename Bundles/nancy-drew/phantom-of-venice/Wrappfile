@@ -44,6 +44,7 @@ DO post-install-setup
 # Steam's: the game installed by Steam, which starts it
 FROM --module=steam@1 client AS steam
 DO pre-install-setup
+DO wine.builtin-direct3d
 DO steam.install --game=${input.game} --into=${const.install-dir}
 DO post-install-setup
 LAUNCH --wine.graphics=direct-3d --steam.exe=${const.program} steam://rungameid/${input.game.app-id}

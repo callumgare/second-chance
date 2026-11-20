@@ -55,6 +55,7 @@ DO post-install-setup
 # Steam's: the game installed by Steam, which starts it
 FROM --module=steam@1 client AS steam
 DO pre-install-setup
+DO wine.builtin-direct3d
 DO steam.install --game=${input.game} --into=${const.install-dir}
 DO post-install-setup
 # Her's later engine exits non-zero; its Debug.LOG says whether it quit cleanly

@@ -53,6 +53,7 @@ their bundle's. A wrapp keeps the Wine it was built with, until it's updated.
 | [Armadillo under Rosetta](#armadillo-under-rosetta) | Every Wine (Rosetta's) | Not Wine's to fix | The prepared 32-bit `ntdll` is patched |
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | The wrapp's mode scaling helper |
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Not fixed upstream | Direct3D games stay on 10.0_8 |
+| [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Not fixed | The Cocoa start wait helper |
 
 ### WMI deadlock
@@ -165,6 +166,19 @@ overflows it. The helper can't put it right from outside. Wine's X11 driver
 sizes the surface to the display; a Mac driver fix that does the same makes
 White Wolf pass. Until a Wine the module offers has it, Direct3D games stay
 on 10.0_8.
+
+### DXVK in a program's folder
+
+Her Interactive's Steam releases of the Direct3D Nancy Drew games ship DXVK
+2.5.3 as `d3d9.dll` beside the game, and Wine loads a DLL in the program's
+folder before its own. DXVK draws through Vulkan, which on a Mac is MoltenVK,
+and there it can't create its device (`DxvkAdapter: Failed to create
+device`, after MoltenVK's `Metal does not support buffer robustness`), so
+the game quit a second after it started (seen 2026-11-18 to -20, in four
+games of four the test account owns). Their discs have no such file and run
+on Wine's own Direct3D. So their Steam stages run `DO wine.builtin-direct3d`,
+which sets Wine's own `d3d8`, `d3d9`, `d3d10core`, `d3d11` and `dxgi` first
+for the whole prefix.
 
 ### Cocoa's 5 s start
 
