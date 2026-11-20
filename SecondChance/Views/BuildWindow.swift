@@ -39,6 +39,12 @@ final class BuildWindow {
             nextTopLeft = NSPoint(x: window.frame.minX, y: window.frame.maxY)
         }
         nextTopLeft = window.cascadeTopLeft(from: nextTopLeft)
+        // Beneath every app's ordinary windows: a build starting while
+        // another test's game is up would otherwise put its window over the
+        // game's, and WrappPuppeteer, which takes the front window as what
+        // has focus, fails that game for losing it. Still above the desktop,
+        // so a build shows when nothing else is up.
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
         // On screen without making the test host active, which would take
         // the keyboard from a game another test is launching: `orderFront`
         // leaves an inactive app's window off screen altogether.

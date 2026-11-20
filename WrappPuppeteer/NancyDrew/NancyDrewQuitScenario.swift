@@ -824,9 +824,9 @@ struct NancyDrewQuitScenario {
 
             // Losing focus after the ending click means the game is shutting
             // down; losing it before means something else took over the screen.
-            guard FocusDetector.isFocused(pid: context.windowPid, strategy: strategy) else {
+            if let front = lostFocus(strategy: strategy, context: context) {
                 if ended { return nil }
-                logger.error("❌ The game lost focus before its goal (in front: \(WindowFinder.describeFront()))")
+                logger.error("❌ The game lost focus before its goal (in front: \(front))")
                 forceQuit(app)
                 return notFound
             }
@@ -970,8 +970,9 @@ struct NancyDrewQuitScenario {
                         case .finished(let failure): return failure
                         }
                     case .click, .clickAt:
-                        guard FocusDetector.isFocused(pid: context.windowPid, strategy: strategy) else {
+                        if let front = lostFocus(strategy: strategy, context: context) {
                             if ended { return nil }
+                            logger.error("❌ The game lost focus before \(handler.id)'s click (in front: \(front))")
                             forceQuit(app)
                             return notFound
                         }
@@ -1129,6 +1130,29 @@ struct NancyDrewQuitScenario {
     }
 
     static let keyChangeWait: TimeInterval = 10
+
+    /// How long a window may blink in front of the game, the game coming
+    /// back by itself, before the game counts as having lost focus. Iji's
+    /// relaunch lost a run to one: by the time the front was named, the
+    /// game was in front again. Nothing signals a blink's end, so it's timed.
+    static let focusBlink: TimeInterval = 1.5
+
+    /// Nil while the game is in front, or comes back within `focusBlink` by
+    /// itself; otherwise what was in front when it was first missed, named
+    /// then rather than once the moment has passed.
+    private func lostFocus(strategy: FocusStrategy, context: Context) -> String? {
+        guard !FocusDetector.isFocused(pid: context.windowPid, strategy: strategy) else { return nil }
+        let front = WindowFinder.describeFront()
+        let deadline = Date().addingTimeInterval(Self.focusBlink)
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.1)
+            if FocusDetector.isFocused(pid: context.windowPid, strategy: strategy) {
+                logger.warning("    ⚠️  \(front) came in front for a moment; the game is back")
+                return nil
+            }
+        }
+        return front
+    }
 
     /// Bring the game back in front after something else took it during a
     /// sequence of keys, saying what was in front, so the log tells a lost
