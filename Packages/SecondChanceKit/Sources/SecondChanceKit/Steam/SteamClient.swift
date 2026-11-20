@@ -257,17 +257,30 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
         // Steam has taken up to ~20 s; past that, which program holds the
         // session open is what a slow shutdown's cause is found from, and
         // once the session is stopped (or the wrapp killed) it's gone.
+        // Once Steam's own programs have ended, though, the session is
+        // ended rather than waited out: Wine's services can hold it open
+        // for over a minute, and Steam's overlay has been seen to outlive
+        // Steam, keeping a wrapp open a minute and a half after its game.
         let usual: TimeInterval = 25
-        var stopped = await wine.server.waitUntilStopped(timeout: max(0, min(usual, timeout) - Date().timeIntervalSince(start)))
-        if !stopped {
+        func remaining(_ limit: TimeInterval) -> TimeInterval { max(0, limit - Date().timeIntervalSince(start)) }
+        var outcome = await wine.server.waitUntilStoppedOrIdle(timeout: remaining(min(usual, timeout)), ignoring: Self.overlayPrograms)
+        if outcome == .timedOut {
             let running = await Self.runningWinePrograms()
             logger.notice("Steam's Wine session is still running after \(String(format: "%.1f", Date().timeIntervalSince(start)))s: \(running)")
-            stopped = await wine.server.waitUntilStopped(timeout: max(0, timeout - Date().timeIntervalSince(start)))
+            outcome = await wine.server.waitUntilStoppedOrIdle(timeout: remaining(timeout), ignoring: Self.overlayPrograms)
         }
         let elapsed = String(format: "%.1f", Date().timeIntervalSince(start))
-        if stopped {
+        switch outcome {
+        case .stopped:
             logger.notice("Steam and its Wine session stopped after \(elapsed)s")
-        } else {
+        case .idle:
+            let running = await Self.runningWinePrograms()
+            logger.notice("Steam stopped after \(elapsed)s; ending its Wine session. \(running)")
+            await wine.server.stop()
+            if !(await wine.server.waitUntilStopped(timeout: 5)) {
+                logger.warning("Steam's Wine session was still running 5s after it was stopped")
+            }
+        case .timedOut:
             let running = await Self.runningWinePrograms()
             logger.warning("Steam's Wine session was still running after \(elapsed)s; stopping it. \(running)")
             await wine.server.stop()
@@ -278,6 +291,10 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
         // that kept a test Mac fully loaded until Big Fish's launchers failed.
         await wine.server.clearLeftovers()
     }
+
+    /// Steam's overlay, which can outlive Steam and has nothing to do once
+    /// it has gone.
+    static let overlayPrograms: Set<String> = ["gameoverlayui.exe", "gameoverlayui64.exe"]
 
     /// The Wine programs running, for the log.
     private static func runningWinePrograms() async -> String {

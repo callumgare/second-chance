@@ -235,7 +235,7 @@ nonisolated public struct WineServer: Sendable {
     }
 
     /// How the grace period of `shutDown` ended.
-    enum GraceOutcome: Sendable {
+    public enum GraceOutcome: Sendable {
         /// The session ended.
         case stopped
         /// Its programs ended, leaving the server.
@@ -244,11 +244,13 @@ nonisolated public struct WineServer: Sendable {
     }
 
     /// Wait for the session to end or its programs to, whichever is first,
-    /// for at most `timeout`.
-    func waitUntilStoppedOrIdle(timeout: TimeInterval) async -> GraceOutcome {
+    /// for at most `timeout`. Programs named in `ignoring` (lowercased) count
+    /// as ended, as Wine's system programs do: helpers a host knows outlive
+    /// what started them for no purpose.
+    public func waitUntilStoppedOrIdle(timeout: TimeInterval, ignoring: Set<String> = []) async -> GraceOutcome {
         await withTaskGroup(of: GraceOutcome.self) { group in
             group.addTask { await waitUntilStopped(timeout: timeout) ? .stopped : .timedOut }
-            group.addTask { await waitUntilProgramsEnd(timeout: timeout) ? .idle : .timedOut }
+            group.addTask { await waitUntilProgramsEnd(timeout: timeout, ignoring: ignoring) ? .idle : .timedOut }
             // A wait that gave up early (no process list) leaves it to the other.
             var outcome = GraceOutcome.timedOut
             for await result in group where result != .timedOut {
@@ -267,21 +269,24 @@ nonisolated public struct WineServer: Sendable {
     /// it saves it as it exits either way; they keep nothing else.
     static let systemPrograms: Set<String> = [
         "wineserver", "services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe", "explorer.exe",
+        // Wine 11 starts its own lsass as a service.
+        "lsass.exe",
     ]
 
     /// Wait until no program is running in the prefix but the server and
-    /// Wine's system programs (`systemPrograms`), for at most `timeout`.
+    /// Wine's system programs (`systemPrograms`) and those in `ignoring`,
+    /// for at most `timeout`.
     /// Whether that came; false too when what is running can't be listed,
     /// or the task is cancelled. Each program's exit is waited on, then the
     /// list taken again, as one may have started another.
-    func waitUntilProgramsEnd(timeout: TimeInterval) async -> Bool {
+    func waitUntilProgramsEnd(timeout: TimeInterval, ignoring: Set<String> = []) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         let server = self
         while !Task.isCancelled {
             let left = await Blocking.run { () -> [pid_t]? in
                 guard let processes = ProcessList.current() else { return nil }
                 return server.programs(in: processes)
-                    .filter { !Self.systemPrograms.contains($0.name.lowercased()) }
+                    .filter { !Self.systemPrograms.contains($0.name.lowercased()) && !ignoring.contains($0.name.lowercased()) }
                     .map(\.pid)
             }
             guard let left else { return false }
