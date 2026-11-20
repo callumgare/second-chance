@@ -80,9 +80,11 @@ progress=$!
 
 # Optimised file by file rather than as a whole module, so a change to one
 # file rebuilds that file: ~25 s after a one-line change against ~2 min,
-# under load, and sc runs as fast.
+# under load, and sc runs as fast. SwiftPM's native build system: Xcode 27's
+# default one (Swift Build) fails file-by-file release builds of a package
+# dependency ("unable to open dependencies file … -primary.d").
 status=0
-output="$(swift build -c release -Xswiftc -no-whole-module-optimization --package-path "$package" 2>&1)" || status=$?
+output="$(swift build -c release -Xswiftc -no-whole-module-optimization --build-system native --package-path "$package" 2>&1)" || status=$?
 stop_progress
 trap - INT TERM
 if [[ $status -ne 0 ]]; then
