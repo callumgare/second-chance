@@ -121,7 +121,10 @@ game's socket (`WineHostPuppet`) and tells the game's helper of it
 game's biggest window's picture, which the wrapp captures of its own
 window, and hands it the clicks and keys, which go to Wine as the
 driver's events, never through the Mac's own pointer. `hello` names the
-wrapp as the window's process (`shownby=`), as for Basilisk II's Mac.
+wrapp as the window's process (`shownby=`), as for Basilisk II's Mac. An
+integration test runs a game this way with the switch passed through
+xcodebuild to the test, as `TEST_RUNNER_SECOND_CHANCE_HOST_WINDOWS=1 sc test
+integration <game>`, for a bundle whose Wine has the driver.
 
 ## Known faults
 
