@@ -29,6 +29,7 @@
 #import "helper_common.h"
 
 static const char *kHelper = "WineHostScreen";
+static const HelperRemoteScreen kHostScreen;
 static char gSocketPath[104];
 static pid_t gWrapp;
 
@@ -68,8 +69,30 @@ static NSArray<NSString *> *numbers(NSString *reply) {
     return words.count > 1 ? [words subarrayWithRange:NSMakeRange(1, words.count - 1)] : @[];
 }
 
+/// Whether this process shows a window of its own on screen: Wine's own,
+/// as when the driver didn't reach the wrapp (no host answered) or the
+/// prefix's HostWindows doesn't name this program.
+static BOOL ownWindowShown(void) {
+    CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    if (!list) return NO;
+    BOOL found = NO;
+    for (NSDictionary *window in (__bridge NSArray *)list) {
+        if ([window[(__bridge NSString *)kCGWindowOwnerPID] intValue] == getpid() &&
+            [window[(__bridge NSString *)kCGWindowLayer] intValue] == 0) { found = YES; break; }
+    }
+    CFRelease(list);
+    return found;
+}
+
 static BOOL hostSize(int *width, int *height) {
     NSArray<NSString *> *values = numbers(ask([NSString stringWithFormat:@"size %d", getpid()]) ?: @"");
+    // The wrapp has no window of ours while Wine shows one itself: puppet
+    // control goes back to the process's own windows, as without a host.
+    if (values.count < 2 && helperRemoteScreen == &kHostScreen && ownWindowShown()) {
+        helperRemoteScreen = NULL;
+        helperReport(kHelper, "notice", "the game's windows are Wine's own after all: puppet control drives them");
+        return NO;
+    }
     if (values.count < 2) return NO;
     *width = values[0].intValue;
     *height = values[1].intValue;
