@@ -255,3 +255,21 @@ struct MacKeyCodeTests {
         #expect(KeySequence.Modifier.alt.macKeyCode == 58)
     }
 }
+
+/// The keycodes KeySequence sends are key_names.m's, entry for entry.
+struct MacKeyCodeTableTests {
+    @Test("Every named key and character has key_names.m's keycode")
+    func sameAsTheHelpers() throws {
+        let source = try #require(KeyNamesTests.keyNamesSource)
+        let pattern = /@"((?:[^"\\]|\\.)*)":\s*@(\d+)/
+        for dictionary in ["named", "plain"] {
+            let start = try #require(source.range(of: "\(dictionary) = @{"))
+            let body = source[start.upperBound...].prefix { $0 != "}" }
+            let entries = body.matches(of: pattern).map { (String($0.1).replacingOccurrences(of: "\\\\", with: "\\"), UInt16($0.2)) }
+            #expect(!entries.isEmpty)
+            for (key, code) in entries {
+                #expect(KeySequence.macKeyCode(for: key)?.code == code, "\(key)")
+            }
+        }
+    }
+}
