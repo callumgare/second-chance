@@ -92,8 +92,8 @@ default: `APP_DEACTIVATED`, `DISPLAYS_CHANGED` and `DISPLAYS_GET` (the
 driver reads the displays itself, so the display below the notch helper
 stays), `CURSOR_GET`, Retina mode's halved units, a rejected focus
 (`FOCUS_REJECTED`), and an owner in another process. A focus the driver
-asks for always activates the wrapp: the protocol doesn't pass the
-driver's `activate` flag. Japanese conversion through an input method
+asks for brings the wrapp forward only when it says so
+(`WMH_FOCUS_ACTIVATE`), as the plain driver decides. Japanese conversion through an input method
 (Space, then Return) doesn't commit yet, hosted or not, on macOS 26: the
 driver's (wine-mac-binaries'); typing and committing without converting
 works.

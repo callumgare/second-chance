@@ -272,7 +272,9 @@ public final class WineWindowHost {
         case WMH_KIND_WINDOW_FRAME:
             if let frame = message.read(wmh_window_frame.self) { window.setDriverFrame(frame.frame) }
         case WMH_KIND_WINDOW_FOCUS:
-            NSApp.activate()
+            // The app comes forward only when the plain driver would bring it
+            // (WMH_FOCUS_ACTIVATE); otherwise the window just takes key.
+            if ref.reserved & WMH_FOCUS_ACTIVATE != 0 { NSApp.activate() }
             window.makeKeyAndOrderFront(nil)
         case WMH_KIND_WINDOW_FRAME_READY:
             if let ready = message.read(wmh_window_frame_ready.self) { frameReady(window, ready, program) }
