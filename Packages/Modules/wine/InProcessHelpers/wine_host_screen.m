@@ -79,8 +79,10 @@ static CGImageRef hostCopyPicture(void) {
     NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:
                       [NSString stringWithFormat:@"wine-host-picture-%d-%@.png", getpid(), NSUUID.UUID.UUIDString]];
     if (!ask([NSString stringWithFormat:@"picture %d %@", getpid(), path])) return NULL;
+    // Decoded now: an image source reads lazily, and the file goes next.
     CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], NULL);
-    CGImageRef image = source ? CGImageSourceCreateImageAtIndex(source, 0, NULL) : NULL;
+    NSDictionary *now = @{(__bridge NSString *)kCGImageSourceShouldCacheImmediately: @YES};
+    CGImageRef image = source ? CGImageSourceCreateImageAtIndex(source, 0, (__bridge CFDictionaryRef)now) : NULL;
     if (source) CFRelease(source);
     unlink(path.fileSystemRepresentation);
     return image;
