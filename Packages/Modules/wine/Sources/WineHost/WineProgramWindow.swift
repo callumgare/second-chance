@@ -23,6 +23,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The content frame the driver last set, in the protocol's space.
     var driverFrame: wmh_rect
     var features: UInt32
+    /// The window that owns it (0: none), the driver's; followed while both
+    /// are shown (`WineWindowHost.followOwner`).
+    var ownerID: wmh_window_id = 0
     /// `WMH_WS_*`, as the driver last said.
     var state: UInt32 = 0 {
         didSet { updateFullScreenOffer() }
@@ -59,6 +62,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         let view = WineProgramView(frame: NSRect(origin: .zero, size: content.size))
         view.owner = self
         contentView = view
+        // The first responder, as Wine's own content view is: keys reach it,
+        // and it's the current text input context, which an input method
+        // that commits after a key (from its candidate list) delivers to.
+        initialFirstResponder = view
+        makeFirstResponder(view)
         let layer = view.layer ?? CALayer()
         layer.masksToBounds = true
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
@@ -73,8 +81,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         state = create.state
     }
 
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    /// As Wine's own windows: a disabled one, or one the program keeps out
+    /// of the foreground (a menu, a tooltip), never takes key, which would
+    /// tell the program its window lost focus.
+    override var canBecomeKey: Bool { state & (WMH_WS_DISABLED | WMH_WS_NO_FOREGROUND) == 0 }
+    override var canBecomeMain: Bool { state & WMH_WS_DISABLED == 0 }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     /// The content area in the protocol's space.
@@ -148,7 +159,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             pictureLayer.position = CGPoint(x: (content.bounds.width - driverFrame.width * scale) / 2,
                                             y: (content.bounds.height - driverFrame.height * scale) / 2)
             pictureLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
-            pictureLayer.magnificationFilter = abs(scale - scale.rounded()) < 0.01 ? .nearest : .linear
+            // As Basilisk II's Mac in the wrapp's window (MacScreenWindow):
+            // sharp at a whole multiple of the screen's pixels, smoothed between.
+            let pixels = scale * backingScaleFactor
+            pictureLayer.magnificationFilter = abs(pixels - pixels.rounded()) < 0.01 ? .nearest : .linear
         } else {
             pictureLayer.setAffineTransform(.identity)
             pictureLayer.frame = content.bounds
@@ -169,6 +183,33 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         let x = (inView.x - origin.x) / max(scale, 0.01)
         let y = driverFrame.height - (inView.y - origin.y) / max(scale, 0.01)
         return (floor(driverFrame.x + min(max(x, 0), driverFrame.width - 1)), floor(driverFrame.y + min(max(y, 0), driverFrame.height - 1)))
+    }
+
+    /// The same for a point on the screen (Cocoa's).
+    func programPoint(forScreenPoint point: NSPoint) -> (x: Double, y: Double) {
+        programPoint(forWindowPoint: convertPoint(fromScreen: point))
+    }
+
+    /// The same for a point in the content (points, top-left origin), as
+    /// puppet control gives it.
+    func programPoint(forContentPoint point: CGPoint) -> (x: Double, y: Double) {
+        guard scaledFullScreen, let content = contentView else {
+            return ((driverFrame.x + Double(point.x)).rounded(.down), (driverFrame.y + Double(point.y)).rounded(.down))
+        }
+        return programPoint(forWindowPoint: content.convert(NSPoint(x: point.x, y: content.bounds.height - point.y), to: nil))
+    }
+
+    /// Where on the screen (Cocoa's) a point in the protocol's space shows:
+    /// through the scaling, in a scaled fullscreen.
+    func screenPoint(forProgramPoint point: (x: Double, y: Double)) -> NSPoint {
+        guard scaledFullScreen, let content = contentView else {
+            return NSPoint(x: point.x, y: host.primaryHeight - point.y)
+        }
+        let scale = pictureLayer.affineTransform().a
+        let origin = pictureLayer.position
+        let inView = NSPoint(x: origin.x + (point.x - driverFrame.x) * scale,
+                             y: origin.y + (driverFrame.height - (point.y - driverFrame.y)) * scale)
+        return convertPoint(toScreen: content.convert(inView, to: nil))
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -542,7 +583,7 @@ final class WineProgramView: NSView, NSTextInputClient {
             out.window = owner.id
             out.time = ProcessInfo.processInfo.systemUptime
             out.button = Int32(number)
-            let point = owner.host.reportedPoint(NSEvent.mouseLocation)
+            let point = owner.host.reportedPoint(owner.programPoint(forScreenPoint: NSEvent.mouseLocation))
             out.x = point.x
             out.y = point.y
             owner.connection.event(out)

@@ -20,6 +20,7 @@ struct WineHostGeometryTests {
     func points() {
         let point = WineHostGeometry.protocolPoint(NSPoint(x: 1280.6, y: 720.2), primaryHeight: 1440)
         #expect(point.x == 1280 && point.y == 719)
+        #expect(WineHostGeometry.quartzPoint(NSPoint(x: 1280.5, y: 720.25), primaryHeight: 1440) == CGPoint(x: 1280.5, y: 719.75))
         let clip = wmh_rect(x: 320, y: 0, width: 1920, height: 1440)
         let left = WineHostGeometry.clamp((100, 700), to: clip)
         #expect(left.x == 320 && left.y == 700)

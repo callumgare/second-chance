@@ -29,6 +29,8 @@ public final class WineWindowHost {
     private var releaseTimer: Timer?
     private var cursor: NSCursor?
     private var clip: wmh_rect?
+    /// The connection of the program that set `clip`, which goes with it.
+    private var clipOwner: mach_port_t?
     private var clipMonitor: Any?
     /// Whether the game asks for fullscreen (a display mode it set through
     /// cnc-ddraw, as the wrapp hears from its helpers): its main window is
@@ -112,13 +114,13 @@ public final class WineWindowHost {
     /// origin), as the program is told; the Mac's own pointer stays put.
     public func postMouse(to point: CGPoint, in window: NSWindow, dragging: Bool = false) {
         guard let window = window as? WineProgramWindow else { return }
-        let frame = window.driverFrame
+        let program = window.programPoint(forContentPoint: point)
         var event = wmh_event()
         event.type = UInt32(WMH_EV_MOUSE_MOVED_ABSOLUTE)
         event.window = window.id
         event.time = ProcessInfo.processInfo.systemUptime
-        event.x = (frame.x + Double(point.x)).rounded(.down)
-        event.y = (frame.y + Double(point.y)).rounded(.down)
+        event.x = program.x
+        event.y = program.y
         event.pressed = dragging ? 1 : 0
         window.connection.event(event)
         postedPointer = (event.x, event.y)
@@ -134,7 +136,7 @@ public final class WineWindowHost {
         event.time = ProcessInfo.processInfo.systemUptime
         event.button = Int32(button)
         event.pressed = down ? 1 : 0
-        let point = postedPointer ?? reportedPoint(NSEvent.mouseLocation)
+        let point = postedPointer ?? reportedPoint(window.programPoint(forScreenPoint: NSEvent.mouseLocation))
         event.x = point.x
         event.y = point.y
         window.connection.event(event)
@@ -181,7 +183,7 @@ public final class WineWindowHost {
             if let ref = message.read(wmh_surface_ref.self) { program.surfaces[ref.surface] = nil }
         case WMH_KIND_WINDOW_CREATE: windowCreated(message, program)
         case WMH_KIND_VIEW_CREATE...WMH_KIND_VIEW_FRAME_READY: view(kind, message, program)
-        case WMH_KIND_CURSOR_SET...WMH_KIND_CURSOR_CLIP: cursor(kind, message)
+        case WMH_KIND_CURSOR_SET...WMH_KIND_CURSOR_CLIP: cursor(kind, message, connection)
         case WMH_KIND_IME_KEY: imeKey(message, connection)
         case WMH_KIND_IME_RECT:
             if let rect = message.read(wmh_ime_rect.self) {
@@ -213,7 +215,10 @@ public final class WineWindowHost {
         program.windows.values.forEach { $0.orderOut(nil) }
         pendingRelease.removeAll { $0.0 === program }
         updatePresentation()
-        if programs.isEmpty { setClip(nil) }
+        if programs.isEmpty || clipOwner == connection.port {
+            clipOwner = nil
+            setClip(nil)
+        }
         // A process that went without answering has quit all the same.
         answered(connection.port, refused: false)
     }
@@ -224,6 +229,7 @@ public final class WineWindowHost {
         guard let create = message.read(wmh_window_create.self), create.window != 0 else { return }
         let window = WineProgramWindow(id: create.window, create: create, host: self, connection: program.connection)
         program.windows[create.window] = window
+        window.ownerID = create.owner
         let frame = create.frame
         logger.debug("""
             [WineHost] \(program.connection.exeName) window \(create.window) created: \(frame.x),\(frame.y) \(frame.width)x\(frame.height), \
@@ -241,6 +247,8 @@ public final class WineWindowHost {
         switch kind {
         case WMH_KIND_WINDOW_DESTROY:
             logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) destroyed")
+            window.childWindows?.forEach { window.removeChildWindow($0) }
+            window.parent?.removeChildWindow(window)
             window.orderOut(nil)
             program.windows[ref.window] = nil
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
@@ -258,6 +266,7 @@ public final class WineWindowHost {
             if let order = message.read(wmh_window_order.self) { self.order(window, order, program) }
         case WMH_KIND_WINDOW_HIDE:
             logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) hidden")
+            window.parent?.removeChildWindow(window)
             window.orderOut(nil)
             updatePresentation()
         case WMH_KIND_WINDOW_FRAME:
@@ -273,8 +282,13 @@ public final class WineWindowHost {
                 window.contentMaxSize = NSSize(width: limits.max_width > 0 ? limits.max_width : .greatestFiniteMagnitude,
                                                height: limits.max_height > 0 ? limits.max_height : .greatestFiniteMagnitude)
             }
-        case WMH_KIND_WINDOW_PARENT, WMH_KIND_FOCUS_REJECTED:
-            break   // nothing the host does with them yet
+        case WMH_KIND_WINDOW_PARENT:
+            if let parent = message.read(wmh_window_parent.self) {
+                window.ownerID = parent.parent
+                followOwner(window, program)
+            }
+        case WMH_KIND_FOCUS_REJECTED:
+            break   // nothing the host does with it yet
         default:
             return false
         }
@@ -299,12 +313,25 @@ public final class WineWindowHost {
             NSApp.activate()
             window.makeKey()
         }
+        followOwner(window, program)
         if !wasVisible, window.isVisible {
             onWindowShown(window)
             if gameWantsFullScreen { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.followGameFullScreen() } } }
         }
         if window.state & WMH_WS_FLOATING == 0 { keepTopmostInFront() }
         updatePresentation()
+    }
+
+    /// An owned window (a dialog, a tool window) kept above its owner and
+    /// moved with it, as AppKit's child, as Wine's own windows are: while
+    /// both are shown, the owner's saved till then. In a fullscreen Space
+    /// it shows there, over the game.
+    private func followOwner(_ window: WineProgramWindow, _ program: Program) {
+        let owner = window.ownerID != 0 ? program.windows[window.ownerID] : nil
+        let wanted = owner.flatMap { $0.isVisible && window.isVisible && $0 !== window ? $0 : nil }
+        guard window.parent !== wanted else { return }
+        window.parent?.removeChildWindow(window)
+        wanted?.addChildWindow(window, ordered: .above)
     }
 
     /// The window's picture: the surface at frame_ready's rect origin at its
@@ -500,7 +527,7 @@ public final class WineWindowHost {
 
     // MARK: - The cursor
 
-    private func cursor(_ kind: Int, _ message: WineHostMessage) {
+    private func cursor(_ kind: Int, _ message: WineHostMessage, _ connection: WineHostConnection) {
         defer { message.ports.forEach(WineHostService.release) }
         switch kind {
         case WMH_KIND_CURSOR_SET:
@@ -524,11 +551,16 @@ public final class WineWindowHost {
             // Only while the program has the person: the protocol's space is
             // Quartz's global one, as the warp takes.
             if NSApp.isActive {
-                CGWarpMouseCursorPosition(CGPoint(x: warp.x, y: warp.y))
+                // Through the scaling, for the key window's scaled fullscreen.
+                let target = (NSApp.keyWindow as? WineProgramWindow).map {
+                    WineHostGeometry.quartzPoint($0.screenPoint(forProgramPoint: (warp.x, warp.y)), primaryHeight: primaryHeight)
+                } ?? CGPoint(x: warp.x, y: warp.y)
+                CGWarpMouseCursorPosition(target)
                 CGAssociateMouseAndMouseCursorPosition(1)
             }
         case WMH_KIND_CURSOR_CLIP:
             guard let clip = message.read(wmh_cursor_clip.self) else { return }
+            clipOwner = clip.clipped != 0 ? connection.port : nil
             setClip(clip.clipped != 0 ? clip.rect : nil)
         default:
             break
@@ -555,7 +587,7 @@ public final class WineWindowHost {
 
     /// Tells the window's program where the pointer is now.
     func sendPointer(to window: WineProgramWindow) {
-        let point = reportedPoint(NSEvent.mouseLocation)
+        let point = reportedPoint(window.programPoint(forScreenPoint: NSEvent.mouseLocation))
         var event = wmh_event()
         event.type = UInt32(WMH_EV_MOUSE_MOVED_ABSOLUTE)
         event.window = window.id

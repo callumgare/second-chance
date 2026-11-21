@@ -24,6 +24,12 @@ nonisolated enum WineHostGeometry {
         (floor(point.x), floor(primaryHeight - point.y))
     }
 
+    /// A point on the screen (Cocoa's) in Quartz's global space, which the
+    /// pointer is warped in: the protocol's, not rounded.
+    static func quartzPoint(_ point: NSPoint, primaryHeight: CGFloat) -> CGPoint {
+        CGPoint(x: point.x, y: primaryHeight - point.y)
+    }
+
     /// `point` kept inside `clip` (whole points), as the program sees the
     /// pointer while it has it confined.
     static func clamp(_ point: (x: Double, y: Double), to clip: wmh_rect) -> (x: Double, y: Double) {
