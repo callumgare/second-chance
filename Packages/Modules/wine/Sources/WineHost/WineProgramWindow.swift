@@ -231,7 +231,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// without MINIMIZED_VALID says nothing about minimising.
     func setState(_ flags: UInt32) {
         state = flags
-        level = flags & WMH_WS_FLOATING != 0 ? .floating : .normal
+        // Topmost (FLOATING) is among the program's own windows, which the
+        // host keeps above its others (`keepTopmostInFront`): at the normal
+        // level, so it never floats over every other app's windows.
+        if flags & WMH_WS_FLOATING != 0 { host.keepTopmostInFront() }
         guard flags & WMH_WS_MINIMIZED_VALID != 0 else { return }
         if flags & WMH_WS_MINIMIZED != 0, !isMiniaturized {
             minimizingForProgram = true

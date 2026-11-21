@@ -296,6 +296,7 @@ public final class WineWindowHost {
             window.makeKey()
         }
         if !wasVisible, window.isVisible { onWindowShown(window) }
+        if window.state & WMH_WS_FLOATING == 0 { keepTopmostInFront() }
         updatePresentation()
     }
 
@@ -330,6 +331,16 @@ public final class WineWindowHost {
         window.surfaceLayer.isHidden = viewShown && coversScreen
         for view in program.views.values where view.window == window.id { place(view, program) }
         CATransaction.commit()
+    }
+
+    /// A program's topmost windows (WS_EX_TOPMOST: FLOATING) ordered back
+    /// above its others, as Windows keeps them; all at the normal level.
+    func keepTopmostInFront() {
+        for program in programs.values {
+            for window in program.windows.values where window.isVisible && window.state & WMH_WS_FLOATING != 0 {
+                window.orderFront(nil)
+            }
+        }
     }
 
     /// While the app is active and one of its program windows covers its
