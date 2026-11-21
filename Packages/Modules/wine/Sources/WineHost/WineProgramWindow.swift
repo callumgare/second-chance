@@ -45,6 +45,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// notification isn't taken for the person's doing.
     private var minimizingForProgram = false
     private var restoringForProgram = false
+    /// Set while the program itself gives the window focus, which it may
+    /// even when the window stays out of the foreground otherwise.
+    private var focusingForProgram = false
     /// The frame to go back to when leaving fullscreen in a Space.
     private var frameBeforeFullScreen: wmh_rect?
 
@@ -82,10 +85,23 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     /// As Wine's own windows: a disabled one, or one the program keeps out
-    /// of the foreground (a menu, a tooltip), never takes key, which would
-    /// tell the program its window lost focus.
-    override var canBecomeKey: Bool { state & (WMH_WS_DISABLED | WMH_WS_NO_FOREGROUND) == 0 }
-    override var canBecomeMain: Bool { state & WMH_WS_DISABLED == 0 }
+    /// of the foreground (a menu, a tooltip, a game's hidden owner window),
+    /// takes neither key nor main unless the program itself focuses it,
+    /// which would tell the program its window lost focus. Main as well as
+    /// key: an owner left free to become main is brought in front of the
+    /// window it owns, which then takes focus back, without end.
+    override var canBecomeKey: Bool {
+        focusingForProgram || state & (WMH_WS_DISABLED | WMH_WS_NO_FOREGROUND) == 0
+    }
+    override var canBecomeMain: Bool { canBecomeKey }
+
+    /// Key (and in front, unless the program placed it) as the program asks, which a window out of the
+    /// foreground may be, as Wine's driver lets it.
+    func focusForProgram(orderingFront: Bool = true) {
+        focusingForProgram = true
+        if orderingFront { makeKeyAndOrderFront(nil) } else { makeKey() }
+        focusingForProgram = false
+    }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     /// The content area in the protocol's space.
@@ -276,11 +292,13 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The driver's window_state: minimise or restore as it says. A state
     /// without MINIMIZED_VALID says nothing about minimising.
     func setState(_ flags: UInt32) {
+        let becameTopmost = flags & WMH_WS_FLOATING != 0 && state & WMH_WS_FLOATING == 0
         state = flags
         // Topmost (FLOATING) is among the program's own windows, which the
         // host keeps above its others (`keepTopmostInFront`): at the normal
-        // level, so it never floats over every other app's windows.
-        if flags & WMH_WS_FLOATING != 0 { host.keepTopmostInFront() }
+        // level, so it never floats over every other app's windows. Only
+        // when it becomes so: the same state again moves nothing.
+        if becameTopmost { host.keepTopmostInFront() }
         guard flags & WMH_WS_MINIMIZED_VALID != 0 else { return }
         if flags & WMH_WS_MINIMIZED != 0, !isMiniaturized {
             minimizingForProgram = true
