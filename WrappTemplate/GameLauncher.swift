@@ -146,6 +146,16 @@ class GameLauncher {
         return true
     }
 
+    /// The player's Quit, passed to a game whose windows are the wrapp's
+    /// own (`GameStarting.quitInWrapp`): true while the wrapp waits for it.
+    func quitInWrapp() -> Bool {
+        guard modules.launcher.quitInWrapp() else { return false }
+        // As the quit watch tells it for Wine's own windows: a game that
+        // goes now went because it was asked.
+        quitCheck?.quitRequested("the player quit")
+        return true
+    }
+
     // MARK: - Cleanup and Shutdown
 
     /// Cleanup game and Wine processes when quitting

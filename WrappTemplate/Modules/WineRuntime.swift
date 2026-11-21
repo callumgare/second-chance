@@ -29,6 +29,9 @@ final class WineRuntime: GameStarting {
     /// Whether a program window has shown in the wrapp yet, and who waits for it.
     private var shownInWrapp = false
     private var waitingUntilShown: [CheckedContinuation<Bool, Never>] = []
+    /// When the player last asked a hosted game to quit, and whether that
+    /// pressed its quit keys (a confirm press may follow).
+    private var lastQuitAsked: (at: Date, pressedQuitKeys: Bool)?
     /// Captures a diagnostics bundle if the game starts badly. Made with the
     /// module, so a launch that stalls before the game starts can be
     /// captured too.
@@ -189,6 +192,66 @@ final class WineRuntime: GameStarting {
         guard windowHost != nil else { return nil }
         if shownInWrapp { return true }
         return await withCheckedContinuation { waitingUntilShown.append($0) }
+    }
+
+    /// The player's Quit, for a game whose windows are the wrapp's own: its
+    /// launch's quit keys pressed into its window (then, within
+    /// `quitConfirmSeconds`, its confirm keys), as the quit watch presses
+    /// them for Wine's own windows; else Wine's quit request, which the game
+    /// answers as it would a Quit on Windows. A Quit soon after one the game
+    /// didn't act on is the wrapp's own (false), ending the session.
+    func quitInWrapp() -> Bool {
+        guard let host = windowHost, let window = host.windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+        else { return false }
+        let now = Date()
+        let recent = lastQuitAsked.map { now.timeIntervalSince($0.at) < Self.quitConfirmSeconds } ?? false
+        do {
+            if let keys = try config.launch.quitKeySequence() {
+                if recent, lastQuitAsked?.pressedQuitKeys == true, let confirm = try config.launch.quitConfirmKeySequence() {
+                    lastQuitAsked = (now, false)
+                    logger.notice("[Wine] Quit again: pressing the game's confirm keys")
+                    press(confirm, in: window, host: host)
+                    return true
+                }
+                guard !recent else { return false }
+                lastQuitAsked = (now, true)
+                logger.notice("[Wine] Quit: pressing the game's quit keys")
+                press(keys, in: window, host: host)
+                return true
+            }
+        } catch {
+            logger.error("[Wine] The launch's quit keys can't be read, so Quit goes to the game as Wine's: \(error)")
+        }
+        guard !recent, host.requestQuit() else { return false }
+        lastQuitAsked = (now, false)
+        logger.notice("[Wine] Quit: asking the game, as Wine asks a program to quit")
+        return true
+    }
+
+    /// How soon a second Quit counts as the same one: its confirm keys, or
+    /// the wrapp quitting after all.
+    nonisolated static let quitConfirmSeconds: TimeInterval = 10
+
+    /// Presses `keys` into `window` as keycodes, each held 60 ms or as long
+    /// as it says, with the sequence's waits between.
+    private func press(_ keys: KeySequence, in window: NSWindow, host: WineWindowHost) {
+        let presses = keys.presses(defaultGapMilliseconds: RecordedLaunch.quitKeyGapMilliseconds)
+        Task { @MainActor in
+            for press in presses {
+                if let gap = press.gapMilliseconds { try? await Task.sleep(for: .milliseconds(gap)) }
+                guard let key = KeySequence.macKeyCode(for: press.step.key) else {
+                    logger.error("[Wine] No keycode for \(press.step.key), so it isn't pressed")
+                    continue
+                }
+                var modifiers = press.step.modifiers.map(\.macKeyCode)
+                if key.shift, !press.step.modifiers.contains(.shift) { modifiers.append(KeySequence.Modifier.shift.macKeyCode) }
+                modifiers.forEach { host.postKey($0, down: true, in: window) }
+                host.postKey(key.code, down: true, in: window)
+                try? await Task.sleep(for: .milliseconds(press.step.holdMilliseconds ?? 60))
+                host.postKey(key.code, down: false, in: window)
+                modifiers.reversed().forEach { host.postKey($0, down: false, in: window) }
+            }
+        }
     }
 
     /// `--wine.clear`: what the program left last time that would stop it

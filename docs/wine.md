@@ -105,6 +105,15 @@ The rules a host must keep, each learnt the hard way:
   180 s for the drop), running the main loop meanwhile, since the answer
   comes through it.
 
+The player's Quit reaches a hosted game as its own Quit would have: the
+wrapp presses the launch's quit keys into its window (`--wine.quit-key`,
+and `--wine.quit-confirm-key` for a second Quit within 10 s), as the quit
+watch does for Wine's own windows, through `KeySequence.macKeyCode`'s
+table, a copy of the helpers' `key_names.m`; without them it sends Wine's
+quit request, which the game answers as a program on Windows would. The
+wrapp then waits for the game to go, and a second Quit within 10 s that
+the game hasn't acted on ends the session as before.
+
 A wrapp takes its game's windows as its own only when asked, with the
 debug switch `SECOND_CHANCE_HOST_WINDOWS=1`, and only when its Wine's
 version `has:` `app-embedded` ([modules.md](modules.md#what-an-engine-has)):

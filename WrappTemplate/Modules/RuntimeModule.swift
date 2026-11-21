@@ -113,6 +113,12 @@ protocol GameStarting: RuntimeModule {
     /// there (true), or won't be, the program's own window showing it
     /// instead (false). Nil for a game the wrapp never shows.
     func waitUntilShownInWrapp() async -> Bool?
+
+    /// For a game whose windows the wrapp shows as its own: the player's
+    /// Quit, as the game's own Quit would have been (its quit keys, or the
+    /// quit request its Wine passes on). True when it was asked and the
+    /// wrapp waits for it to go; false to quit as the wrapp otherwise does.
+    func quitInWrapp() -> Bool
 }
 
 extension GameStarting {
@@ -120,6 +126,7 @@ extension GameStarting {
     func whileWaitingForGame(_ launch: LaunchContext) -> (() -> Void)? { nil }
     var windowMayBeAnotherProcess: Bool { false }
     func waitUntilShownInWrapp() async -> Bool? { nil }
+    func quitInWrapp() -> Bool { false }
 }
 
 /// How a started game is found and watched.

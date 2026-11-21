@@ -240,3 +240,18 @@ struct KeyNamesTests {
         #expect(try Self.stringConstant("shifted", in: source) == KeySequence.shiftedCharacters)
     }
 }
+
+/// The keycodes a presser of keycodes sends, as the helpers' key_names.m has them.
+struct MacKeyCodeTests {
+    @Test("Named keys, letters, shifted letters and punctuation have their US keycodes")
+    func keyCodes() {
+        #expect(KeySequence.macKeyCode(for: "escape")?.code == 53)
+        #expect(KeySequence.macKeyCode(for: "Return")?.code == 36)
+        #expect(KeySequence.macKeyCode(for: "f12")?.code == 111)
+        #expect(KeySequence.macKeyCode(for: "q").map { [$0.code, $0.shift ? 1 : 0] } == [12, 0])
+        #expect(KeySequence.macKeyCode(for: "Q").map { [$0.code, $0.shift ? 1 : 0] } == [12, 1])
+        #expect(KeySequence.macKeyCode(for: "?").map { [$0.code, $0.shift ? 1 : 0] } == [44, 1])
+        #expect(KeySequence.macKeyCode(for: "nosuchkey") == nil)
+        #expect(KeySequence.Modifier.alt.macKeyCode == 58)
+    }
+}

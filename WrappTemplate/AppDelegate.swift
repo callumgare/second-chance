@@ -182,6 +182,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateCancel
         }
 
+        // A game whose windows are the wrapp's own is asked, as its own
+        // Quit would have asked it; a second Quit soon after quits anyway.
+        if !isCleaningUp, gameLauncher?.quitInWrapp() == true {
+            mainLogger.notice("[Cleanup/AppDelegate] The game was asked to quit")
+            return .terminateCancel
+        }
+
         // Prevent multiple cleanup attempts
         guard !isCleaningUp else {
             mainLogger.debug("[Cleanup/AppDelegate] Already cleaning up, returning .terminateNow")
