@@ -187,6 +187,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         host.updatePresentation()
+        // A program minimised while AppKit wouldn't minimise its window (in
+        // a fullscreen Space; a fullscreen game minimises itself when it's
+        // left) is still on screen: coming back to it restores it, as the
+        // Dock would, or Wine turns its focus down and it takes no input.
+        if state & WMH_WS_MINIMIZED != 0, !isMiniaturized { restoredByPerson() }
         event(WMH_EV_WINDOW_GOT_FOCUS)
         // The driver's GetCursorPos is the last point sent: tell it where the
         // pointer is before the program reads it or a first move's delta.
@@ -250,14 +255,21 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         if restoringForProgram {
             restoringForProgram = false
         } else {
-            event(WMH_EV_WINDOW_DID_UNMINIMIZE)   // from the Dock
-            // And the frame, even unchanged, as the plain driver sends it:
-            // Wine restores the window's rect from the minimised one's,
-            // which has no title bar or borders, and this puts it right.
-            let frame = protocolContentFrame
-            driverFrame = frame
-            event(WMH_EV_WINDOW_FRAME_CHANGED, frame: frame)
+            restoredByPerson()   // from the Dock
         }
+    }
+
+    /// Tells the program the person restored its window.
+    private func restoredByPerson() {
+        event(WMH_EV_WINDOW_DID_UNMINIMIZE)
+        // And the frame, even unchanged, as the plain driver sends it:
+        // Wine restores the window's rect from the minimised one's,
+        // which has no title bar or borders, and this puts it right. Scaled
+        // to the screen, its frame is still the program's own.
+        let frame = scaledFullScreen ? driverFrame : protocolContentFrame
+        driverFrame = frame
+        let fullScreen = styleMask.contains(.fullScreen) && !scaledFullScreen
+        event(WMH_EV_WINDOW_FRAME_CHANGED, frame: frame, flags: fullScreen ? WMH_FRAME_FULLSCREEN : 0)
     }
 
     /// Fullscreen in a Space is offered to a window with a title bar or one
