@@ -201,6 +201,34 @@ enum HelperSocket {
     }
 }
 
+/// Whether the picture has gone still, from thumbnails sampled over time.
+/// Each is compared with the one the stillness began at (the anchor), not
+/// the one before it: a slow fade changes too little between two samples to
+/// count, but soon differs from where it started. A change beyond
+/// `threshold` %, or a sample missing, starts the stillness again from there.
+struct Stillness {
+    let threshold: Int
+    private var anchor: [UInt8]?
+    private(set) var since: Date
+
+    init(threshold: Int, first: [UInt8]?, at time: Date = Date()) {
+        self.threshold = threshold
+        anchor = first
+        since = time
+    }
+
+    /// Takes a sample and says how long the picture has been still, 0 when
+    /// this sample starts it again.
+    mutating func observe(_ sample: [UInt8]?, at time: Date = Date()) -> TimeInterval {
+        if let anchor, let sample, Frames.changed(anchor, sample) <= threshold {
+            return time.timeIntervalSince(since)
+        }
+        anchor = sample
+        since = time
+        return 0
+    }
+}
+
 /// What the pictures say, measured rather than looked at.
 enum Frames {
     static func image(at url: URL) -> CGImage? {

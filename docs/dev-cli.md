@@ -1233,7 +1233,9 @@ looks still; then until it has been still for `--settle` (1 s), up to
 before their next, up to `--max-gap` (15 s). Stillness alone isn't enough:
 Waverly's move between scenes has still moments, a click in one is lost, and
 every step after it plays in the wrong room. Still means no more than `--still-threshold` (2) % of a
-thumbnail changed, so falling snow doesn't count as movement. A line a step
+thumbnail changed, so falling snow doesn't count as movement, measured
+against the picture the stillness began with rather than the moment before,
+so a slow fade isn't taken for still. A line a step
 says what changed, how long the game took to react and the picture to go
 still, and, for a
 session started with `--debug wine=+fps`, the frame rates Wine logged until
@@ -1366,7 +1368,9 @@ adds a folder looked in first.
   integration test's.
 - `expect <name> --screen <tag> | --text <text> [--timeout 20]` tries until
   it's true. A failure (exit 3) keeps the last shot and says the closest
-  thing there: the tag's nearest needle, or the line of text most like it.
+  thing there: the tag's nearest needle, or the line of text most like it
+(the line holding the nearest match to the text, so a long line with a
+letter misread beats a short one nothing like it).
 - `do <name> click --text "<text>"` and `--needle <file>` (a needle's
   `.yaml`, or a `.png` found at its own size) find what to act on at the
   moment of acting, for `click`, `move`, `down` and `up`, in place of a

@@ -902,7 +902,9 @@ struct PuppetWaitCommand: AsyncParsableCommand {
         let started = Date()
         let first = Probe.thumbnail(puppet)
         var last = first
-        var stillSince = Date()
+        // Still is measured from where the stillness began, so a slow fade
+        // isn't taken for it.
+        var stillness = Stillness(threshold: 1, first: first)
         while Date().timeIntervalSince(started) < timeout {
             puppet.touch()
             let running = puppet.wrappPID.map { kill($0, 0) == 0 } ?? false
@@ -925,12 +927,9 @@ struct PuppetWaitCommand: AsyncParsableCommand {
                 session.ui.line("changed \(Frames.changed(a, b))% after \(Self.seconds(started))")
                 return
             }
-            if let seconds = still, let a = last, let b = now {
-                if Frames.changed(a, b) > 1 { stillSince = Date() }
-                if Date().timeIntervalSince(stillSince) >= seconds {
-                    session.ui.line("still for \(Int(seconds)) s after \(Self.seconds(started))")
-                    return
-                }
+            if let seconds = still, stillness.observe(now) >= seconds {
+                session.ui.line("still for \(Int(seconds)) s after \(Self.seconds(started))")
+                return
             }
             last = now
         }

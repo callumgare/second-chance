@@ -307,17 +307,14 @@ struct PuppetReplayCommand: AsyncParsableCommand {
     }
 
     /// Seconds from `sent` until the picture has been still for `settle`
-    /// seconds, not counting that stillness; nil if it never was.
+    /// seconds, not counting that stillness; nil if it never was. Still is
+    /// measured from where the stillness began, so a slow fade isn't taken
+    /// for it (`Stillness`).
     private func waitUntilStill(_ puppet: PuppetSession, sent: Date) async throws -> Double? {
-        var last = Probe.thumbnail(puppet)
-        var stillSince = Date()
+        var stillness = Stillness(threshold: stillThreshold, first: Probe.thumbnail(puppet))
         while Date().timeIntervalSince(sent) < timeout {
             try await Task.sleep(for: .seconds(0.25))
-            let now = Probe.thumbnail(puppet)
-            if let a = last, let b = now, Frames.changed(a, b) > stillThreshold { stillSince = Date() }
-            if last == nil || now == nil { stillSince = Date() }
-            last = now
-            if Date().timeIntervalSince(stillSince) >= settle { return max(0, stillSince.timeIntervalSince(sent)) }
+            if stillness.observe(Probe.thumbnail(puppet)) >= settle { return max(0, stillness.since.timeIntervalSince(sent)) }
             guard puppet.wrappPID.map({ kill($0, 0) == 0 }) ?? false else { return nil }
         }
         return nil

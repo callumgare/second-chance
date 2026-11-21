@@ -142,11 +142,38 @@ struct PuppetScreensTests {
         #expect(try PuppetLocator.pick([below], nth: 2, what: "it") == nil)
     }
 
+    @Test("Stillness is measured from where it began, so a slow fade isn't taken for still")
+    func stillness() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        func frame(_ level: Int) -> [UInt8] { [UInt8](repeating: UInt8(level), count: 64 * 36) }
+        // A fade a little at a time: each step is under the 24-level noise
+        // floor from the one before, so consecutive samples never differ, but
+        // a few steps in it has moved well away from where it began.
+        var fade = Stillness(threshold: 2, first: frame(0), at: start)
+        var longest: TimeInterval = 0
+        for step in 1...20 {
+            longest = max(longest, fade.observe(frame(step * 10), at: start.addingTimeInterval(Double(step) * 0.25)))
+        }
+        #expect(longest < 1)
+        // A picture that doesn't change is still from the first sample.
+        var still = Stillness(threshold: 2, first: frame(100), at: start)
+        #expect(still.observe(frame(100), at: start.addingTimeInterval(0.5)) == 0.5)
+        #expect(still.observe(frame(105), at: start.addingTimeInterval(1.25)) == 1.25)
+        // A missing sample starts it again.
+        #expect(still.observe(nil, at: start.addingTimeInterval(1.5)) == 0)
+    }
+
     @Test("Similarity ranks the nearest line to text that wasn't found")
     func similarity() {
         #expect(Similarity.of("Save game", "save game") == 1)
         #expect(Similarity.of("Save gane", "Save game") > Similarity.of("Load game", "Save game"))
         #expect(Similarity.of("", "Save") == 0)
+        // A long line holding the text with a letter misread beats a short
+        // line nothing like it: the text is matched against the stretch it
+        // best fits.
+        let long = "Load & Save Gane, or start a new one from the beginning"
+        #expect(Similarity.of(long, "Save game") > Similarity.of("Help", "Save game"))
+        #expect(Similarity.of(long, "Save game") > 0.85)
     }
 
     @Test("A needle's YAML quotes what OCR read, and rounds fractions as the bundles write them")

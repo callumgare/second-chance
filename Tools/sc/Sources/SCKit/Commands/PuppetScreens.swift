@@ -494,22 +494,29 @@ enum PuppetScreens {
     }
 }
 
-/// How alike two strings are, 0…1, ignoring case: for the closest line to
-/// text that wasn't found.
+/// How nearly a line holds some text, 0…1, ignoring case: for the closest
+/// line to text that wasn't found. Text is found when a line holds it
+/// (`TextRecognizer.lineContains`), so the text is matched against the
+/// stretch of the line it best fits, not the whole line: a long line that
+/// holds it with one letter misread beats a short line that is nothing
+/// like it.
 enum Similarity {
-    static func of(_ a: String, _ b: String) -> Double {
-        let x = Array(a.lowercased()), y = Array(b.lowercased())
-        guard !x.isEmpty || !y.isEmpty else { return 1 }
-        if x.isEmpty || y.isEmpty { return 0 }
-        var previous = Array(0...y.count)
-        for i in 1...x.count {
-            var current = [i] + [Int](repeating: 0, count: y.count)
-            for j in 1...y.count {
-                current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (x[i - 1] == y[j - 1] ? 0 : 1))
+    static func of(_ line: String, _ wanted: String) -> Double {
+        let text = Array(line.lowercased()), word = Array(wanted.lowercased())
+        guard !word.isEmpty else { return 1 }
+        guard !text.isEmpty else { return 0 }
+        // Edit distance from `wanted` to the best stretch of `line`: the
+        // stretch may start and end anywhere, so row 0 and the last row's
+        // minimum cost nothing for what's skipped either side.
+        var previous = [Int](repeating: 0, count: text.count + 1)
+        for i in 1...word.count {
+            var current = [i] + [Int](repeating: 0, count: text.count)
+            for j in 1...text.count {
+                current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (word[i - 1] == text[j - 1] ? 0 : 1))
             }
             previous = current
         }
-        return 1 - Double(previous[y.count]) / Double(max(x.count, y.count))
+        return max(0, 1 - Double(previous.min() ?? word.count) / Double(word.count))
     }
 }
 
