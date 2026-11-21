@@ -83,7 +83,10 @@ public nonisolated final class Downloader: Sendable {
     let busyRetries: Int
     /// The longest wait a `Retry-After` is taken at.
     let longestWait: TimeInterval
-    private let sites = SiteQueue()
+    /// Every downloader's in this process: builds side by side each have
+    /// their own, and two fetching the same file at once wrote the same
+    /// `.partial`, the second finding it gone when it came to keep it.
+    private static let sites = SiteQueue()
 
     public init(cache: URL, session: URLSession = .shared, userAgent: String, busyRetries: Int = 3, longestWait: TimeInterval = 120) {
         self.cache = cache
@@ -115,8 +118,10 @@ public nonisolated final class Downloader: Sendable {
         for url in request.urls {
             try Task.checkCancellation()
             do {
-                let file = try await sites.one(at: url.host ?? "") {
-                    try await self.download(url, request: request, progress: progress)
+                let file = try await Self.sites.one(at: url.host ?? "") {
+                    // Another build may have fetched it while this waited.
+                    if let file = self.cached(request.sha256) { return file }
+                    return try await self.download(url, request: request, progress: progress)
                 }
                 for failure in failures { logger.warning("[Download] \(failure)") }
                 logger.notice("[Download] Got \(request.sha256.prefix(12))… from \(url.absoluteString)")

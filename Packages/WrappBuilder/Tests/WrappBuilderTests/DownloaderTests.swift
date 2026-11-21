@@ -73,6 +73,21 @@ struct DownloaderTests {
         #expect(StubProtocol.requests.withLock { $0.isEmpty })
     }
 
+    @Test("Two downloaders fetching one file at once share it, from one download")
+    func sideBySide() async throws {
+        let (first, cache) = try downloader(["https://maker.example/game.exe": [.init(status: 200, body: game)]])
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let second = Downloader(cache: cache, session: URLSession(configuration: configuration), userAgent: "SecondChanceTests")
+        let request = DownloadRequest(urls: [URL(string: "https://maker.example/game.exe")!], sha256: sha)
+        async let one = first.fetch(request)
+        async let two = second.fetch(request)
+        let files = try await [one.file, two.file]
+        #expect(try files.allSatisfy { try Data(contentsOf: $0) == game })
+        #expect(StubProtocol.requests.withLock { $0.count } == 1)
+    }
+
     @Test("When no URL has it, every one is reported")
     func unavailable() async throws {
         let (downloader, cache) = try downloader([:])
