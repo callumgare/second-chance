@@ -77,9 +77,11 @@ The host's side is in the wine module's package and the wrapp:
   driver hands each key to the host, whose text input client gives it to
   the input method and sends back what it composed or committed), the
   keyboard's layout changing, and quitting. A window the program owns (a
-  dialog) is an AppKit child of its owner while both are shown, so it stays
+  dialog) is an AppKit child of its owner while both are shown and both
+  are topmost or neither is (as Wine's driver keeps them), so it stays
   above it and in its fullscreen Space; a disabled window, or one the
-  program keeps out of the foreground (a menu, a tooltip), never takes key.
+  program keeps out of the foreground (a menu, a tooltip, a game's hidden
+  owner window), takes neither key nor main unless the program focuses it.
 - The wrapp's side (`WrappTemplate`): `WineRuntime` starts the host and
   follows the game's fullscreen requests, `WineHostPuppet` serves puppet
   control, and the menu bar gains Window ▸ Minimize, Zoom and Enter Full
@@ -159,7 +161,9 @@ game's socket (`WineHostPuppet`) and tells the game's helper of it
 (`WINE_HOST_PUPPET`); the helper (`wine_host_screen.m`) asks it for the
 game's biggest window's picture, which the wrapp captures of its own
 window with ScreenCaptureKit (a process may capture its own windows with no
-permission; the plan's capture from the shared picture wasn't needed), and
+permission; the plan's capture from the shared picture wasn't needed) —
+on its display, cropped to it, once WindowServer has refused it alone, as it
+does Iji's game window, a child of GameMaker's 1×1 owner — and
 hands it the clicks and keys, which go to Wine as the driver's events,
 never through the Mac's own pointer; in a scaled fullscreen both go through
 the scaling. If the game's windows turn out to be Wine's own after all (no
