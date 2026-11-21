@@ -181,6 +181,12 @@ static BOOL knownModeSize(CGSize *size) {
 // and on the player's return wined3d activates it as normal, and the game's
 // reset finds the mode it asks for already set.
 //
+// With the game's windows shown by another app (the wrapp hosting them,
+// docs/wine.md), this process is never the active app and hears nothing as
+// that app resigns active. So a request to restore the desktop's mode or to
+// minimize also starts this when macOS says the app showing the game isn't
+// in front, as is the case whenever wined3d makes them on losing focus.
+//
 // A window losing key to another app while the game's app stays active
 // (a panel that takes key without activating its app, as Gatekeeper's
 // "Verifying" one does) loses focus as far as Wine is concerned, so it
@@ -218,7 +224,33 @@ static BOOL keepingInBackground(const char *what) {
     return YES;
 }
 
+/// Whether the app showing the game's windows isn't in front, asked of macOS
+/// now: the game's own app, or the one hosting its windows (WINE_HOST_PID,
+/// docs/wine.md), which this process hears nothing of as it resigns active.
+/// Its windows' losing focus reaches the game only after the app has.
+static BOOL appShowingGameInBackground(void) {
+    static pid_t shownBy;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        const char *host = getenv("WINE_HOST_PID");
+        shownBy = host && atoi(host) > 0 ? (pid_t)atoi(host) : getpid();
+    });
+    @autoreleasepool {
+        NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:shownBy];
+        return app && !app.active;
+    }
+}
+
+/// Notes the game's being in the background when the app showing it is,
+/// for a request wined3d makes as the game loses focus.
+static void noteBackgroundAsked(const char *what) {
+    if (gInBackground || fabs(wineScale() - 1.0) < 0.01 || !appShowingGameInBackground()) return;
+    os_log(gLog, "[EmulatedMode] asked for %{public}s while the game's app isn't in front", what);
+    gInBackground = YES;
+}
+
 static int32_t changeDisplaySettingsKeepingMode(void *device, void *mode, void *hwnd, uint32_t flags, void *lparam) {
+    if (!mode) noteBackgroundAsked("the desktop's display mode");
     if (!mode && keepingInBackground("restoring the desktop's display mode")) return 0;   // DISP_CHANGE_SUCCESSFUL
     if (mode && gInBackground) {
         gInBackground = NO;
@@ -231,6 +263,7 @@ static int32_t changeDisplaySettingsKeepingMode(void *device, void *mode, void *
 
 static int32_t showWindowKeepingWindow(void *hwnd, int32_t cmd) {
     enum { SW_MINIMIZE = 6 };
+    if (cmd == SW_MINIMIZE) noteBackgroundAsked("the game's window minimized");
     if (cmd == SW_MINIMIZE && keepingInBackground("minimizing the game's window")) return 1;   // it was visible
     return gShowWindow(hwnd, cmd);
 }

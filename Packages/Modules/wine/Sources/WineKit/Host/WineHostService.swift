@@ -155,8 +155,13 @@ public final class WineHostService {
     /// What Wine needs to find the service.
     public var environment: [String: String] { Self.environment(name: name) }
 
-    /// What Wine needs to find the service named `name`.
-    public nonisolated static func environment(name: String) -> [String: String] { ["WINEMAC_HOST_SERVICE": name] }
+    /// What Wine needs to find the service named `name`, served by this
+    /// process: and its pid, for code in a program's process that asks
+    /// whether the app showing its windows is in front (the wine module's
+    /// in-process helpers), as the program's own process never is.
+    public nonisolated static func environment(name: String) -> [String: String] {
+        ["WINEMAC_HOST_SERVICE": name, "WINE_HOST_PID": String(getpid())]
+    }
 
     /// Checks the service in and starts taking connections.
     public func start() throws {

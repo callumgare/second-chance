@@ -58,7 +58,8 @@ The host's side so far is its service, in the wine module's package:
   wine-mac-binaries as `app_embedded_protocol.h` (update it by copying the
   file, never by editing it), and sending and receiving one message.
 - `WineHostService` (`WineKit/Host/`): checks a Mach service in, given to
-  Wine as `WINEMAC_HOST_SERVICE`, takes each process's hello, gives it a
+  Wine as `WINEMAC_HOST_SERVICE` (with the wrapp's pid as `WINE_HOST_PID`, for
+  the in-process helpers that ask whether it's in front), takes each process's hello, gives it a
   port of its own, hands its messages to the host on the main actor in
   order, answers a call nobody handles as unsupported, and drops a
   connection when its process goes. A process may connect only if it's

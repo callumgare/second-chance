@@ -679,6 +679,15 @@ blits it up; winemac has nothing like it.) In the game's process the helper:
   (2026-11-10, in a test session) did the same until this, and left it
   whole after.
 
+  With the game's windows shown as the wrapp's own
+  ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)), the game's
+  process is never the active app and hears nothing as the wrapp resigns
+  active. So a request to restore the desktop's mode or to minimize also
+  starts this when macOS says the app showing the game, the wrapp (its pid is
+  `WINE_HOST_PID`), isn't in front, as it isn't whenever wined3d makes them on
+  losing focus. Without it, White Wolf came back from the switch away and back
+  drawn 800x600 in the top-left corner of a black screen.
+
 - holds the pointer in the whole picture once the window has grown. win32u
   clips the cursor to a foreground window covering the screen, and the Mac
   driver (`WineConfinementClipCursorHandler`) does that by intersecting the
