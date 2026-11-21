@@ -470,6 +470,9 @@ typedef struct {
     /// which started this process (Basilisk II). A Wine process's parent
     /// is launchd, so the wine host screen says.
     pid_t (*shownBy)(void);
+    /// The showing app asked to quit, as its Quit menu item does; NULL:
+    /// this process's own Quit (Basilisk II).
+    void (*quit)(void);
 } HelperRemoteScreen;
 
 /// Set when this process's screen is shown by another (basilisk_display.m,

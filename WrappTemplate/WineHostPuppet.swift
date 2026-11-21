@@ -135,6 +135,13 @@ nonisolated enum WineHostPuppet {
                 NSApp.yieldActivation(to: app)
                 return "ok"
             }
+        case "quit":
+            // The wrapp's own Quit, as its menu item: the game's quit keys, or
+            // its Wine's quit request (`WineRuntime.quitInWrapp`).
+            return onMain {
+                NSApp.terminate(nil)
+                return "ok"
+            }
         default:
             return "error unknown request: \(request)"
         }

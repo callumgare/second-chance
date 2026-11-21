@@ -860,6 +860,13 @@ static NSString *yieldCommand(pid_t pid) {
 /// a loop of its own on the main thread until the app has agreed, which is
 /// what a hang would be stuck in.
 static NSString *quitCommand(void) {
+    // A game whose windows another app shows quits as that app's Quit does
+    // (its quit keys, or its Wine's quit request): this process has no Quit
+    // of its own to go through.
+    if (helperRemoteScreen && helperRemoteScreen->quit) {
+        helperRemoteScreen->quit();
+        return @"ok";
+    }
     dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
     return @"ok";
 }

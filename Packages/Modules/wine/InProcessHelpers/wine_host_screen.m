@@ -15,6 +15,7 @@
 //    state <pid>                -> ok <fullscreen> <key> <active> <w> <h>
 //    focus <pid>                -> ok
 //    yield <pid> <to>           -> ok
+//    quit <pid>                 -> ok             the wrapp's Quit, as its menu's
 //
 //  Points in the window are the screen's pixels here, at scale 1, as a
 //  remote screen's are. Armed whenever WINE_HOST_PUPPET is set, which the
@@ -104,6 +105,7 @@ static void hostWindowState(BOOL *fullscreen, BOOL *key, BOOL *active, double *w
 static void hostFocus(void) { ask([NSString stringWithFormat:@"focus %d", getpid()]); }
 static void hostYield(pid_t pid) { ask([NSString stringWithFormat:@"yield %d %d", getpid(), pid]); }
 static pid_t hostShownBy(void) { return gWrapp; }
+static void hostQuit(void) { ask([NSString stringWithFormat:@"quit %d", getpid()]); }
 
 static const HelperRemoteScreen kHostScreen = {
     .size = hostSize,
@@ -115,6 +117,7 @@ static const HelperRemoteScreen kHostScreen = {
     .focus = hostFocus,
     .yield = hostYield,
     .shownBy = hostShownBy,
+    .quit = hostQuit,
 };
 
 __attribute__((constructor))
