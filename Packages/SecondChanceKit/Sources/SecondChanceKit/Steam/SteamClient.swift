@@ -91,9 +91,15 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
     /// installs one.
     /// `engineHas` is what the wrapp's Wine has (`Wine.engineHas`), which
     /// only the wrapp knows.
+    /// `sessionVariables` are the wrapp's Wine session's (`Wine.sessionVariables`),
+    /// which Steam passes on to the game it starts: the window host's
+    /// service among them (docs/wine.md).
     public init(wrappPath: URL, prefixDir: URL? = nil, gameExe: URL? = nil, launch: RecordedLaunch? = nil,
-                engineHas: Set<String>? = nil, onOutputLine: (@Sendable (String) -> Void)? = nil) {
-        wine = Wine(wrapp: wrappPath, prefix: prefixDir, engineHas: engineHas)
+                engineHas: Set<String>? = nil, sessionVariables: [String: String] = [:],
+                onOutputLine: (@Sendable (String) -> Void)? = nil) {
+        var wine = Wine(wrapp: wrappPath, prefix: prefixDir, engineHas: engineHas)
+        wine.sessionVariables = sessionVariables
+        self.wine = wine
         self.gameExe = gameExe
         self.launch = launch
         self.onOutputLine = onOutputLine
