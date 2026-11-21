@@ -40,6 +40,35 @@ their bundle's. A wrapp keeps the Wine it was built with, until it's updated.
    wrapp to another Wine (the wine module's `stages/update`) lays the new Wine
    in without them.
 
+## A program's windows in the wrapp's own
+
+Our own Wine builds are to carry a second Mac driver,
+`winemac_appembedded`, which hands a program's windows to the app that
+started Wine instead of opening them itself: the wrapp then owns real
+windows and shows what the program draws in them. The wire is a protocol
+of Mach messages that wine-mac-binaries defines
+(`docs/app-embedded-protocol.h` there); the prefix's `HostWindows` (in
+`HKCU\Software\Wine\Mac Driver`, or an `AppDefaults` key for one program)
+says which programs go to the host, and a process whose host isn't
+listening is the plain driver.
+
+The host's side so far is its service, in the wine module's package:
+
+- `WineHostWire`, a C target: the protocol's header, copied from
+  wine-mac-binaries as `app_embedded_protocol.h` (update it by copying the
+  file, never by editing it), and sending and receiving one message.
+- `WineHostService` (`WineKit/Host/`): checks a Mach service in, given to
+  Wine as `WINEMAC_HOST_SERVICE`, takes each process's hello, gives it a
+  port of its own, hands its messages to the host on the main actor in
+  order, answers a call nobody handles as unsupported, and drops a
+  connection when its process goes. A process may connect only if it's
+  this user's and runs a binary inside the wrapp's Wine: Wine re-parents
+  its processes to launchd and rewrites their argument area, so neither
+  the parent chain nor the environment can be checked.
+
+Nothing starts the service yet: the windows themselves, and the wrapp
+choosing it, come next, and only for a Wine that has the driver.
+
 ## Known faults
 
 | Fault | Affects | Fixed in | What we do |

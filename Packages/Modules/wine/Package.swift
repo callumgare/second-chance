@@ -32,11 +32,16 @@ let package = Package(
         .package(path: "../../GameCatalog"),
     ],
     targets: [
+        // The Mach half of hosting the app-embedded Mac driver: the
+        // protocol's header, copied from wine-mac-binaries, and sending and
+        // receiving its messages (WineKit's WineHostService is the rest).
+        .target(name: "WineHostWire", linkerSettings: [.linkedLibrary("bsm")]),   // the audit token's pid and euid
         // Running Wine programs: `Wine`, `WineCommand`, the registry, the
         // server, the desktop, drives, and winetricks.
         .target(
             name: "WineKit",
             dependencies: [
+                "WineHostWire",
                 .product(name: "WrappLogging", package: "WrappKit"),
                 .product(name: "ProcessKit", package: "WrappKit"),
                 .product(name: "WrappFormat", package: "WrappKit"),
@@ -63,7 +68,7 @@ let package = Package(
         .testTarget(
             name: "WineKitTests",
             dependencies: [
-                "WineKit", "WineExecutor",
+                "WineKit", "WineExecutor", "WineHostWire",
                 .product(name: "WrappModuleKit", package: "WrappKit"),
                 .product(name: "ProcessKit", package: "WrappKit"),
                 .product(name: "WindowsFormats", package: "WrappKit"),
