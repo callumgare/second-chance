@@ -262,4 +262,10 @@ nonisolated final class LaunchWatchers: @unchecked Sendable {
     func module<M: RuntimeModule>(_: M.Type) -> M? {
         all.lazy.compactMap { $0 as? M }.first
     }
+
+    /// The module that shows the game in the wrapp, when the wrapp does
+    /// (`GameStarting.waitUntilShownInWrapp`, `quitInWrapp`): Wine's for a
+    /// game Wine runs, whatever starts it (Steam, Big Fish's Game Manager),
+    /// as Wine's is the window host; otherwise the one that starts it.
+    var showsGame: any GameStarting { module(WineRuntime.self) ?? launcher }
 }

@@ -149,7 +149,7 @@ class GameLauncher {
     /// The player's Quit, passed to a game whose windows are the wrapp's
     /// own (`GameStarting.quitInWrapp`): true while the wrapp waits for it.
     func quitInWrapp() -> Bool {
-        guard modules.launcher.quitInWrapp() else { return false }
+        guard modules.showsGame.quitInWrapp() else { return false }
         // As the quit watch tells it for Wine's own windows: a game that
         // goes now went because it was asked.
         quitCheck?.quitRequested("the player quit")
@@ -524,7 +524,7 @@ class GameLauncher {
                 diagnostics?.gameStarted(pid: detectedPid)
 
                 // Activate the game's window: a Wine program's own.
-                if launcher.findsGame != .ownProcess, await launcher.waitUntilShownInWrapp() == true {
+                if launcher.findsGame != .ownProcess, await modules.showsGame.waitUntilShownInWrapp() == true {
                     // Its windows are the wrapp's own (docs/wine.md): the
                     // wrapp stays the game's app, with nothing to bring forward.
                     logger.notice("[Game Launch] \(gameExeName)'s windows are shown as the wrapp's own")
@@ -560,7 +560,7 @@ class GameLauncher {
             let engine = config.composition.launcher?.rawValue ?? Composition.coreTag
             _ = await gameMonitor.waitForGameToStart(gameExeName: engine, gamePid: gamePid)
             logger.notice("[Game Launch] Waiting for \(engine)'s window...")
-            if await launcher.waitUntilShownInWrapp() == true {
+            if await modules.showsGame.waitUntilShownInWrapp() == true {
                 // The wrapp's own window shows it: the wrapp stays the
                 // game's app, in the Dock, and there's nothing to bring
                 // forward but its own window.
