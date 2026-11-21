@@ -72,9 +72,8 @@ public final class WineWindowHost {
         service.onMessage = { [weak self] connection, message in self?.handle(message, from: connection) ?? false }
         // A layout or input source chosen: Wine rereads it, as the plain
         // driver does from its own text input context.
-        DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"), object: nil, queue: .main) {
-            [weak self] _ in
+        let inputSourceChanged = NSNotification.Name("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged")
+        DistributedNotificationCenter.default().addObserver(forName: inputSourceChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.programs.values.forEach { Self.keyboardChanged($0.connection) } }
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
@@ -618,7 +617,8 @@ public final class WineWindowHost {
         view.imeTexts = []
         view.imeCommanded = false
         let handled = context.handleEvent(event)
-        logger.debug("[WineHost] ime_key \(key.keycode) (\(event.characters ?? "")): handled \(handled), commanded \(view.imeCommanded), texts \(view.imeTexts.map { "\($0.complete ? "commit" : "mark") \($0.text)" })")
+        let described = view.imeTexts.map { "\($0.complete ? "commit" : "mark") \($0.text)" }
+        logger.debug("[WineHost] ime_key \(key.keycode) (\(event.characters ?? "")): handled \(handled), commanded \(view.imeCommanded), texts \(described)")
         var reply = wmh_reply_ime_key()
         reply.handled = handled && !view.imeCommanded ? 1 : 0
         reply.window = window.id
