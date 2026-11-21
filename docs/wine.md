@@ -93,6 +93,12 @@ The rules a host must keep, each learnt the hard way:
 - A program that makes itself fullscreen (a window without a title bar over
   its screen) gets the menu bar and the Dock hidden while the app is active,
   as the plain driver hides them; one in a Space has them hidden already.
+- The player can put any window with a title bar in a fullscreen Space. One
+  the program lets resize is given the screen's frame; one it doesn't (a
+  game's fixed 640x480 window) keeps its size as the program sees it, and
+  the host scales its picture to fit, centred over black, and its pointer
+  back to the program's points (`scaledFullScreen`): the plain driver's
+  equivalent is the wrapp's scaled picture window helper.
 - Input methods only work in an app LaunchServices opened: a host exec'd
   from a shell, even inside an app bundle, gets every key swallowed.
 - A drag waits on the program's answer as the plain driver does (0.1 s, 3 s,

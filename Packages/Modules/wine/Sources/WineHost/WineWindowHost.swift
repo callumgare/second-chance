@@ -101,7 +101,7 @@ public final class WineWindowHost {
     /// origin), as the program is told; the Mac's own pointer stays put.
     public func postMouse(to point: CGPoint, in window: NSWindow, dragging: Bool = false) {
         guard let window = window as? WineProgramWindow else { return }
-        let frame = window.protocolContentFrame
+        let frame = window.driverFrame
         var event = wmh_event()
         event.type = UInt32(WMH_EV_MOUSE_MOVED_ABSOLUTE)
         event.window = window.id
@@ -185,7 +185,7 @@ public final class WineWindowHost {
         case WMH_KIND_WINDOW_GET_FRAME:
             let window = message.read(wmh_window_get_frame.self).flatMap { program.windows[$0.window] }
             if let window {
-                connection.reply(to: message.serial, wmh_reply_rect(rect: window.protocolContentFrame))
+                connection.reply(to: message.serial, wmh_reply_rect(rect: window.driverFrame))
             } else {
                 connection.reply(to: message.serial, status: WMH_STATUS_FAILED)
             }
@@ -289,8 +289,7 @@ public final class WineWindowHost {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let height = window.contentView?.bounds.height ?? 0
-        window.surfaceLayer.frame = WineHostGeometry.layerFrame(ready.rect, contentHeight: height)
+        window.surfaceLayer.frame = WineHostGeometry.layerFrame(ready.rect, contentHeight: window.pictureLayer.bounds.height)
         window.surfaceLayer.contents = entry.surface
         CATransaction.commit()
         let previous = window.shownSurface
@@ -305,7 +304,7 @@ public final class WineWindowHost {
         updatePresentation()
         guard let program = programs[window.connection.port] else { return }
         let viewShown = program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
-        let coversScreen = window.screen.map { window.contentRect(forFrameRect: window.frame) == $0.frame } ?? false
+        let coversScreen = !window.scaledFullScreen && window.screen.map { window.contentRect(forFrameRect: window.frame) == $0.frame } ?? false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         window.surfaceLayer.isHidden = viewShown && coversScreen
@@ -425,10 +424,11 @@ public final class WineWindowHost {
     }
 
     private func place(_ view: View, _ program: Program) {
-        guard let window = program.windows[view.window], let content = window.contentView?.layer else {
+        guard let window = program.windows[view.window] else {
             view.layer.removeFromSuperlayer()
             return
         }
+        let content = window.pictureLayer
         if view.layer.superlayer !== content { content.addSublayer(view.layer) }
         let transform = view.layer.affineTransform()
         view.layer.setAffineTransform(.identity)
@@ -483,8 +483,12 @@ public final class WineWindowHost {
     /// Where the program is told the pointer is: inside the rect it confined
     /// it to.
     func reportedPoint(_ screen: NSPoint) -> (x: Double, y: Double) {
-        let point = WineHostGeometry.protocolPoint(screen, primaryHeight: primaryHeight)
-        return clip.map { WineHostGeometry.clamp(point, to: $0) } ?? point
+        reportedPoint(WineHostGeometry.protocolPoint(screen, primaryHeight: primaryHeight))
+    }
+
+    /// The same for a point already in the protocol's space.
+    func reportedPoint(_ point: (x: Double, y: Double)) -> (x: Double, y: Double) {
+        clip.map { WineHostGeometry.clamp(point, to: $0) } ?? point
     }
 
     /// Tells the window's program where the pointer is now.
@@ -518,7 +522,7 @@ public final class WineWindowHost {
     }
 
     private func confine() {
-        guard let clip, NSApp.isActive else { return }
+        guard let clip, NSApp.isActive, (NSApp.keyWindow as? WineProgramWindow)?.scaledFullScreen != true else { return }
         let point = WineHostGeometry.protocolPoint(NSEvent.mouseLocation, primaryHeight: primaryHeight)
         guard !WineHostGeometry.contains(clip, point) else { return }
         let inside = WineHostGeometry.clamp(point, to: clip)

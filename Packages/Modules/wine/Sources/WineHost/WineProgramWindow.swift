@@ -30,6 +30,14 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The GDI surface shown, and its layer below any views.
     var shownSurface: wmh_surface_id = 0
     let surfaceLayer = CALayer()
+    /// What the program drew (its surface and views), as the program sees
+    /// its window: the window's content, or, in a scaled fullscreen, the
+    /// program's window scaled to fit the screen, black around it.
+    let pictureLayer = CALayer()
+    /// The player put a window the program doesn't let resize into a
+    /// fullscreen Space: the program keeps its size (`driverFrame`), and the
+    /// host scales its picture and its pointer.
+    private(set) var scaledFullScreen = false
     /// Set while the host itself minimises or restores the window, so the
     /// notification isn't taken for the person's doing.
     private var minimizingForProgram = false
@@ -56,7 +64,12 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
         surfaceLayer.contentsGravity = .resize
         surfaceLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
-        layer.insertSublayer(surfaceLayer, at: 0)
+        pictureLayer.masksToBounds = true
+        pictureLayer.anchorPoint = .zero
+        pictureLayer.actions = ["bounds": NSNull(), "position": NSNull(), "transform": NSNull()]
+        pictureLayer.frame = layer.bounds
+        layer.addSublayer(pictureLayer)
+        pictureLayer.insertSublayer(surfaceLayer, at: 0)
         state = create.state
     }
 
@@ -117,8 +130,45 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidResize(_ notification: Notification) {
-        guard !styleMask.contains(.fullScreen) else { return }
+        layoutPicture()
+        guard !styleMask.contains(.fullScreen), !scaledFullScreen else { return }
         frameChanged(flags: inLiveResize ? WMH_FRAME_IN_RESIZE : 0)
+    }
+
+    /// The picture's place: the whole content, or, scaled, the program's
+    /// window fitted to the content and centred.
+    func layoutPicture() {
+        guard let content = contentView?.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if scaledFullScreen, driverFrame.width > 0, driverFrame.height > 0 {
+            let scale = min(content.bounds.width / driverFrame.width, content.bounds.height / driverFrame.height)
+            pictureLayer.setAffineTransform(.identity)
+            pictureLayer.bounds = CGRect(x: 0, y: 0, width: driverFrame.width, height: driverFrame.height)
+            pictureLayer.position = CGPoint(x: (content.bounds.width - driverFrame.width * scale) / 2,
+                                            y: (content.bounds.height - driverFrame.height * scale) / 2)
+            pictureLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+            pictureLayer.magnificationFilter = abs(scale - scale.rounded()) < 0.01 ? .nearest : .linear
+        } else {
+            pictureLayer.setAffineTransform(.identity)
+            pictureLayer.frame = content.bounds
+        }
+        CATransaction.commit()
+    }
+
+    /// The point in the protocol's space the program is told of for a point
+    /// in the window (Cocoa's, from an event): through the scaling, in a
+    /// scaled fullscreen.
+    func programPoint(forWindowPoint point: NSPoint) -> (x: Double, y: Double) {
+        guard scaledFullScreen, let content = contentView else {
+            return WineHostGeometry.protocolPoint(convertPoint(toScreen: point), primaryHeight: host.primaryHeight)
+        }
+        let inView = content.convert(point, from: nil)
+        let scale = pictureLayer.affineTransform().a
+        let origin = pictureLayer.position
+        let x = (inView.x - origin.x) / max(scale, 0.01)
+        let y = driverFrame.height - (inView.y - origin.y) / max(scale, 0.01)
+        return (floor(driverFrame.x + min(max(x, 0), driverFrame.width - 1)), floor(driverFrame.y + min(max(y, 0), driverFrame.height - 1)))
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -207,26 +257,44 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         }
     }
 
-    /// Fullscreen in a Space is offered to a resizable window that isn't
-    /// maximised or disabled. A program that covers the screen itself just
-    /// gets that frame.
+    /// Fullscreen in a Space is offered to a window with a title bar or one
+    /// the program lets resize, that isn't maximised or disabled: resizable,
+    /// the program is given the screen's frame; not, its picture is scaled
+    /// to it. A program that covers the screen itself just gets that frame.
     private func updateFullScreenOffer() {
-        let offered = features & WMH_WF_RESIZABLE != 0 && state & (WMH_WS_MAXIMIZED | WMH_WS_DISABLED) == 0
+        let offered = features & (WMH_WF_RESIZABLE | WMH_WF_TITLE_BAR) != 0 && state & (WMH_WS_MAXIMIZED | WMH_WS_DISABLED) == 0
         collectionBehavior = offered || styleMask.contains(.fullScreen) ? [.fullScreenPrimary] : [.fullScreenNone]
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {
         frameBeforeFullScreen = protocolContentFrame
+        scaledFullScreen = features & WMH_WF_RESIZABLE == 0
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
+        layoutPicture()
+        host.windowLayoutChanged(self)
+        guard !scaledFullScreen else { return }
         let frame = protocolContentFrame
         driverFrame = frame
         event(WMH_EV_WINDOW_FRAME_CHANGED, frame: frame, flags: WMH_FRAME_FULLSCREEN)
         host.windowLayoutChanged(self)
     }
 
+    func windowWillExitFullScreen(_ notification: Notification) {
+        guard scaledFullScreen, let before = frameBeforeFullScreen else { return }
+        // Back where the program put it, which it never stopped thinking.
+        driverFrame = before
+    }
+
     func windowDidExitFullScreen(_ notification: Notification) {
+        if scaledFullScreen {
+            scaledFullScreen = false
+            frameBeforeFullScreen = nil
+            layoutPicture()
+            host.windowLayoutChanged(self)
+            return
+        }
         let frame = frameBeforeFullScreen ?? protocolContentFrame
         frameBeforeFullScreen = nil
         driverFrame = protocolContentFrame
@@ -277,8 +345,7 @@ final class WineProgramView: NSView, NSTextInputClient {
 
     private func mouse(_ type: Int, _ event: NSEvent) -> wmh_event? {
         guard let owner else { return nil }
-        let screen = owner.convertPoint(toScreen: event.locationInWindow)
-        let point = owner.host.reportedPoint(screen)
+        let point = owner.host.reportedPoint(owner.programPoint(forWindowPoint: event.locationInWindow))
         var out = wmh_event()
         out.type = UInt32(type)
         out.window = owner.id
