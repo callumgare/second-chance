@@ -66,6 +66,11 @@ static BOOL gHasPointer;
 // but a Screen Sharing viewer (sc session do), so an event carrying it
 // anywhere else is the viewer's move, which the pointer here follows.
 static CGPoint gLastReal;
+// Where the real pointer is stuck: where it was on the first read, and where
+// every warp puts it back, even after a viewer has moved it elsewhere. An
+// event carrying it there is the window server's after a warp, never a
+// viewer's move, though it differs from where the viewer last put it.
+static CGPoint gStuckAt;
 // Decided once, on the first read: whether the pointer here can be moved.
 static BOOL gStuck;
 
@@ -103,6 +108,7 @@ static void decideOnce(void) {
             CGPoint at = realPointer();
             os_unfair_lock_lock(&gLock);
             gLastReal = at;
+            gStuckAt = at;
             os_unfair_lock_unlock(&gLock);
             helperReport("PuppetControl", "notice",
                          "the pointer can't be moved in this login (it stays at %.0f,%.0f); showing the game one that can",
@@ -139,7 +145,12 @@ static BOOL isMouseEvent(CGEventType type) {
 /// events, the moves AppKit makes up itself when the app is activated (which
 /// a click does) -- those even carry this process's id -- and cursor_lock.m's
 /// middle clicks, aimed at the real pointer. Each would drag the game's
-/// cursor back to the corner, so they are given the pointer.
+/// cursor back to the corner, so they are given the pointer. So are events
+/// carrying the real pointer where it's stuck (gStuckAt): a warp puts it back
+/// there even after a viewer moved it, and an event made just after one --
+/// cnc-ddraw warps every frame, mid-click too -- would otherwise look like
+/// the viewer's move and take the game's cursor to the corner with the
+/// button down, which the game takes for a drag rather than a click.
 static CGPoint virtualEventGetLocation(CGEventRef event) {
     CGPoint location = gGetLocation(event);
     decideOnce();
@@ -151,12 +162,16 @@ static CGPoint virtualEventGetLocation(CGEventRef event) {
         return location;
     }
     os_unfair_lock_lock(&gLock);
-    if (location.x != gLastReal.x || location.y != gLastReal.y) {
+    BOOL stuckThere = fabs(location.x - gStuckAt.x) < 0.5 && fabs(location.y - gStuckAt.y) < 0.5;
+    if (!stuckThere && (location.x != gLastReal.x || location.y != gLastReal.y)) {
         gLastReal = location;
         gPointer = location;
         gHasPointer = YES;
-    } else if (gHasPointer) {
-        location = gPointer;
+    } else {
+        // Back where it's stuck, the real pointer is there now: a viewer's
+        // next move to where it last put it is a move again.
+        if (stuckThere) gLastReal = location;
+        if (gHasPointer) location = gPointer;
     }
     os_unfair_lock_unlock(&gLock);
     return location;

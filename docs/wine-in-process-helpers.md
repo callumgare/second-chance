@@ -1655,6 +1655,12 @@ real pointer as before. In a Wine process:
   last seen is the viewer's — `sc session do`'s clicks — and the pointer
   follows (before 2026-11-12 these too were given its pointer, and `session
   do` couldn't click in a game `sc puppet` started);
+- but not to where the real pointer is stuck (where it was on the first
+  read): a warp puts it back there even after a viewer moved it, and
+  cnc-ddraw warps every frame, so an event made just after a warp carries it
+  there though no viewer moved it. Taken for a viewer's move, it put the
+  game's cursor in the corner partway through a click, which the game took
+  for a drag, about one click in three in a Screen Slots slot (2026-11-21);
 - every other mouse event, which carries the real pointer where it was, is
   given its pointer as its position: the window
   server's, the moves AppKit makes up when the app is activated (as a click
