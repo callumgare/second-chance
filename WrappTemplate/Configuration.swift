@@ -332,11 +332,11 @@ func loadConfig(customWinePrefix: URL? = nil) -> GameConfig? {
     if let depth = config.launch.screenDepth {
         config.wineSessionVariables.merge(Wine.screenDepthVariables(depth)) { _, new in new }
     }
-    // The game's windows shown as the wrapp's own, for a Wine whose driver
-    // can (docs/wine.md): a debug switch until the games move to it. Every
+    // The game's windows shown as the wrapp's own, whenever its Wine's
+    // driver can (docs/wine.md), unless SECOND_CHANCE_HOST_WINDOWS=0. Every
     // program of the session is told the service; the prefix's HostWindows
     // says which use it.
-    if ProcessInfo.processInfo.environment["SECOND_CHANCE_HOST_WINDOWS"] == "1",
+    if ProcessInfo.processInfo.environment["SECOND_CHANCE_HOST_WINDOWS"] != "0",
        config.wineEngineHas?.contains(Wine.Has.appEmbedded) == true {
         let name = WineHostService.uniqueName(prefix: "\(bundleId).wine-host")
         config.wineHostService = name

@@ -591,8 +591,8 @@ direct assignment.
   `SECOND_CHANCE_BASILISK_DISPLAY=0` shows a classic Mac program in Basilisk
   II's own window rather than the wrapp's
   ([docs/modules.md](docs/modules.md#the-mac-in-the-wrapps-window)),
-  `SECOND_CHANCE_HOST_WINDOWS=1` shows a Wine game's windows as the wrapp's
-  own, for a Wine whose driver can
+  `SECOND_CHANCE_HOST_WINDOWS=0` leaves a Wine game's windows Wine's own
+  rather than the wrapp's, which they are whenever the game's Wine can
   ([docs/wine.md](docs/wine.md#a-programs-windows-in-the-wrapps-own)),
   `SECOND_CHANCE_COCOA_START_WAIT=0` puts back Wine's 5 s limit on a
   program's main thread starting Cocoa, which a fully loaded Mac runs out,

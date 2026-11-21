@@ -115,9 +115,10 @@ quit request, which the game answers as a program on Windows would. The
 wrapp then waits for the game to go, and a second Quit within 10 s that
 the game hasn't acted on ends the session as before.
 
-A wrapp takes its game's windows as its own only when asked, with the
-debug switch `SECOND_CHANCE_HOST_WINDOWS=1`, and only when its Wine's
-version `has:` `app-embedded` ([modules.md](modules.md#what-an-engine-has)):
+A wrapp takes its game's windows as its own whenever its Wine's version
+`has:` `app-embedded` ([modules.md](modules.md#what-an-engine-has)), unless
+the debug switch `SECOND_CHANCE_HOST_WINDOWS=0` (`sc --debug
+no-host-windows`) says not to:
 `GameConfig` names the service in the session's variables, and
 `WineRuntime` starts it before the game (before Wine's desktop, or once
 Steam has started) and turns `HostWindows` on for the game's program
@@ -126,8 +127,9 @@ Fish's Game Manager, keeps Wine's own windows, which the hidden windows
 helper can still keep off the screen. The game's window then never belongs to another app:
 the launcher waits for the first window shown in the wrapp
 (`waitUntilShownInWrapp`, as for Basilisk II's Mac) rather than for one of
-the game's process, and there's nothing to bring forward. No bundle's Wine
-has it yet.
+the game's process, and there's nothing to bring forward. Every bundle
+passed its integration test this way before it became the default
+(2026-11-21); no published Wine has it yet.
 
 Puppet control still runs in the game's process, where its `audio` is,
 but the game has no window there to capture or post to. When WrappPuppeteer
@@ -138,9 +140,10 @@ game's biggest window's picture, which the wrapp captures of its own
 window, and hands it the clicks and keys, which go to Wine as the
 driver's events, never through the Mac's own pointer. `hello` names the
 wrapp as the window's process (`shownby=`), as for Basilisk II's Mac. An
-integration test runs a game this way with the switch passed through
-xcodebuild to the test, as `TEST_RUNNER_SECOND_CHANCE_HOST_WINDOWS=1 sc test
-integration <game>`, for a bundle whose Wine has the driver.
+integration test runs a game this way whenever the bundle's Wine has the
+driver; `TEST_RUNNER_SECOND_CHANCE_HOST_WINDOWS=0 sc test integration
+<game>` passes the switch through xcodebuild to run it with Wine's own
+windows.
 
 ## Known faults
 
