@@ -47,6 +47,8 @@ final class SteamRuntime: GameStarting {
         let infoWindow = launch.infoWindow
         do {
             let watchers = launch.watchers
+            // The game is Steam's child: its helpers report down Steam's output.
+            let wine = launch.modules.module(WineRuntime.self)
             let status = statusHandler(infoWindow)
             guard let lock = try await takeSteam() else {
                 logger.notice("[Steam] Not starting: another game has Steam, and the player chose to leave it")
@@ -57,7 +59,10 @@ final class SteamRuntime: GameStarting {
             // Both block while Steam starts and signs in, so off the main thread.
             let started = try await Blocking.run {
                 try WrappSteam(lock: lock, config: config, status: status,
-                               onOutputLine: { watchers.observe(line: $0) })
+                               onOutputLine: { line in
+                                   watchers.observe(line: line)
+                                   wine?.followFullScreenRequest(in: line)
+                               })
             }
             steam.withLock { $0 = started }  // from here a quit can stop it
             try await Blocking.run { try started.waitUntilSignedIn(status: status) }

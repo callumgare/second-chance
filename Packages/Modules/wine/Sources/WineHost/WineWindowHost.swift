@@ -344,6 +344,9 @@ public final class WineWindowHost {
     /// (the biggest shown) goes into a fullscreen Space or out of it, now or
     /// when it's shown, as the plain driver's native fullscreen helper does.
     public func gameAsksForFullScreen(_ wanted: Bool) {
+        // The same request heard twice (a game Big Fish starts reports down
+        // two ways) isn't a second toggle while the first is under way.
+        guard wanted != gameWantsFullScreen else { return }
         gameWantsFullScreen = wanted
         followGameFullScreen()
     }

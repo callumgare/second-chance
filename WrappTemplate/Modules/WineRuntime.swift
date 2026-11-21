@@ -194,8 +194,10 @@ final class WineRuntime: GameStarting {
     /// The game's fullscreen requests, which its helpers report (a display
     /// mode set through cnc-ddraw, ddraw_mode_watch.m): with its windows the
     /// wrapp's own, the host follows them, as the native fullscreen helper
-    /// does with Wine's own windows. Any thread: the output's.
-    private nonisolated func followFullScreenRequest(in line: String) {
+    /// does with Wine's own windows: from the game's output, or that of
+    /// what starts it (Steam, Big Fish's Game Manager), or the report file.
+    /// Any thread: the output's.
+    nonisolated func followFullScreenRequest(in line: String) {
         guard line.contains("[NativeFullscreen]") else { return }
         let wanted: Bool
         if line.contains("it asks for fullscreen") { wanted = true } else if line.contains("no longer asks for fullscreen") { wanted = false } else { return }

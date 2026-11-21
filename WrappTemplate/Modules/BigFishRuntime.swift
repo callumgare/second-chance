@@ -121,7 +121,8 @@ final class BigFishRuntime: GameStarting {
         // The game is the Game Manager's child, so it has the Game Manager's
         // environment and output: the helpers are armed through them.
         let watchers = launch.watchers
-        let diagnostics = launch.modules.module(WineRuntime.self)?.diagnostics
+        let wine = launch.modules.module(WineRuntime.self)
+        let diagnostics = wine?.diagnostics
         let manager = BigFishGameManager(wrappPath: config.appPath, prefixDir: config.winePrefix,
                                          gameExe: launchInfo.gameExePath.map(URL.init(fileURLWithPath:)),
                                          game: GameInfoProvider.shared.gameInfo(for: config.gameSlug),
@@ -129,6 +130,7 @@ final class BigFishRuntime: GameStarting {
                                          onOutputLine: { line in
                                              diagnostics?.observe(line: line)
                                              watchers.observe(line: line)
+                                             wine?.followFullScreenRequest(in: line)
                                          })
         do {
             try await manager.start(timeout: 600)
