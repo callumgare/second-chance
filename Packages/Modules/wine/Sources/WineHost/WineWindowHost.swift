@@ -77,8 +77,15 @@ public final class WineWindowHost {
             MainActor.assumeIsolated { self?.programs.values.forEach { Self.keyboardChanged($0.connection) } }
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            let resigned = name == NSApplication.didResignActiveNotification
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.updatePresentation() }
+                MainActor.assumeIsolated {
+                    if resigned {
+                        let front = NSWorkspace.shared.frontmostApplication
+                        logger.debug("[WineHost] The app is no longer active; in front: \(front?.localizedName ?? "?") (\(front?.processIdentifier ?? 0))")
+                    }
+                    self?.updatePresentation()
+                }
             }
         }
     }
@@ -213,6 +220,11 @@ public final class WineWindowHost {
         guard let create = message.read(wmh_window_create.self), create.window != 0 else { return }
         let window = WineProgramWindow(id: create.window, create: create, host: self, connection: program.connection)
         program.windows[create.window] = window
+        let frame = create.frame
+        logger.debug("""
+            [WineHost] \(program.connection.exeName) window \(create.window) created: \(frame.x),\(frame.y) \(frame.width)x\(frame.height), \
+            features \(String(create.features, radix: 16)), state \(String(create.state, radix: 16))
+            """)
         // The driver works out a window's limits only when asked, as Cocoa asks.
         window.event(WMH_EV_QUERY_MIN_MAX_INFO)
     }
@@ -224,6 +236,7 @@ public final class WineWindowHost {
         guard let window = program.windows[ref.window] else { return kind != WMH_KIND_WINDOW_GET_FRAME }
         switch kind {
         case WMH_KIND_WINDOW_DESTROY:
+            logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) destroyed")
             window.orderOut(nil)
             program.windows[ref.window] = nil
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
@@ -231,12 +244,16 @@ public final class WineWindowHost {
         case WMH_KIND_WINDOW_FEATURES:
             if let flags = message.read(wmh_window_flags.self) { window.setFeatures(flags.flags) }
         case WMH_KIND_WINDOW_STATE:
-            if let flags = message.read(wmh_window_flags.self) { window.setState(flags.flags) }
+            if let flags = message.read(wmh_window_flags.self) {
+                logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) state \(String(flags.flags, radix: 16))")
+                window.setState(flags.flags)
+            }
         case WMH_KIND_WINDOW_TITLE:
             if let title = message.read(wmh_window_title.self) { window.title = WineHostService.text(title.title) }
         case WMH_KIND_WINDOW_ORDER:
             if let order = message.read(wmh_window_order.self) { self.order(window, order, program) }
         case WMH_KIND_WINDOW_HIDE:
+            logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) hidden")
             window.orderOut(nil)
             updatePresentation()
         case WMH_KIND_WINDOW_FRAME:
@@ -261,6 +278,9 @@ public final class WineWindowHost {
     }
 
     private func order(_ window: WineProgramWindow, _ order: wmh_window_order, _ program: Program) {
+        let position = order.position == WMH_ORDER_BELOW ? "below" : "above"
+        let activating = order.activate != 0 ? ", activating" : ""
+        logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) ordered \(position) \(order.relative)\(activating); app active \(NSApp.isActive)")
         let wasVisible = window.isVisible
         let relative = order.relative != 0 ? program.windows[order.relative] : nil
         // Relative to a hidden window means nothing to AppKit: then in front.
