@@ -81,13 +81,17 @@ nonisolated public struct PathFilter: Sendable {
             }
         }
         // Beside the binary this code is in, or a few folders up from it
-        // (`swift test`: the bundle sits beside the .xctest bundle).
+        // (`swift test`: the bundle sits beside the .xctest bundle, flat or,
+        // under SwiftPM's newer build system, as a bundle with Contents).
         var info = Dl_info()
         guard dladdr(#dsohandle, &info) != 0, let path = info.dli_fname else { return nil }
         var folder = URL(fileURLWithPath: String(cString: path)).deletingLastPathComponent()
         for _ in 0..<5 {
-            let candidate = folder.appendingPathComponent(bundleName + "/filters.json")
-            if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+            for candidate in [folder.appendingPathComponent(bundleName + "/filters.json"),
+                              folder.appendingPathComponent(bundleName + "/Contents/Resources/filters.json")]
+            where FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
             folder.deleteLastPathComponent()
         }
         return nil

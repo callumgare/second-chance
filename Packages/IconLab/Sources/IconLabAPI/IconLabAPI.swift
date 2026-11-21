@@ -28,13 +28,17 @@ nonisolated public final class IconLabAPI: Sendable {
                 return candidate
             }
         }
-        // Beside the binary this code is in, or a few folders up from it (`swift test`: beside the .xctest bundle).
+        // Beside the binary this code is in, or a few folders up from it (`swift test`: beside the .xctest bundle,
+        // flat or, under SwiftPM's newer build system, as a bundle with Contents).
         var info = Dl_info()
         guard dladdr(#dsohandle, &info) != 0, let path = info.dli_fname else { return nil }
         var folder = URL(fileURLWithPath: String(cString: path)).deletingLastPathComponent()
         for _ in 0..<5 {
-            let candidate = folder.appendingPathComponent(bundleName + "/web")
-            if FileManager.default.fileExists(atPath: candidate.appendingPathComponent("index.html").path) { return candidate }
+            for candidate in [folder.appendingPathComponent(bundleName + "/web"),
+                              folder.appendingPathComponent(bundleName + "/Contents/Resources/web")]
+            where FileManager.default.fileExists(atPath: candidate.appendingPathComponent("index.html").path) {
+                return candidate
+            }
             folder.deleteLastPathComponent()
         }
         return nil
