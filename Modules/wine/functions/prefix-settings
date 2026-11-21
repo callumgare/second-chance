@@ -22,4 +22,14 @@ FUNCTION prefix-settings
   # The prefix's user folders unlinked from the Mac's home folder
   EMIT "second-chance.substep.disc"
   WINE.WINETRICKS isolate_home
+  # And every other profile's: Wine links the default profile's folders
+  # (users/Default/Desktop, Documents, …) to the Mac's home folders too, and
+  # isolate_home unlinks only the user's. Big Fish's Game Manager installer
+  # walks the default profile, reached the person's Desktop, and macOS held
+  # the build on a privacy prompt for as long as nobody answered it. A link
+  # to somewhere outside the prefix becomes an empty folder; one within it
+  # stays.
+  RUN for d in SharedSupport/prefix/drive_c/users/*/*; do \
+      if [ -L "$d" ]; then case "$(readlink "$d")" in /*) rm -f "$d" && mkdir "$d" ;; esac; fi; \
+      done
 END
