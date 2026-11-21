@@ -127,7 +127,12 @@ final class WineRuntime: GameStarting {
         if let path = config.wineSessionVariables[HelperReportFile.variable] {
             let file = HelperReportFile(url: URL(fileURLWithPath: path))
             let watchers = launch.watchers
-            file.start { line in watchers.observe(line: line) }
+            // A game Steam or Big Fish starts reports here, its fullscreen
+            // requests among them, which the window host follows.
+            file.start { [weak self] line in
+                watchers.observe(line: line)
+                self?.followFullScreenRequest(in: line)
+            }
             helperReports.withLock { $0 = file }
         }
         await startWindowHost()
