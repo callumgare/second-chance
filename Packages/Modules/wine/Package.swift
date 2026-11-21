@@ -24,6 +24,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "WineKit", targets: ["WineKit"]),
+        .library(name: "WineHost", targets: ["WineHost"]),
         .library(name: "WineExecutor", targets: ["WineExecutor"]),
     ],
     dependencies: [
@@ -50,6 +51,16 @@ let package = Package(
             ],
             swiftSettings: swiftSettings
         ),
+        // A program's windows in the app's own, for the app-embedded Mac
+        // driver: AppKit, so apart from WineKit, which builds use too.
+        .target(
+            name: "WineHost",
+            dependencies: [
+                "WineKit", "WineHostWire",
+                .product(name: "Logging", package: "swift-log"),
+            ],
+            swiftSettings: swiftSettings
+        ),
         // WINE.DRIVES, REGISTRY, WINETRICKS, MOUNT, PATCH, and its setup
         // steps.
         .target(
@@ -68,7 +79,7 @@ let package = Package(
         .testTarget(
             name: "WineKitTests",
             dependencies: [
-                "WineKit", "WineExecutor", "WineHostWire",
+                "WineKit", "WineExecutor", "WineHostWire", "WineHost",
                 .product(name: "WrappModuleKit", package: "WrappKit"),
                 .product(name: "ProcessKit", package: "WrappKit"),
                 .product(name: "WindowsFormats", package: "WrappKit"),

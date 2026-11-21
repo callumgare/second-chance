@@ -1,0 +1,503 @@
+//
+//  WineWindowHost.swift
+//  WineHost
+//
+//  The windows of the Wine programs that connect to a WineHostService:
+//  one WineProgramWindow per program window, the GDI surfaces and OpenGL
+//  views they draw, the cursor and where the program confines it, and
+//  quitting. Generic: nothing here knows Second Chance (docs/wine.md).
+
+import AppKit
+import IOSurface
+import Logging
+import QuartzCore
+import WineHostWire
+import WineKit
+
+private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.WineHost.Windows")
+
+public final class WineWindowHost {
+    public let service: WineHostService
+    /// A program window was first shown.
+    public var onWindowShown: (NSWindow) -> Void = { _ in }
+    /// Every connected process answered a quit request: whether all agreed.
+    public var onQuitAnswered: (Bool) -> Void = { _ in }
+
+    private var programs: [mach_port_t: Program] = [:]
+    /// Surfaces replaced on screen, released once the compositor is done.
+    private var pendingRelease: [(Program, wmh_surface_id, IOSurfaceRef)] = []
+    private var releaseTimer: Timer?
+    private var cursor: NSCursor?
+    private var clip: wmh_rect?
+    private var clipMonitor: Any?
+    /// Drags passed on, and the driver's answers by the drag's serial.
+    private var dragSerial: UInt32 = 0
+    private var dragAnswers: [UInt32: wmh_drag_done] = [:]
+    /// While a quit request is out: the processes yet to answer, and whether any refused.
+    private var quitAnswers: (waiting: Set<mach_port_t>, refused: Bool)?
+
+    /// One connected process's state.
+    final class Program {
+        let connection: WineHostConnection
+        var windows: [wmh_window_id: WineProgramWindow] = [:]
+        var surfaces: [wmh_surface_id: (surface: IOSurfaceRef, width: UInt32, height: UInt32)] = [:]
+        var views: [UInt32: View] = [:]
+        init(connection: WineHostConnection) { self.connection = connection }
+    }
+
+    /// A GL/D3D view: a layer over its window's picture, hidden until shown.
+    final class View {
+        let layer = CALayer()
+        var window: wmh_window_id = 0
+        var frame = wmh_rect()
+        var shownSurface: wmh_surface_id = 0
+        init() {
+            layer.isHidden = true
+            layer.contentsGravity = .resize
+            layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "transform": NSNull()]
+        }
+    }
+
+    public init(service: WineHostService) {
+        self.service = service
+        service.onConnect = { [weak self] connection in self?.programs[connection.port] = Program(connection: connection) }
+        service.onDisconnect = { [weak self] connection in self?.disconnected(connection) }
+        service.onMessage = { [weak self] connection, message in self?.handle(message, from: connection) ?? false }
+    }
+
+    /// The program windows on screen.
+    public var windows: [NSWindow] { programs.values.flatMap { $0.windows.values }.filter(\.isVisible) }
+
+    var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
+
+    /// Asks every connected process to quit, as the plain driver does for
+    /// the app's Quit; `onQuitAnswered` says how they answered. False when
+    /// none is connected.
+    @discardableResult
+    public func requestQuit(reason: UInt32 = WMH_QUIT_REASON_NONE) -> Bool {
+        guard !programs.isEmpty else { return false }
+        quitAnswers = (Set(programs.keys), false)
+        for program in programs.values {
+            var event = wmh_event()
+            event.type = UInt32(WMH_EV_APP_QUIT_REQUESTED)
+            event.reason = reason
+            program.connection.event(event)
+        }
+        return true
+    }
+
+    // MARK: - Messages
+
+    private func handle(_ message: WineHostMessage, from connection: WineHostConnection) -> Bool {
+        guard let program = programs[connection.port] else {
+            message.ports.forEach(WineHostService.release)
+            return false
+        }
+        let kind = Int(message.kind)
+        switch kind {
+        case WMH_KIND_SURFACE_ADD: surfaceAdded(message, program)
+        case WMH_KIND_SURFACE_REMOVE:
+            if let ref = message.read(wmh_surface_ref.self) { program.surfaces[ref.surface] = nil }
+        case WMH_KIND_WINDOW_CREATE: windowCreated(message, program)
+        case WMH_KIND_VIEW_CREATE...WMH_KIND_VIEW_FRAME_READY: view(kind, message, program)
+        case WMH_KIND_CURSOR_SET...WMH_KIND_CURSOR_CLIP: cursor(kind, message)
+        case WMH_KIND_QUIT_REPLY: quitReply(message, program)
+        case WMH_KIND_DRAG_DONE:
+            if let done = message.read(wmh_drag_done.self) { dragAnswers[done.serial] = done }
+        case WMH_KIND_WINDOW_GET_FRAME:
+            let window = message.read(wmh_window_get_frame.self).flatMap { program.windows[$0.window] }
+            if let window {
+                connection.reply(to: message.serial, wmh_reply_rect(rect: window.protocolContentFrame))
+            } else {
+                connection.reply(to: message.serial, status: WMH_STATUS_FAILED)
+            }
+        case WMH_KIND_WINDOW_DESTROY...WMH_KIND_WINDOW_MIN_MAX: return window(kind, message, program)
+        default:
+            message.ports.forEach(WineHostService.release)
+            return false
+        }
+        return true
+    }
+
+    private func disconnected(_ connection: WineHostConnection) {
+        guard let program = programs.removeValue(forKey: connection.port) else { return }
+        program.windows.values.forEach { $0.orderOut(nil) }
+        pendingRelease.removeAll { $0.0 === program }
+        if programs.isEmpty { setClip(nil) }
+        // A process that went without answering has quit all the same.
+        answered(connection.port, refused: false)
+    }
+
+    // MARK: - Windows
+
+    private func windowCreated(_ message: WineHostMessage, _ program: Program) {
+        guard let create = message.read(wmh_window_create.self), create.window != 0 else { return }
+        let window = WineProgramWindow(id: create.window, create: create, host: self, connection: program.connection)
+        program.windows[create.window] = window
+        // The driver works out a window's limits only when asked, as Cocoa asks.
+        window.event(WMH_EV_QUERY_MIN_MAX_INFO)
+    }
+
+    /// The messages that name a window first. False for one of a kind not
+    /// handled, so a call is answered unsupported.
+    private func window(_ kind: Int, _ message: WineHostMessage, _ program: Program) -> Bool {
+        guard let ref = message.read(wmh_window_ref.self) else { return true }
+        guard let window = program.windows[ref.window] else { return kind != WMH_KIND_WINDOW_GET_FRAME }
+        switch kind {
+        case WMH_KIND_WINDOW_DESTROY:
+            window.orderOut(nil)
+            program.windows[ref.window] = nil
+            if window.shownSurface != 0 { release(window.shownSurface, of: program) }
+        case WMH_KIND_WINDOW_FEATURES:
+            if let flags = message.read(wmh_window_flags.self) { window.setFeatures(flags.flags) }
+        case WMH_KIND_WINDOW_STATE:
+            if let flags = message.read(wmh_window_flags.self) { window.setState(flags.flags) }
+        case WMH_KIND_WINDOW_TITLE:
+            if let title = message.read(wmh_window_title.self) { window.title = WineHostService.text(title.title) }
+        case WMH_KIND_WINDOW_ORDER:
+            if let order = message.read(wmh_window_order.self) { self.order(window, order, program) }
+        case WMH_KIND_WINDOW_HIDE:
+            window.orderOut(nil)
+        case WMH_KIND_WINDOW_FRAME:
+            if let frame = message.read(wmh_window_frame.self) { window.setDriverFrame(frame.frame) }
+        case WMH_KIND_WINDOW_FOCUS:
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        case WMH_KIND_WINDOW_FRAME_READY:
+            if let ready = message.read(wmh_window_frame_ready.self) { frameReady(window, ready, program) }
+        case WMH_KIND_WINDOW_MIN_MAX:
+            if let limits = message.read(wmh_window_min_max.self) {
+                window.contentMinSize = NSSize(width: limits.min_width, height: limits.min_height)
+                window.contentMaxSize = NSSize(width: limits.max_width > 0 ? limits.max_width : .greatestFiniteMagnitude,
+                                               height: limits.max_height > 0 ? limits.max_height : .greatestFiniteMagnitude)
+            }
+        case WMH_KIND_WINDOW_PARENT, WMH_KIND_FOCUS_REJECTED:
+            break   // nothing the host does with them yet
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func order(_ window: WineProgramWindow, _ order: wmh_window_order, _ program: Program) {
+        let wasVisible = window.isVisible
+        let relative = order.relative != 0 ? program.windows[order.relative] : nil
+        // Relative to a hidden window means nothing to AppKit: then in front.
+        if let relative, relative.isVisible {
+            window.order(order.position == WMH_ORDER_BELOW ? .below : .above, relativeTo: relative.windowNumber)
+        } else if order.position == WMH_ORDER_BELOW {
+            window.orderBack(nil)
+        } else {
+            window.orderFront(nil)
+        }
+        if order.activate != 0 {
+            NSApp.activate()
+            window.makeKey()
+        }
+        if !wasVisible, window.isVisible { onWindowShown(window) }
+    }
+
+    /// The window's picture: the surface at frame_ready's rect origin at its
+    /// own scale, clipped to the window, over black.
+    private func frameReady(_ window: WineProgramWindow, _ ready: wmh_window_frame_ready, _ program: Program) {
+        guard let entry = program.surfaces[ready.surface], entry.width == ready.width, entry.height == ready.height else {
+            // Stale (a resize raced it) or unknown: hand it back.
+            sendRelease(ready.surface, to: program)
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let height = window.contentView?.bounds.height ?? 0
+        window.surfaceLayer.frame = WineHostGeometry.layerFrame(ready.rect, contentHeight: height)
+        window.surfaceLayer.contents = entry.surface
+        CATransaction.commit()
+        let previous = window.shownSurface
+        window.shownSurface = ready.surface
+        if previous != 0, previous != ready.surface { release(previous, of: program) }
+    }
+
+    /// Called when a window's frame or views change: a fullscreen window
+    /// showing a view shows black outside it, as the plain driver does
+    /// (a GDI surface under an emulated mode is opaque white there).
+    func windowLayoutChanged(_ window: WineProgramWindow) {
+        guard let program = programs[window.connection.port] else { return }
+        let viewShown = program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
+        let coversScreen = window.screen.map { window.contentRect(forFrameRect: window.frame) == $0.frame } ?? false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        window.surfaceLayer.isHidden = viewShown && coversScreen
+        for view in program.views.values where view.window == window.id { place(view, program) }
+        CATransaction.commit()
+    }
+
+    // MARK: - Surfaces
+
+    private func surfaceAdded(_ message: WineHostMessage, _ program: Program) {
+        defer { message.ports.forEach(WineHostService.release) }
+        guard let add = message.read(wmh_surface_add.self), let port = message.ports.first,
+              let surface = IOSurfaceLookupFromMachPort(port) else {
+            logger.warning("[WineHost] A surface from pid \(program.connection.pid) couldn't be found")
+            return
+        }
+        program.surfaces[add.surface] = (surface, add.width, add.height)
+    }
+
+    /// Releases a surface the screen no longer shows, once the compositor
+    /// has let it go.
+    private func release(_ id: wmh_surface_id, of program: Program) {
+        guard let entry = program.surfaces[id] else {
+            sendRelease(id, to: program)
+            return
+        }
+        pendingRelease.append((program, id, entry.surface))
+        if releaseTimer == nil {
+            releaseTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.sweepReleases() }
+            }
+        }
+    }
+
+    private func sweepReleases() {
+        pendingRelease.removeAll { program, id, surface in
+            guard !IOSurfaceIsInUse(surface) else { return false }
+            sendRelease(id, to: program)
+            return true
+        }
+        if pendingRelease.isEmpty {
+            releaseTimer?.invalidate()
+            releaseTimer = nil
+        }
+    }
+
+    private func sendRelease(_ id: wmh_surface_id, to program: Program) {
+        program.connection.send(UInt32(WMH_KIND_SURFACE_RELEASE), wmh_surface_ref(surface: id, reserved: 0))
+    }
+
+    // MARK: - Views
+
+    private func view(_ kind: Int, _ message: WineHostMessage, _ program: Program) {
+        guard let ref = message.read(wmh_view_ref.self) else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if kind == WMH_KIND_VIEW_CREATE {
+            program.views[ref.view] = View()
+            return
+        }
+        guard let view = program.views[ref.view] else {
+            if kind == WMH_KIND_VIEW_FRAME_READY, let ready = message.read(wmh_view_frame_ready.self) { sendRelease(ready.surface, to: program) }
+            return
+        }
+        let window = program.windows[view.window]
+        switch kind {
+        case WMH_KIND_VIEW_DESTROY:
+            view.layer.removeFromSuperlayer()
+            if view.shownSurface != 0 { release(view.shownSurface, of: program) }
+            program.views[ref.view] = nil
+            if let window { windowLayoutChanged(window) }
+        case WMH_KIND_VIEW_FRAME:
+            guard let frame = message.read(wmh_view_frame.self) else { return }
+            view.window = frame.window
+            view.frame = frame.frame
+            place(view, program)
+            if let window = program.windows[frame.window] { windowLayoutChanged(window) }
+        case WMH_KIND_VIEW_HIDDEN:
+            guard let hidden = message.read(wmh_view_hidden.self) else { return }
+            view.layer.isHidden = hidden.hidden != 0
+            if let window { windowLayoutChanged(window) }
+        case WMH_KIND_VIEW_FRAME_READY:
+            guard let ready = message.read(wmh_view_frame_ready.self) else { return }
+            guard let entry = program.surfaces[ready.surface], entry.width == ready.width, entry.height == ready.height else {
+                sendRelease(ready.surface, to: program)
+                return
+            }
+            // OpenGL's rows run bottom-up: flip the picture, not the layer's place.
+            view.layer.setAffineTransform(ready.flags & WMH_SURFACE_BOTTOM_UP != 0 ? CGAffineTransform(scaleX: 1, y: -1) : .identity)
+            view.layer.contents = entry.surface
+            let previous = view.shownSurface
+            view.shownSurface = ready.surface
+            if previous != 0, previous != ready.surface { release(previous, of: program) }
+        default:
+            break
+        }
+    }
+
+    private func place(_ view: View, _ program: Program) {
+        guard let window = program.windows[view.window], let content = window.contentView?.layer else {
+            view.layer.removeFromSuperlayer()
+            return
+        }
+        if view.layer.superlayer !== content { content.addSublayer(view.layer) }
+        let transform = view.layer.affineTransform()
+        view.layer.setAffineTransform(.identity)
+        view.layer.frame = WineHostGeometry.layerFrame(view.frame, contentHeight: content.bounds.height)
+        view.layer.setAffineTransform(transform)
+    }
+
+    // MARK: - The cursor
+
+    private func cursor(_ kind: Int, _ message: WineHostMessage) {
+        defer { message.ports.forEach(WineHostService.release) }
+        switch kind {
+        case WMH_KIND_CURSOR_SET:
+            guard let set = message.read(wmh_cursor_set.self) else { return }
+            switch set.type {
+            case WMH_CURSOR_HIDDEN:
+                cursor = Self.hiddenCursor
+            case WMH_CURSOR_SYSTEM:
+                cursor = Self.systemCursor(named: WineHostService.text(set.name)) ?? .arrow
+            case WMH_CURSOR_IMAGE:
+                if let port = message.ports.first, let surface = IOSurfaceLookupFromMachPort(port) {
+                    cursor = Self.imageCursor(surface, width: Int(set.width), height: Int(set.height),
+                                              hotSpot: NSPoint(x: set.hot_x, y: set.hot_y)) ?? cursor
+                }
+            default:
+                break
+            }
+            if pointerIsOverProgram { showCursor() }
+        case WMH_KIND_CURSOR_WARP:
+            guard let warp = message.read(wmh_cursor_warp.self) else { return }
+            // Only while the program has the person: the protocol's space is
+            // Quartz's global one, as the warp takes.
+            if NSApp.isActive {
+                CGWarpMouseCursorPosition(CGPoint(x: warp.x, y: warp.y))
+                CGAssociateMouseAndMouseCursorPosition(1)
+            }
+        case WMH_KIND_CURSOR_CLIP:
+            guard let clip = message.read(wmh_cursor_clip.self) else { return }
+            setClip(clip.clipped != 0 ? clip.rect : nil)
+        default:
+            break
+        }
+    }
+
+    func showCursor() { (cursor ?? .arrow).set() }
+
+    private var pointerIsOverProgram: Bool {
+        let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        return NSApp.window(withWindowNumber: number) is WineProgramWindow
+    }
+
+    /// Where the program is told the pointer is: inside the rect it confined
+    /// it to.
+    func reportedPoint(_ screen: NSPoint) -> (x: Double, y: Double) {
+        let point = WineHostGeometry.protocolPoint(screen, primaryHeight: primaryHeight)
+        return clip.map { WineHostGeometry.clamp(point, to: $0) } ?? point
+    }
+
+    /// Tells the window's program where the pointer is now.
+    func sendPointer(to window: WineProgramWindow) {
+        let point = reportedPoint(NSEvent.mouseLocation)
+        var event = wmh_event()
+        event.type = UInt32(WMH_EV_MOUSE_MOVED_ABSOLUTE)
+        event.window = window.id
+        event.time = ProcessInfo.processInfo.systemUptime
+        event.x = point.x
+        event.y = point.y
+        window.connection.event(event)
+    }
+
+    /// Confines the real pointer to `rect` while the app is active, as the
+    /// plain driver does: a move that leaves it is put back at its edge.
+    private func setClip(_ rect: wmh_rect?) {
+        clip = rect
+        if rect == nil {
+            if let clipMonitor { NSEvent.removeMonitor(clipMonitor) }
+            clipMonitor = nil
+            return
+        }
+        confine()
+        guard clipMonitor == nil else { return }
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+        clipMonitor = NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
+            MainActor.assumeIsolated { self?.confine() }
+            return event
+        }
+    }
+
+    private func confine() {
+        guard let clip, NSApp.isActive else { return }
+        let point = WineHostGeometry.protocolPoint(NSEvent.mouseLocation, primaryHeight: primaryHeight)
+        guard !WineHostGeometry.contains(clip, point) else { return }
+        let inside = WineHostGeometry.clamp(point, to: clip)
+        CGWarpMouseCursorPosition(CGPoint(x: inside.x, y: inside.y))
+        CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
+    private static let hiddenCursor = NSCursor(image: NSImage(size: NSSize(width: 1, height: 1)), hotSpot: .zero)
+
+    /// A system cursor by NSCursor's class method's name ("IBeamCursor").
+    private static func systemCursor(named name: String) -> NSCursor? {
+        let selector = NSSelectorFromString(name)
+        guard NSCursor.responds(to: selector), let cursor = NSCursor.perform(selector)?.takeUnretainedValue() as? NSCursor else {
+            logger.notice("[WineHost] No system cursor \(name): the arrow instead")
+            return nil
+        }
+        return cursor
+    }
+
+    /// A cursor from a BGRA premultiplied IOSurface, top row first, one
+    /// point per pixel.
+    private static func imageCursor(_ surface: IOSurfaceRef, width: Int, height: Int, hotSpot: NSPoint) -> NSCursor? {
+        IOSurfaceLock(surface, .readOnly, nil)
+        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: IOSurfaceGetBaseAddress(surface), width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: IOSurfaceGetBytesPerRow(surface), space: space, bitmapInfo: info.rawValue),
+              let image = context.makeImage() else { return nil }
+        return NSCursor(image: NSImage(cgImage: image, size: NSSize(width: width, height: height)), hotSpot: hotSpot)
+    }
+
+    // MARK: - Drag and drop onto a window
+
+    /// One step of a drag over `window`, passed to its program, and its
+    /// answer, waited for up to `wait` seconds as the plain driver waits
+    /// (nil: none came, taken as refused). The driver reads what's dragged
+    /// itself, from the drag pasteboard named on entering.
+    func drag(_ type: UInt32, over window: WineProgramWindow, at point: NSPoint?, operations: NSDragOperation,
+              pasteboard: String?, wait: TimeInterval) -> wmh_drag_done? {
+        dragSerial &+= 1
+        if dragSerial == 0 { dragSerial = 1 }
+        let serial = dragSerial
+        var drag = wmh_drag()
+        drag.type = type
+        drag.window = window.id
+        if let point, let height = window.contentView?.bounds.height {
+            drag.x = point.x
+            drag.y = height - point.y
+        }
+        drag.ops = UInt32(truncatingIfNeeded: operations.rawValue)
+        if let pasteboard {
+            withUnsafeMutableBytes(of: &drag.pasteboard) { raw in
+                for (index, byte) in pasteboard.utf8.prefix(raw.count - 1).enumerated() { raw[index] = byte }
+            }
+        }
+        guard window.connection.send(UInt32(WMH_KIND_DRAG), serial: serial, drag) else { return nil }
+        // The answer comes through the main queue, which a drag holds up:
+        // run the loop until it's here.
+        let deadline = Date().addingTimeInterval(wait)
+        while dragAnswers[serial] == nil, Date() < deadline {
+            RunLoop.current.run(mode: .default, before: min(deadline, Date().addingTimeInterval(0.01)))
+        }
+        let answer = dragAnswers.removeValue(forKey: serial)
+        logger.debug("[WineHost] Drag \(type) over window \(window.id): \(answer.map { $0.accepted != 0 ? "accepted, ops \($0.ops)" : "refused" } ?? "no answer")")
+        return answer
+    }
+
+    // MARK: - Quitting
+
+    private func quitReply(_ message: WineHostMessage, _ program: Program) {
+        guard let reply = message.read(wmh_quit_reply.self) else { return }
+        answered(program.connection.port, refused: reply.quitting == 0)
+    }
+
+    private func answered(_ port: mach_port_t, refused: Bool) {
+        guard var answers = quitAnswers, answers.waiting.remove(port) != nil else { return }
+        answers.refused = answers.refused || refused
+        quitAnswers = answers
+        guard answers.waiting.isEmpty else { return }
+        quitAnswers = nil
+        onQuitAnswered(!answers.refused)
+    }
+}

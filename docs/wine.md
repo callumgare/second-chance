@@ -66,8 +66,33 @@ The host's side so far is its service, in the wine module's package:
   its processes to launchd and rewrites their argument area, so neither
   the parent chain nor the environment can be checked.
 
-Nothing starts the service yet: the windows themselves, and the wrapp
-choosing it, come next, and only for a Wine that has the driver.
+- `WineWindowHost` (the `WineHost` target, which needs AppKit, so builds
+  never link it): one window per program window, the program's GDI
+  surfaces and its OpenGL views as layers, input and focus, the cursor and
+  where the program confines it, minimising, zooming and fullscreen in a
+  Space (each asked of the program, which answers with its window state),
+  files dragged onto a window, and quitting.
+
+The rules a host must keep, each learnt the hard way:
+
+- AppKit never places a program's window (`constrainFrameRect` returns the
+  frame), and a frame the driver set is never sent back as a change: a
+  window AppKit pushed below the menu bar, reported to Wine, put a game's
+  every click 66 points off.
+- A window's own picture goes at its frame-ready rect's origin at its own
+  size, over black; a fullscreen window that shows a view shows nothing of
+  it outside the view, as the plain driver doesn't.
+- After the person restores a minimised window, its frame goes to Wine
+  even unchanged: Wine restores the window's rect from the minimised one's,
+  which has no title bar.
+- While the program confines the pointer, the real one is kept inside, not
+  only the positions the program is told.
+- A drag waits on the program's answer as the plain driver does (0.1 s, 3 s,
+  180 s for the drop), running the main loop meanwhile, since the answer
+  comes through it.
+
+Nothing starts the service in a wrapp yet: that, and the wrapp choosing
+it, come next, and only for a Wine that has the driver.
 
 ## Known faults
 

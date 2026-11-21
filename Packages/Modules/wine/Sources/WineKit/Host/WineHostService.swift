@@ -47,7 +47,8 @@ public final class WineHostConnection {
     /// What the host takes from it (`WMH_FEATURE_*`).
     public let features: UInt32
     let driver: mach_port_t
-    let port: mach_port_t
+    /// The port this connection sends to: its identity in the host.
+    public let port: mach_port_t
 
     init(pid: pid_t, exeName: String, features: UInt32, driver: mach_port_t, port: mach_port_t) {
         self.pid = pid
@@ -278,7 +279,7 @@ public final class WineHostService {
     }
 
     /// A fixed-size C string field as text.
-    nonisolated static func text<T>(_ field: T) -> String {
+    public nonisolated static func text<T>(_ field: T) -> String {
         withUnsafeBytes(of: field) { raw in
             let bytes = raw.prefix { $0 != 0 }
             return String(decoding: bytes, as: UTF8.self)
