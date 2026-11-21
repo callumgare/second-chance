@@ -1,5 +1,7 @@
-# What Tyrian 2000 shows as it starts: its title. To be checked against a
-# capture from a first launch.
+# What Tyrian 2000 shows once it runs: on a first start, with no settings
+# saved, its SETUP screen; after that, its main menu. Not its name: DOSBox
+# prints the program's path (".../Tyrian 2000.app/...") as it starts, which
+# matched before Tyrian had run, so the test quit DOSBox at its prompt.
 kind: "text"
 tags: ["running"]
-text: { strings: ["TYRIAN", "Tyrian", "EPIC"] }
+text: { strings: ["EXIT and SAVE", "Select your music card", "Start New Game", "High Scores"] }
