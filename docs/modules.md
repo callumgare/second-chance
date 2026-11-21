@@ -839,6 +839,7 @@ module's data directly. The wine module's names:
 | `rosetta-fs-addr32` | Wine emulates an `fs:` access with the 0x67 prefix, which Rosetta faults on | with `rosetta-softice-probes` too, the [Rosetta fault fix](big-fish.md#armadillo-under-rosetta) to its ntdll when the engine is prepared |
 | `rosetta-softice-probes` | Wine skips the Windows 9x SoftICE probes (`int 68h`, `int 41h`) Armadillo makes | as above |
 | `plugin-hook` | Wine's Mac driver loads each dylib `WINEMAC_PLUGINS` names (`:`-separated, or its `Plugins` value), in `macdrv_init`, before Cocoa starts | preparing the engine leaves `winemac.so` unpatched; `Wine` sets `WINEMAC_PLUGINS` to the in-process helpers ([how they load](wine-in-process-helpers.md#how-they-load)) |
+| `app-embedded` | Wine's Mac driver can hand a program's windows to the app that started Wine (`winemac_appembedded`), when `WINEMAC_HOST_SERVICE` names a host listening and the prefix's `HostWindows` is on | a wrapp may show the program's windows as its own: so far only with the debug switch `SECOND_CHANCE_HOST_WINDOWS=1` ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)) |
 | `gdi-scaled-centred` | Wine 11's Mac driver puts a GDI picture win32u scaled up from an emulated mode at the window's rect, with black bars, in the window's own surface rather than a client view | nothing stands down; [native fullscreen](wine-in-process-helpers.md#mode-scaling) takes such a window, which has no client view to recognise it by, into a Space |
 
 Only Sikarugir's 10.0_8 has any of these so far (`msync`). A name is added

@@ -23,6 +23,8 @@ nonisolated public struct WineRegistry: Sendable {
         /// Wine's display settings, `EmulateModeset` among them. Wine 10
         /// reads them from here whatever the driver.
         public static let x11Driver: Key = #"HKEY_CURRENT_USER\Software\Wine\X11 Driver"#
+        /// The Mac driver's options, `HostWindows` among them.
+        public static let macDriver: Key = #"HKEY_CURRENT_USER\Software\Wine\Mac Driver"#
         /// What kind of drive each drive letter is.
         public static let wineDrives: Key = #"HKEY_LOCAL_MACHINE\Software\Wine\Drives"#
         /// Volatile: filled in by the desktop once it has registered the

@@ -5,6 +5,7 @@
 //  The Wine module in the wrapp: its desktop, the game started in it, what
 //  watches the game, and ending its session.
 
+import AppKit
 import Foundation
 import GameCatalog
 import Logging
@@ -22,6 +23,12 @@ final class WineRuntime: GameStarting {
     /// Where the game's helpers' reports come from when they can't come
     /// through its output (`HelperReportFile`); stopped with the desktop.
     private let helperReports = Mutex<HelperReportFile?>(nil)
+    /// The game's windows, when the wrapp shows them as its own
+    /// (`GameConfig.wineHostService`, docs/wine.md).
+    private var windowHost: WineWindowHost?
+    /// Whether a program window has shown in the wrapp yet, and who waits for it.
+    private var shownInWrapp = false
+    private var waitingUntilShown: [CheckedContinuation<Bool, Never>] = []
     /// Captures a diagnostics bundle if the game starts badly. Made with the
     /// module, so a launch that stalls before the game starts can be
     /// captured too.
@@ -121,6 +128,7 @@ final class WineRuntime: GameStarting {
             helperReports.withLock { $0 = file }
         }
         guard !config.composition.has(.steam) else { return .ready }
+        await startWindowHost()
         // Debug switch, for comparing against Wine's own on-demand start.
         guard ProcessInfo.processInfo.environment["SECOND_CHANCE_PRESTART_DESKTOP"] != "0" else {
             logger.notice("[Desktop] Not pre-starting the desktop (SECOND_CHANCE_PRESTART_DESKTOP=0)")
@@ -136,6 +144,46 @@ final class WineRuntime: GameStarting {
             await WineDisplayMode.set(mode, in: config.wine, logger: logger)
         }
         return .ready
+    }
+
+    /// Takes the game's windows as the wrapp's own: the service the Wine
+    /// session was told of, listening before any program starts, and the
+    /// prefix's `HostWindows` on, so every program of the session uses it.
+    /// Without it they keep Wine's own windows, as they always have.
+    private func startWindowHost() async {
+        guard let name = config.wineHostService, windowHost == nil else { return }
+        let service = WineHostService(name: name, wine: config.wine)
+        do {
+            try service.start()
+        } catch {
+            logger.error("[Wine] Couldn't take the game's windows, so Wine shows them itself: \(error)")
+            return
+        }
+        let host = WineWindowHost(service: service)
+        host.onWindowShown = { [weak self] window in
+            NSApp.activate()
+            window.makeKey()
+            guard let self, !self.shownInWrapp else { return }
+            self.shownInWrapp = true
+            let waiting = self.waitingUntilShown
+            self.waitingUntilShown = []
+            waiting.forEach { $0.resume(returning: true) }
+        }
+        windowHost = host
+        do {
+            try await config.wine.registry.set(.string("y"), for: "HostWindows", in: .macDriver)
+        } catch {
+            logger.warning("[Wine] Couldn't turn the prefix's HostWindows on: \(error)")
+        }
+        logger.notice("[Wine] The game's windows are the wrapp's own (\(name))")
+    }
+
+    /// With the game's windows the wrapp's own: until the first shows, the
+    /// game's window having appeared. Nil when Wine shows them itself.
+    func waitUntilShownInWrapp() async -> Bool? {
+        guard windowHost != nil else { return nil }
+        if shownInWrapp { return true }
+        return await withCheckedContinuation { waitingUntilShown.append($0) }
     }
 
     /// `--wine.clear`: what the program left last time that would stop it

@@ -12,6 +12,7 @@
 @_exported import KeyNotation
 @_exported import ProcessKit
 @_exported import WindowsFormats
+@_exported import WineHost
 @_exported import WineKit
 @_exported import WrappFormat
 @_exported import WrappLogging

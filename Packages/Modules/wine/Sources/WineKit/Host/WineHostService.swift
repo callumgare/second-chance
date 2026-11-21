@@ -137,6 +137,11 @@ public final class WineHostService {
         }
     }
 
+    /// A service for the programs of a wrapp's Wine.
+    public convenience init(name: String, wine: Wine) {
+        self.init(name: name, engine: wine.wineDir)
+    }
+
     /// A service whose connections `trusts` decides on, from the sender's
     /// pid and effective uid (the audit token's).
     public init(name: String, trusts: @escaping @Sendable (pid_t, uid_t) -> Bool) {
@@ -145,10 +150,13 @@ public final class WineHostService {
     }
 
     /// A name for one wrapp's service: unique to this process.
-    public static func uniqueName(prefix: String) -> String { "\(prefix).\(getpid())" }
+    public nonisolated static func uniqueName(prefix: String) -> String { "\(prefix).\(getpid())" }
 
     /// What Wine needs to find the service.
-    public var environment: [String: String] { ["WINEMAC_HOST_SERVICE": name] }
+    public var environment: [String: String] { Self.environment(name: name) }
+
+    /// What Wine needs to find the service named `name`.
+    public nonisolated static func environment(name: String) -> [String: String] { ["WINEMAC_HOST_SERVICE": name] }
 
     /// Checks the service in and starts taking connections.
     public func start() throws {

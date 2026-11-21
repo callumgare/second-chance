@@ -514,7 +514,15 @@ class GameLauncher {
                 diagnostics?.gameStarted(pid: detectedPid)
 
                 // Activate the game's window: a Wine program's own.
-                if launcher.findsGame != .ownProcess {
+                if launcher.findsGame != .ownProcess, await launcher.waitUntilShownInWrapp() == true {
+                    // Its windows are the wrapp's own (docs/wine.md): the
+                    // wrapp stays the game's app, with nothing to bring forward.
+                    logger.notice("[Game Launch] \(gameExeName)'s windows are shown as the wrapp's own")
+                    windowAppeared = true
+                    diagnostics?.gameWindowAppeared()
+                    quitCheck?.windowDidAppear()
+                    helperReport?.gameWindowAppeared()
+                } else if launcher.findsGame != .ownProcess {
                     logger.notice("[Game Launch] Activating game window...")
                     let shownBy = launcher.windowMayBeAnotherProcess
                         ? await gameMonitor.activateGameWindow(gamePid: detectedPid, infoWindow: infoWindow, anyRunning: gameExeName)

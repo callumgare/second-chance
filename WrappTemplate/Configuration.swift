@@ -60,6 +60,10 @@ struct GameConfig {
     /// starts it, and the screen depth a launch's `--wine.colors` asks for.
     /// Empty for every other game.
     var wineSessionVariables: [String: String] = [:]
+    /// The Mach service the game's windows come to, when the wrapp shows
+    /// them as its own (`WineRuntime`, docs/wine.md); nil for Wine's own
+    /// windows.
+    var wineHostService: String?
     /// What the wrapp's Wine has, as its lock recorded it (`Wine.engineHas`);
     /// nil for a wrapp built before that was recorded.
     var wineEngineHas: Set<String>?
@@ -324,6 +328,16 @@ func loadConfig(customWinePrefix: URL? = nil) -> GameConfig? {
     // the display's modes (docs/wine-in-process-helpers.md#screen-depth).
     if let depth = config.launch.screenDepth {
         config.wineSessionVariables.merge(Wine.screenDepthVariables(depth)) { _, new in new }
+    }
+    // The game's windows shown as the wrapp's own, for a Wine whose driver
+    // can (docs/wine.md): a debug switch until the games move to it. Every
+    // program of the session is told the service; the prefix's HostWindows
+    // says which use it.
+    if ProcessInfo.processInfo.environment["SECOND_CHANCE_HOST_WINDOWS"] == "1",
+       config.wineEngineHas?.contains(Wine.Has.appEmbedded) == true {
+        let name = WineHostService.uniqueName(prefix: "\(bundleId).wine-host")
+        config.wineHostService = name
+        config.wineSessionVariables.merge(WineHostService.environment(name: name)) { _, new in new }
     }
     return config
 }

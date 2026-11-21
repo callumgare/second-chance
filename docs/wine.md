@@ -91,8 +91,17 @@ The rules a host must keep, each learnt the hard way:
   180 s for the drop), running the main loop meanwhile, since the answer
   comes through it.
 
-Nothing starts the service in a wrapp yet: that, and the wrapp choosing
-it, come next, and only for a Wine that has the driver.
+A wrapp takes its game's windows as its own only when asked, with the
+debug switch `SECOND_CHANCE_HOST_WINDOWS=1`, and only when its Wine's
+version `has:` `app-embedded` ([modules.md](modules.md#what-an-engine-has)):
+`GameConfig` names the service in the session's variables, and
+`WineRuntime` starts it before Wine's desktop and turns the prefix's
+`HostWindows` on. The game's window then never belongs to another app:
+the launcher waits for the first window shown in the wrapp
+(`waitUntilShownInWrapp`, as for Basilisk II's Mac) rather than for one of
+the game's process, and there's nothing to bring forward. No bundle's Wine
+has it yet; the wrapp's fullscreen, quit keys, menus and puppet control
+are still to come.
 
 ## Known faults
 

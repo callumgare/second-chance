@@ -61,6 +61,7 @@ let package = Package(
                 .product(name: "ProcessKit", package: "WrappKit"),
                 .product(name: "WindowsFormats", package: "WrappKit"),
                 .product(name: "WineKit", package: "wine"),
+                .product(name: "WineHost", package: "wine"),
                 .product(name: "WrappFormat", package: "WrappKit"),
                 .product(name: "WrappModules", package: "WrappKit"),
                 .product(name: "KeyNotation", package: "WrappKit"),
