@@ -328,9 +328,17 @@ public final class WineWindowHost {
     /// moved with it, as AppKit's child, as Wine's own windows are: while
     /// both are shown, the owner's saved till then. In a fullscreen Space
     /// it shows there, over the game.
+    ///
+    /// Not while one is topmost and the other isn't, as Wine's driver
+    /// leaves them: AppKit keeps a child at its parent's level, and a game's
+    /// hidden topmost owner (GameMaker's 1×1 window) made its game window a
+    /// child WindowServer wouldn't capture.
     private func followOwner(_ window: WineProgramWindow, _ program: Program) {
         let owner = window.ownerID != 0 ? program.windows[window.ownerID] : nil
-        let wanted = owner.flatMap { $0.isVisible && window.isVisible && $0 !== window ? $0 : nil }
+        let wanted = owner.flatMap {
+            $0.isVisible && window.isVisible && $0 !== window
+                && ($0.state & WMH_WS_FLOATING) == (window.state & WMH_WS_FLOATING) ? $0 : nil
+        }
         guard window.parent !== wanted else { return }
         window.parent?.removeChildWindow(window)
         wanted?.addChildWindow(window, ordered: .above)
@@ -391,6 +399,14 @@ public final class WineWindowHost {
         logger.notice("[WineHost] The game asks for \(asked) a fullscreen Space")
         if gameWantsFullScreen { window.collectionBehavior.insert(.fullScreenPrimary) }
         window.toggleFullScreen(nil)
+    }
+
+    /// A window became topmost or stopped being: whether it follows its
+    /// owner, and its own windows follow it, is judged again.
+    func topmostChanged(_ window: WineProgramWindow) {
+        guard let program = programs[window.connection.port] else { return }
+        followOwner(window, program)
+        for owned in program.windows.values where owned.ownerID == window.id { followOwner(owned, program) }
     }
 
     /// A program's topmost windows (WS_EX_TOPMOST: FLOATING) ordered back
