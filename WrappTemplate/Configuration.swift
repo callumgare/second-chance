@@ -101,6 +101,10 @@ struct GameConfig {
             scummvmConfigPath: scummvmConfigPath
         )
         config.wineEngineHas = wineEngineHas
+        // The same Wine session's: its window host and helper variables.
+        config.wineSessionVariables = wineSessionVariables
+        config.wineHostService = wineHostService
+        config.wineHostPuppet = wineHostPuppet
         return config
     }
 }

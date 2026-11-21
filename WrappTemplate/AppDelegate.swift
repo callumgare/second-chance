@@ -162,6 +162,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// Whether macOS is quitting the app as it logs out, restarts or shuts
+    /// down (the quit Apple event's reason), rather than the player.
+    private static var isSystemQuit: Bool {
+        guard let reason = NSAppleEventManager.shared().currentAppleEvent?
+            .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue else { return false }
+        return [kAELogOut, kAEReallyLogOut, kAEShowRestartDialog, kAERestart, kAEShowShutdownDialog, kAEShutDown]
+            .map { OSType($0) }.contains(reason)
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         mainLogger.debug("[Cleanup/AppDelegate] applicationShouldTerminate called")
 
@@ -184,7 +193,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // A game whose windows are the wrapp's own is asked, as its own
         // Quit would have asked it; a second Quit soon after quits anyway.
-        if !isCleaningUp, gameLauncher?.quitInWrapp() == true {
+        // Only the player's Quit: a log-out, restart or shutdown isn't held
+        // up waiting on the game (the cleanup below ends it), nor is a
+        // relaunch.
+        if !isCleaningUp, !Self.isSystemQuit, !relaunchWithoutSteam, (tryAgain ?? []).isEmpty,
+           gameLauncher?.quitInWrapp() == true {
             mainLogger.notice("[Cleanup/AppDelegate] The game was asked to quit")
             return .terminateCancel
         }

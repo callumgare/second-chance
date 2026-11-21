@@ -150,7 +150,7 @@ final class MacScreenWindowController: NSObject, NSWindowDelegate {
         self.window = window
         screenView = view
         window.makeFirstResponder(view)
-        installWindowMenu()
+        installWindowMenu()   // AppMenu.swift: the same for a Wine game's windows
         // Shown at the first frame, so it never opens empty.
         server.redraw()
         observeActivation()
@@ -163,22 +163,6 @@ final class MacScreenWindowController: NSObject, NSWindowDelegate {
         let titleBar: CGFloat = 32
         let scale = max(1, min(floor(room.width / size.width), floor((room.height - titleBar) / size.height)))
         return NSSize(width: size.width * scale, height: size.height * scale)
-    }
-
-    /// Window ▸ Minimize, Zoom and Enter Full Screen, as a Mac app has.
-    private func installWindowMenu() {
-        guard let mainMenu = NSApp.mainMenu, NSApp.windowsMenu == nil else { return }
-        let menu = NSMenu(title: String(localized: "Window"))
-        menu.addItem(withTitle: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        menu.addItem(withTitle: String(localized: "Zoom"), action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        menu.addItem(.separator())
-        let fullScreen = menu.addItem(withTitle: String(localized: "Enter Full Screen"),
-                                      action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
-        fullScreen.keyEquivalentModifierMask = [.control, .command]
-        let item = NSMenuItem()
-        item.submenu = menu
-        mainMenu.addItem(item)
-        NSApp.windowsMenu = menu
     }
 
     private func observeActivation() {

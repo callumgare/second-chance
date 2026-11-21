@@ -52,6 +52,38 @@ nonisolated public struct WineRegistry: Sendable {
         try await wine.run(.wine(["reg", "add", key.rawValue, "/v", name, "/t", type, "/d", data, "/f"]), timeout: timeout)
     }
 
+    /// A string value of `key`, one of the current user's (`HKEY_CURRENT_USER\…`),
+    /// as the prefix's `user.reg` keeps it: read from the file, with no
+    /// Wine run, so no session is started. Nil when it isn't there. A
+    /// session writes the file as it ends, so what a running one has set
+    /// may not be in it yet.
+    public func savedUserString(_ name: String, in key: Key) -> String? {
+        let prefix = #"HKEY_CURRENT_USER\"#
+        guard key.rawValue.uppercased().hasPrefix(prefix),
+              let text = try? String(contentsOf: wine.prefix.appendingPathComponent("user.reg"), encoding: .utf8)
+        else { return nil }
+        return Self.savedString(name, in: String(key.rawValue.dropFirst(prefix.count)), of: text)
+    }
+
+    /// `name`'s string in `path`'s section of a `.reg` file Wine saved
+    /// (sections `[Software\\Wine\\…] <time>`, values `"name"="value"`),
+    /// both matched as Windows does, ignoring case.
+    static func savedString(_ name: String, in path: String, of text: String) -> String? {
+        let header = "[" + path.replacingOccurrences(of: #"\"#, with: #"\\"#).lowercased() + "]"
+        let wanted = Self.quoted(name).lowercased() + "="
+        var inSection = false
+        for line in text.split(whereSeparator: \.isNewline) {
+            if line.hasPrefix("[") {
+                inSection = line.lowercased().hasPrefix(header)
+            } else if inSection, line.lowercased().hasPrefix(wanted) {
+                let value = line.dropFirst(wanted.count)
+                guard value.hasPrefix("\""), value.hasSuffix("\""), value.count >= 2 else { return nil }
+                return String(value.dropFirst().dropLast())
+            }
+        }
+        return nil
+    }
+
     /// Set several values in `key` with one Wine run, through a `.reg` file
     /// `reg import` reads: `set` starts the session again for each.
     public func set(_ values: [(name: String, value: Value)], in key: Key, timeout: TimeInterval = 600) async throws {

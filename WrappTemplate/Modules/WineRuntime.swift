@@ -170,23 +170,34 @@ final class WineRuntime: GameStarting {
             return
         }
         let host = WineWindowHost(service: service)
+        installWindowMenu()
+        // The game's first window brings the wrapp forward; the driver's
+        // own orders say which later ones take focus.
         host.onWindowShown = { [weak self] window in
+            guard let self, !self.shownInWrapp else { return }
             NSApp.activate()
             window.makeKey()
-            guard let self, !self.shownInWrapp else { return }
             self.shownInWrapp = true
             let waiting = self.waitingUntilShown
             self.waitingUntilShown = []
             waiting.forEach { $0.resume(returning: true) }
         }
+        let logger = logger
+        host.onQuitAnswered = { all in
+            if !all { logger.notice("[Wine] The game turned the quit request down (it asked, or one of its programs refused)") }
+        }
         windowHost = host
         if let socket = config.wineHostPuppet { WineHostPuppet.start(path: socket, host: host) }
-        do {
-            let exe = (config.gameExePath as NSString).lastPathComponent
-            try await config.wine.registry.set(.string("y"), for: "HostWindows",
-                                               in: WineRegistry.Key(rawValue: #"HKEY_CURRENT_USER\Software\Wine\AppDefaults\"# + exe + #"\Mac Driver"#))
-        } catch {
-            logger.warning("[Wine] Couldn't turn the prefix's HostWindows on: \(error)")
+        // Written once per prefix: a Wine run here starts the session before
+        // Wine's desktop is pre-started, seconds on every launch.
+        let exe = (config.gameExePath as NSString).lastPathComponent
+        let key = WineRegistry.Key(rawValue: #"HKEY_CURRENT_USER\Software\Wine\AppDefaults\"# + exe + #"\Mac Driver"#)
+        if config.wine.registry.savedUserString("HostWindows", in: key)?.lowercased() != "y" {
+            do {
+                try await config.wine.registry.set(.string("y"), for: "HostWindows", in: key)
+            } catch {
+                logger.warning("[Wine] Couldn't turn the prefix's HostWindows on: \(error)")
+            }
         }
         logger.notice("[Wine] The game's windows are the wrapp's own (\(name))")
     }
