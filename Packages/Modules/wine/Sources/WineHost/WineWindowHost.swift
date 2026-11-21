@@ -63,6 +63,11 @@ public final class WineWindowHost {
         service.onConnect = { [weak self] connection in self?.programs[connection.port] = Program(connection: connection) }
         service.onDisconnect = { [weak self] connection in self?.disconnected(connection) }
         service.onMessage = { [weak self] connection, message in self?.handle(message, from: connection) ?? false }
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updatePresentation() }
+            }
+        }
     }
 
     /// The program windows on screen.
@@ -123,6 +128,7 @@ public final class WineWindowHost {
         guard let program = programs.removeValue(forKey: connection.port) else { return }
         program.windows.values.forEach { $0.orderOut(nil) }
         pendingRelease.removeAll { $0.0 === program }
+        updatePresentation()
         if programs.isEmpty { setClip(nil) }
         // A process that went without answering has quit all the same.
         answered(connection.port, refused: false)
@@ -148,6 +154,7 @@ public final class WineWindowHost {
             window.orderOut(nil)
             program.windows[ref.window] = nil
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
+            updatePresentation()
         case WMH_KIND_WINDOW_FEATURES:
             if let flags = message.read(wmh_window_flags.self) { window.setFeatures(flags.flags) }
         case WMH_KIND_WINDOW_STATE:
@@ -158,6 +165,7 @@ public final class WineWindowHost {
             if let order = message.read(wmh_window_order.self) { self.order(window, order, program) }
         case WMH_KIND_WINDOW_HIDE:
             window.orderOut(nil)
+            updatePresentation()
         case WMH_KIND_WINDOW_FRAME:
             if let frame = message.read(wmh_window_frame.self) { window.setDriverFrame(frame.frame) }
         case WMH_KIND_WINDOW_FOCUS:
@@ -195,6 +203,7 @@ public final class WineWindowHost {
             window.makeKey()
         }
         if !wasVisible, window.isVisible { onWindowShown(window) }
+        updatePresentation()
     }
 
     /// The window's picture: the surface at frame_ready's rect origin at its
@@ -220,6 +229,7 @@ public final class WineWindowHost {
     /// showing a view shows black outside it, as the plain driver does
     /// (a GDI surface under an emulated mode is opaque white there).
     func windowLayoutChanged(_ window: WineProgramWindow) {
+        updatePresentation()
         guard let program = programs[window.connection.port] else { return }
         let viewShown = program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
         let coversScreen = window.screen.map { window.contentRect(forFrameRect: window.frame) == $0.frame } ?? false
@@ -228,6 +238,25 @@ public final class WineWindowHost {
         window.surfaceLayer.isHidden = viewShown && coversScreen
         for view in program.views.values where view.window == window.id { place(view, program) }
         CATransaction.commit()
+    }
+
+    /// While the app is active and one of its program windows covers its
+    /// screen without a title bar, as a program that makes itself fullscreen
+    /// does, the menu bar and the Dock are hidden, as the plain driver hides
+    /// them; they come back when none does (a window in a Space hides them
+    /// itself).
+    func updatePresentation() {
+        let covering = NSApp.isActive && programs.values.contains { program in
+            program.windows.values.contains { window in
+                window.isVisible && !window.isMiniaturized && !window.styleMask.contains(.titled)
+                    && !window.styleMask.contains(.fullScreen) && window.screen.map { window.frame.contains($0.frame) } == true
+            }
+        }
+        let wanted: NSApplication.PresentationOptions = covering ? [.hideDock, .hideMenuBar] : []
+        let current = NSApp.presentationOptions.intersection([.hideDock, .hideMenuBar, .autoHideDock, .autoHideMenuBar])
+        guard current != wanted, !NSApp.presentationOptions.contains(.fullScreen) else { return }
+        NSApp.presentationOptions = NSApp.presentationOptions.subtracting([.hideDock, .hideMenuBar, .autoHideDock, .autoHideMenuBar])
+            .union(wanted)
     }
 
     // MARK: - Surfaces

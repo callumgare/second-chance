@@ -133,6 +133,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
+        host.updatePresentation()
         event(WMH_EV_WINDOW_GOT_FOCUS)
         // The driver's GetCursorPos is the last point sent: tell it where the
         // pointer is before the program reads it or a first move's delta.
@@ -140,6 +141,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        host.updatePresentation()
         (contentView as? WineProgramView)?.releaseHeld()
         event(WMH_EV_WINDOW_LOST_FOCUS)
     }

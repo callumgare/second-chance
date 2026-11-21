@@ -87,6 +87,9 @@ The rules a host must keep, each learnt the hard way:
   which has no title bar.
 - While the program confines the pointer, the real one is kept inside, not
   only the positions the program is told.
+- A program that makes itself fullscreen (a window without a title bar over
+  its screen) gets the menu bar and the Dock hidden while the app is active,
+  as the plain driver hides them; one in a Space has them hidden already.
 - A drag waits on the program's answer as the plain driver does (0.1 s, 3 s,
   180 s for the drop), running the main loop meanwhile, since the answer
   comes through it.
