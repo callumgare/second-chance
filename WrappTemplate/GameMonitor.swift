@@ -203,6 +203,8 @@ class GameMonitor {
         let windowStartTime = Date()
 
         while !windowDetected {
+            // The window may show in the wrapp instead, which ends this.
+            if Task.isCancelled { return nil }
             guard isProcessRunning(pid: pid) else {
                 let waited = SubprocessWatch.duration(Date().timeIntervalSince(windowStartTime))
                 logger.error("[Game Monitor] The game exited \(waited) into waiting for its window, without showing one")

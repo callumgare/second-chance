@@ -146,6 +146,57 @@ class GameLauncher {
         return true
     }
 
+    /// Where a Wine game's window showed first.
+    private enum GameWindow { case inWrapp, own(pid_t), none }
+
+    /// Waits for a Wine game's window: in the wrapp, when the wrapp shows
+    /// its windows, or one of its own process's, which Wine shows when the
+    /// game's windows don't reach the wrapp after all (a process the
+    /// prefix's HostWindows doesn't name, or one that never heard of the
+    /// host), brought forward. Whichever comes first; `.none` when the game
+    /// ended without either.
+    private func gameWindow(detectedPid: pid_t, exeName: String, launcher: any GameStarting,
+                            infoWindow: InfoWindowController?) async -> GameWindow {
+        logger.notice("[Game Launch] Waiting for the game's window...")
+        let gameMonitor = gameMonitor
+        let anyRunning = launcher.windowMayBeAnotherProcess
+        let own = Task { @MainActor () -> GameWindow in
+            if anyRunning {
+                return await gameMonitor.activateGameWindow(gamePid: detectedPid, infoWindow: infoWindow, anyRunning: exeName).map { .own($0) } ?? .none
+            }
+            return await gameMonitor.activateGameWindow(gamePid: detectedPid, infoWindow: infoWindow) ? .own(detectedPid) : .none
+        }
+        let showsGame = modules.showsGame
+        return await withCheckedContinuation { (continuation: CheckedContinuation<GameWindow, Never>) in
+            let first = FirstAnswer(continuation)
+            Task { @MainActor in
+                // Nil when the wrapp doesn't show the game: its own window decides.
+                guard await showsGame.waitUntilShownInWrapp() == true, !first.answered else { return }
+                own.cancel()
+                first.answer(.inWrapp)
+            }
+            Task { @MainActor in
+                let window = await own.value
+                // Cancelled because the wrapp showed it: answered already.
+                if case .none = window, own.isCancelled { return }
+                if case .own = window { logger.notice("[Game Launch] \(exeName)'s window is Wine's own") }
+                first.answer(window)
+            }
+        }
+    }
+
+    /// The first of two answers, the other ignored.
+    private final class FirstAnswer {
+        private let continuation: CheckedContinuation<GameWindow, Never>
+        private(set) var answered = false
+        init(_ continuation: CheckedContinuation<GameWindow, Never>) { self.continuation = continuation }
+        func answer(_ window: GameWindow) {
+            guard !answered else { return }
+            answered = true
+            continuation.resume(returning: window)
+        }
+    }
+
     /// The player's Quit, passed to a game whose windows are the wrapp's
     /// own (`GameStarting.quitInWrapp`): true while the wrapp waits for it.
     func quitInWrapp() -> Bool {
@@ -523,23 +574,21 @@ class GameLauncher {
                 if startedElsewhere { gamePid = detectedPid }
                 diagnostics?.gameStarted(pid: detectedPid)
 
-                // Activate the game's window: a Wine program's own.
-                if launcher.findsGame != .ownProcess, await modules.showsGame.waitUntilShownInWrapp() == true {
-                    // Its windows are the wrapp's own (docs/wine.md): the
-                    // wrapp stays the game's app, with nothing to bring forward.
-                    logger.notice("[Game Launch] \(gameExeName)'s windows are shown as the wrapp's own")
-                    windowAppeared = true
-                    diagnostics?.gameWindowAppeared()
-                    quitCheck?.windowDidAppear()
-                    helperReport?.gameWindowAppeared()
-                } else if launcher.findsGame != .ownProcess {
-                    logger.notice("[Game Launch] Activating game window...")
-                    let shownBy = launcher.windowMayBeAnotherProcess
-                        ? await gameMonitor.activateGameWindow(gamePid: detectedPid, infoWindow: infoWindow, anyRunning: gameExeName)
-                        : await gameMonitor.activateGameWindow(gamePid: detectedPid, infoWindow: infoWindow) ? detectedPid : nil
-                    if let shownBy {
+                // The game's window: in the wrapp when its windows are the
+                // wrapp's own (docs/wine.md), with nothing to bring forward,
+                // else a Wine program's own, brought forward.
+                if launcher.findsGame != .ownProcess {
+                    switch await gameWindow(detectedPid: detectedPid, exeName: gameExeName, launcher: launcher, infoWindow: infoWindow) {
+                    case .inWrapp:
+                        logger.notice("[Game Launch] \(gameExeName)'s windows are shown as the wrapp's own")
+                        windowAppeared = true
+                    case .own(let shownBy):
                         windowAppeared = true
                         gameWindowPid.withLock { $0 = shownBy }
+                    case .none:
+                        break
+                    }
+                    if windowAppeared {
                         diagnostics?.gameWindowAppeared()
                         quitCheck?.windowDidAppear()
                         helperReport?.gameWindowAppeared()
