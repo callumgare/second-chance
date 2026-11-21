@@ -30,6 +30,8 @@ public final class WineWindowHost {
     private var cursor: NSCursor?
     private var clip: wmh_rect?
     private var clipMonitor: Any?
+    /// Where the program shows an input method's composition (ime_rect).
+    var imeRect: wmh_rect?
     /// Where puppet control last put the program's pointer, in the protocol's space.
     private var postedPointer: (x: Double, y: Double)?
     /// Drags passed on, and the driver's answers by the drag's serial.
@@ -62,9 +64,19 @@ public final class WineWindowHost {
 
     public init(service: WineHostService) {
         self.service = service
-        service.onConnect = { [weak self] connection in self?.programs[connection.port] = Program(connection: connection) }
+        service.onConnect = { [weak self] connection in
+            self?.programs[connection.port] = Program(connection: connection)
+            Self.keyboardChanged(connection)
+        }
         service.onDisconnect = { [weak self] connection in self?.disconnected(connection) }
         service.onMessage = { [weak self] connection, message in self?.handle(message, from: connection) ?? false }
+        // A layout or input source chosen: Wine rereads it, as the plain
+        // driver does from its own text input context.
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"), object: nil, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated { self?.programs.values.forEach { Self.keyboardChanged($0.connection) } }
+        }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updatePresentation() }
@@ -160,6 +172,14 @@ public final class WineWindowHost {
         case WMH_KIND_WINDOW_CREATE: windowCreated(message, program)
         case WMH_KIND_VIEW_CREATE...WMH_KIND_VIEW_FRAME_READY: view(kind, message, program)
         case WMH_KIND_CURSOR_SET...WMH_KIND_CURSOR_CLIP: cursor(kind, message)
+        case WMH_KIND_IME_KEY: imeKey(message, connection)
+        case WMH_KIND_IME_RECT:
+            if let rect = message.read(wmh_ime_rect.self) {
+                imeRect = rect.rect
+                logger.debug("[WineHost] ime_rect \(rect.rect.x),\(rect.rect.y) \(rect.rect.width)x\(rect.rect.height)")
+            }
+        case WMH_KIND_IME_CLEAR:
+            (NSApp.keyWindow?.contentView as? WineProgramView)?.discardComposition()
         case WMH_KIND_QUIT_REPLY: quitReply(message, program)
         case WMH_KIND_DRAG_DONE:
             if let done = message.read(wmh_drag_done.self) { dragAnswers[done.serial] = done }
@@ -566,6 +586,58 @@ public final class WineWindowHost {
         let answer = dragAnswers.removeValue(forKey: serial)
         logger.debug("[WineHost] Drag \(type) over window \(window.id): \(answer.map { $0.accepted != 0 ? "accepted, ops \($0.ops)" : "refused" } ?? "no answer")")
         return answer
+    }
+
+    // MARK: - Input methods
+
+    private static func keyboardChanged(_ connection: WineHostConnection) {
+        var event = wmh_event()
+        event.type = UInt32(WMH_EV_KEYBOARD_CHANGED)
+        event.time = ProcessInfo.processInfo.systemUptime
+        connection.event(event)
+    }
+
+    /// A key press the driver hands to the input method: given to the key
+    /// window's text input context as a key-down made from a CGEvent (input
+    /// methods ignore made-up NSEvents), and what the input method did with
+    /// it sent back.
+    private func imeKey(_ message: WineHostMessage, _ connection: WineHostConnection) {
+        guard let key = message.read(wmh_ime_key.self), let window = NSApp.keyWindow as? WineProgramWindow,
+              let view = window.contentView as? WineProgramView, let context = view.inputContext,
+              let cgEvent = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key.keycode), keyDown: true) else {
+            logger.debug("[WineHost] ime_key with no program window's input context to take it (key window \(String(describing: NSApp.keyWindow)))")
+            connection.reply(to: message.serial, wmh_reply_ime_key())
+            return
+        }
+        cgEvent.flags = CGEventFlags(rawValue: UInt64(key.modifiers))
+        cgEvent.setIntegerValueField(.keyboardEventAutorepeat, value: key.repeat != 0 ? 1 : 0)
+        guard let event = NSEvent(cgEvent: cgEvent) else {
+            connection.reply(to: message.serial, wmh_reply_ime_key())
+            return
+        }
+        view.imeTexts = []
+        view.imeCommanded = false
+        let handled = context.handleEvent(event)
+        logger.debug("[WineHost] ime_key \(key.keycode) (\(event.characters ?? "")): handled \(handled), commanded \(view.imeCommanded), texts \(view.imeTexts.map { "\($0.complete ? "commit" : "mark") \($0.text)" })")
+        var reply = wmh_reply_ime_key()
+        reply.handled = handled && !view.imeCommanded ? 1 : 0
+        reply.window = window.id
+        let texts = view.imeTexts.prefix(Int(WMH_IME_TEXTS_MAX))
+        reply.count = UInt32(texts.count)
+        withUnsafeMutableBytes(of: &reply.texts) { raw in
+            let slots = raw.bindMemory(to: wmh_ime_text.self)
+            for (index, text) in texts.enumerated() {
+                var slot = wmh_ime_text()
+                slot.complete = text.complete ? 1 : 0
+                slot.cursor_begin = UInt32(text.selection.location)
+                slot.cursor_end = UInt32(text.selection.location + text.selection.length)
+                let units = Array(text.text.utf16.prefix(Int(WMH_IME_TEXT_MAX)))
+                slot.length = UInt32(units.count)
+                _ = withUnsafeMutableBytes(of: &slot.text) { $0.bindMemory(to: UInt16.self).update(fromContentsOf: units) }
+                slots[index] = slot
+            }
+        }
+        connection.reply(to: message.serial, reply)
     }
 
     // MARK: - Quitting

@@ -71,7 +71,10 @@ The host's side so far is its service, in the wine module's package:
   surfaces and its OpenGL views as layers, input and focus, the cursor and
   where the program confines it, minimising, zooming and fullscreen in a
   Space (each asked of the program, which answers with its window state),
-  files dragged onto a window, and quitting.
+  files dragged onto a window, typing through a Mac input method (the
+  driver hands each key to the host, whose text input client gives it to
+  the input method and sends back what it composed or committed), the
+  keyboard's layout changing, and quitting.
 
 The rules a host must keep, each learnt the hard way:
 
@@ -90,6 +93,8 @@ The rules a host must keep, each learnt the hard way:
 - A program that makes itself fullscreen (a window without a title bar over
   its screen) gets the menu bar and the Dock hidden while the app is active,
   as the plain driver hides them; one in a Space has them hidden already.
+- Input methods only work in an app LaunchServices opened: a host exec'd
+  from a shell, even inside an app bundle, gets every key swallowed.
 - A drag waits on the program's answer as the plain driver does (0.1 s, 3 s,
   180 s for the drop), running the main loop meanwhile, since the answer
   comes through it.

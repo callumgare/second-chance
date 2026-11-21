@@ -9,7 +9,10 @@
 import AppKit
 import QuartzCore
 import WineHostWire
+import Logging
 import WineKit
+
+private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.WineHost.Windows")
 
 /// A program's window. The program places it, so AppKit never does
 /// (`constrainFrameRect`), and a frame the driver set is never sent back.
@@ -233,10 +236,19 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
 }
 
 /// The window's content: the program's picture as layers, and its input.
-final class WineProgramView: NSView {
+/// Its text input client is only for an input method the driver drives
+/// (`WineWindowHost.imeKey`): it keeps the marked text and edits nothing.
+final class WineProgramView: NSView, NSTextInputClient {
     weak var owner: WineProgramWindow?
     private var heldKeys: Set<UInt16> = []
     private var heldButtons: Set<Int> = []
+    /// The input method's composition, and its selection.
+    private var marked = NSMutableAttributedString()
+    private var markedSelection = NSRange(location: 0, length: 0)
+    /// What the input method did with the key being handled, in order.
+    var imeTexts: [(complete: Bool, text: String, selection: NSRange)] = []
+    /// Whether it asked for a command instead (the key isn't its).
+    var imeCommanded = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -310,6 +322,58 @@ final class WineProgramView: NSView {
         out.scroll_x = Double(event.scrollingDeltaX * perLine)
         out.scroll_y = Double(event.scrollingDeltaY * perLine)
         owner?.connection.event(out)
+    }
+
+    // MARK: - Text input through an input method (the plain driver's WineContentView, as a client)
+
+    func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        imeTexts.append((true, text, NSRange(location: (text as NSString).length, length: 0)))
+        marked = NSMutableAttributedString()
+        markedSelection = NSRange(location: 0, length: 0)
+    }
+
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString) ?? NSAttributedString(string: (string as? String) ?? "")
+        marked = NSMutableAttributedString(attributedString: text)
+        markedSelection = selectedRange
+        imeTexts.append((false, text.string, selectedRange))
+    }
+
+    func unmarkText() {
+        imeTexts.append((true, "", NSRange(location: 0, length: 0)))
+        marked = NSMutableAttributedString()
+        markedSelection = NSRange(location: 0, length: 0)
+    }
+
+    /// The program closed its IME: the composition goes, with nothing sent.
+    func discardComposition() {
+        inputContext?.discardMarkedText()
+        marked = NSMutableAttributedString()
+        markedSelection = NSRange(location: 0, length: 0)
+    }
+
+    func selectedRange() -> NSRange { marked.length > 0 ? markedSelection : NSRange(location: 0, length: 0) }
+    func markedRange() -> NSRange { marked.length > 0 ? NSRange(location: 0, length: marked.length) : NSRange(location: NSNotFound, length: 0) }
+    func hasMarkedText() -> Bool { marked.length > 0 }
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
+    func characterIndex(for point: NSPoint) -> Int { 0 }
+    override func doCommand(by selector: Selector) { imeCommanded = true }
+
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
+        let whole = NSRange(location: 0, length: marked.length)
+        let part = NSIntersectionRange(range, whole)
+        actualRange?.pointee = part
+        return marked.length > 0 ? marked.attributedSubstring(from: part) : nil
+    }
+
+    /// Where the program shows its composition, for the candidate window.
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        actualRange?.pointee = range
+        guard let owner else { return .zero }
+        defer { logger.debug("[WineHost] firstRect for \(range): \(owner.host.imeRect.map { "\($0.x),\($0.y)" } ?? "none")") }
+        return owner.host.imeRect.map { WineHostGeometry.cocoaRect($0, primaryHeight: owner.host.primaryHeight) }
+            ?? owner.convertToScreen(convert(bounds, to: nil))
     }
 
     // MARK: - Drag and drop (the plain driver's NSDraggingDestination, step for step)
