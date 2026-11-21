@@ -127,8 +127,8 @@ final class WineRuntime: GameStarting {
             file.start { line in watchers.observe(line: line) }
             helperReports.withLock { $0 = file }
         }
-        guard !config.composition.has(.steam) else { return .ready }
         await startWindowHost()
+        guard !config.composition.has(.steam) else { return .ready }
         // Debug switch, for comparing against Wine's own on-demand start.
         guard ProcessInfo.processInfo.environment["SECOND_CHANCE_PRESTART_DESKTOP"] != "0" else {
             logger.notice("[Desktop] Not pre-starting the desktop (SECOND_CHANCE_PRESTART_DESKTOP=0)")
@@ -147,9 +147,11 @@ final class WineRuntime: GameStarting {
     }
 
     /// Takes the game's windows as the wrapp's own: the service the Wine
-    /// session was told of, listening before any program starts, and the
-    /// prefix's `HostWindows` on, so every program of the session uses it.
-    /// Without it they keep Wine's own windows, as they always have.
+    /// session was told of, listening before the game starts, and
+    /// `HostWindows` on for the game's program alone (its AppDefaults), so
+    /// a launcher that starts it (Steam, Big Fish's Game Manager, whose
+    /// windows the hidden windows helper keeps away) keeps Wine's own
+    /// windows. Without it the game does too, as it always has.
     private func startWindowHost() async {
         guard let name = config.wineHostService, windowHost == nil else { return }
         let service = WineHostService(name: name, wine: config.wine)
@@ -172,7 +174,9 @@ final class WineRuntime: GameStarting {
         windowHost = host
         if let socket = config.wineHostPuppet { WineHostPuppet.start(path: socket, host: host) }
         do {
-            try await config.wine.registry.set(.string("y"), for: "HostWindows", in: .macDriver)
+            let exe = (config.gameExePath as NSString).lastPathComponent
+            try await config.wine.registry.set(.string("y"), for: "HostWindows",
+                                               in: WineRegistry.Key(rawValue: #"HKEY_CURRENT_USER\Software\Wine\AppDefaults\"# + exe + #"\Mac Driver"#))
         } catch {
             logger.warning("[Wine] Couldn't turn the prefix's HostWindows on: \(error)")
         }

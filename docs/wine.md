@@ -103,8 +103,11 @@ A wrapp takes its game's windows as its own only when asked, with the
 debug switch `SECOND_CHANCE_HOST_WINDOWS=1`, and only when its Wine's
 version `has:` `app-embedded` ([modules.md](modules.md#what-an-engine-has)):
 `GameConfig` names the service in the session's variables, and
-`WineRuntime` starts it before Wine's desktop and turns the prefix's
-`HostWindows` on. The game's window then never belongs to another app:
+`WineRuntime` starts it before the game (before Wine's desktop, or once
+Steam has started) and turns `HostWindows` on for the game's program
+alone, in its `AppDefaults`: a launcher that starts it, Steam or Big
+Fish's Game Manager, keeps Wine's own windows, which the hidden windows
+helper can still keep off the screen. The game's window then never belongs to another app:
 the launcher waits for the first window shown in the wrapp
 (`waitUntilShownInWrapp`, as for Basilisk II's Mac) rather than for one of
 the game's process, and there's nothing to bring forward. No bundle's Wine
