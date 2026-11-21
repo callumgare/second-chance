@@ -16,6 +16,7 @@ import Foundation
 import ImageIO
 import Logging
 import ScreenCaptureKit
+import Synchronization
 import SecondChanceKit
 import UniformTypeIdentifiers
 
@@ -151,13 +152,19 @@ nonisolated enum WineHostPuppet {
     /// PNG: captured by ScreenCaptureKit, which a process may do to its own
     /// windows with no permission.
     private static func picture(pid: pid_t, path: String, box: HostBox) -> String {
-        let target: (number: CGWindowID, content: CGRect)? = onMain {
+        let target: Target? = onMain {
             guard let window = box.host.mainWindow(ofProcess: pid) else { return nil }
             let content = window.contentRect(forFrameRect: window.frame)
             // The content in the window, top-left origin, in points.
-            let rect = CGRect(x: content.minX - window.frame.minX, y: window.frame.maxY - content.maxY,
-                              width: content.width, height: content.height)
-            return (CGWindowID(window.windowNumber), rect)
+            let inWindow = CGRect(x: content.minX - window.frame.minX, y: window.frame.maxY - content.maxY,
+                                  width: content.width, height: content.height)
+            // And on its display, for when the window alone can't be taken.
+            let screen = window.screen ?? NSScreen.main
+            let display = (screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+            let onDisplay = screen.map {
+                CGRect(x: content.minX - $0.frame.minX, y: $0.frame.maxY - content.maxY, width: content.width, height: content.height)
+            }
+            return Target(number: CGWindowID(window.windowNumber), inWindow: inWindow, display: display, onDisplay: onDisplay)
         }
         guard let target else { return "error no window" }
         let result = Blocking.wait { () -> String in
@@ -167,14 +174,29 @@ nonisolated enum WineHostPuppet {
                 guard let window = content.windows.first(where: { $0.windowID == target.number }) else {
                     return "error the window isn't among the app's"
                 }
-                let configuration = SCStreamConfiguration()
-                configuration.sourceRect = target.content
-                configuration.width = Int(target.content.width)
-                configuration.height = Int(target.content.height)
-                configuration.showsCursor = false
-                configuration.ignoreShadowsSingleWindow = true
-                let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window),
-                                                                       configuration: configuration)
+                // WindowServer won't take some windows alone (a game window
+                // AppKit keeps as a child of a hidden owner): the window on
+                // its display, cropped to it, instead, and from then on.
+                let onDisplay = { () async throws -> CGImage? in
+                    guard let number = target.display, let rect = target.onDisplay,
+                          let display = content.displays.first(where: { $0.displayID == number }) else { return nil }
+                    return try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, including: [window]),
+                                                                      configuration: configuration(rect))
+                }
+                let image: CGImage
+                if takenOnDisplay.withLock({ $0.contains(target.number) }), let taken = try await onDisplay() {
+                    image = taken
+                } else {
+                    do {
+                        image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: window),
+                                                                           configuration: configuration(target.inWindow))
+                    } catch {
+                        guard let taken = try await onDisplay() else { throw error }
+                        takenOnDisplay.withLock { _ = $0.insert(target.number) }
+                        logger.notice("[Puppet] The game's window \(target.number) can't be captured alone: captured on its display")
+                        image = taken
+                    }
+                }
                 guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL,
                                                                         UTType.png.identifier as CFString, 1, nil) else {
                     return "error can't write \(path)"
@@ -187,6 +209,29 @@ nonisolated enum WineHostPuppet {
         }
         if !result.hasPrefix("ok") { logger.warning("[Puppet] Capturing the game's window: \(result)") }
         return result
+    }
+
+    /// Windows WindowServer wouldn't capture alone, captured on their display.
+    private static let takenOnDisplay = Mutex<Set<CGWindowID>>([])
+
+    /// The window to capture: its number, its content in the window and on
+    /// its display (top-left origin, points), and that display.
+    private struct Target: Sendable {
+        let number: CGWindowID
+        let inWindow: CGRect
+        let display: CGDirectDisplayID?
+        let onDisplay: CGRect?
+    }
+
+    /// One pixel a point of `rect`, without the cursor or a shadow.
+    private nonisolated static func configuration(_ rect: CGRect) -> SCStreamConfiguration {
+        let configuration = SCStreamConfiguration()
+        configuration.sourceRect = rect
+        configuration.width = Int(rect.width)
+        configuration.height = Int(rect.height)
+        configuration.showsCursor = false
+        configuration.ignoreShadowsSingleWindow = true
+        return configuration
     }
 
     /// Runs `work` on the main thread and waits for it.
