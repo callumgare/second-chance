@@ -3,7 +3,7 @@
 //  WineKit
 //
 //  The Mach service a Wine program's windows come to when its Wine has the
-//  app-embedded Mac driver (winemac_appembedded) and the program is one the
+//  Mac driver in host mode (app-embedded) and the program is one the
 //  prefix sends (`HostWindows`): connections, the check on who may connect,
 //  and messages each way. What's done with the windows is the host's
 //  (`onMessage`); the protocol is wine-mac-binaries'

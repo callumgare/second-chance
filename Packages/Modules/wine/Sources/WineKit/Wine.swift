@@ -67,7 +67,7 @@ nonisolated public struct Wine: Sendable {
         /// in-process helpers come in that way (`pluginVariables`).
         public static let pluginHook = "plugin-hook"
         /// Its Mac driver can hand a program's windows to the app that
-        /// started Wine (`winemac_appembedded`, docs/wine.md): `WineHostService`.
+        /// started Wine (its host mode, docs/wine.md): `WineHostService`.
         public static let appEmbedded = "app-embedded"
     }
 

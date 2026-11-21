@@ -42,17 +42,18 @@ their bundle's. A wrapp keeps the Wine it was built with, until it's updated.
 
 ## A program's windows in the wrapp's own
 
-Our own Wine builds are to carry a second Mac driver,
-`winemac_appembedded`, which hands a program's windows to the app that
-started Wine instead of opening them itself: the wrapp then owns real
-windows and shows what the program draws in them. The wire is a protocol
+Our own Wine builds' Mac driver (`winemac.drv`, wine-mac-binaries' patch
+`0069-winemac-host-windows`) has a host mode, which hands a program's
+windows to the app that started Wine instead of opening them itself: the
+wrapp then owns real windows and shows what the program draws in them. A
+Wine version that has it says `has: app-embedded`. The wire is a protocol
 of Mach messages that wine-mac-binaries defines
 (`docs/app-embedded-protocol.h` there); the prefix's `HostWindows` (in
 `HKCU\Software\Wine\Mac Driver`, or an `AppDefaults` key for one program)
 says which programs go to the host, and a process whose host isn't
 listening is the plain driver.
 
-The host's side so far is its service, in the wine module's package:
+The host's side is in the wine module's package and the wrapp:
 
 - `WineHostWire`, a C target: the protocol's header, copied from
   wine-mac-binaries as `app_embedded_protocol.h` (update it by copying the
@@ -75,7 +76,27 @@ The host's side so far is its service, in the wine module's package:
   files dragged onto a window, typing through a Mac input method (the
   driver hands each key to the host, whose text input client gives it to
   the input method and sends back what it composed or committed), the
-  keyboard's layout changing, and quitting.
+  keyboard's layout changing, and quitting. A window the program owns (a
+  dialog) is an AppKit child of its owner while both are shown, so it stays
+  above it and in its fullscreen Space; a disabled window, or one the
+  program keeps out of the foreground (a menu, a tooltip), never takes key.
+- The wrapp's side (`WrappTemplate`): `WineRuntime` starts the host and
+  follows the game's fullscreen requests, `WineHostPuppet` serves puppet
+  control, and the menu bar gains Window ▸ Minimize, Zoom and Enter Full
+  Screen, Basilisk II's Mac window's too (`installWindowMenu`). Both kinds
+  of window fit a picture they scale to the screen, centred over black, and
+  keep it sharp at a whole multiple of the screen's pixels.
+
+Not done yet, each answered as unsupported or left to the driver's
+default: `APP_DEACTIVATED`, `DISPLAYS_CHANGED` and `DISPLAYS_GET` (the
+driver reads the displays itself, so the display below the notch helper
+stays), `CURSOR_GET`, Retina mode's halved units, a rejected focus
+(`FOCUS_REJECTED`), and an owner in another process. A focus the driver
+asks for always activates the wrapp: the protocol doesn't pass the
+driver's `activate` flag. Japanese conversion through an input method
+(Space, then Return) doesn't commit yet, hosted or not, on macOS 26: the
+driver's (wine-mac-binaries'); typing and committing without converting
+works.
 
 The rules a host must keep, each learnt the hard way:
 
@@ -137,8 +158,12 @@ started the wrapp, the wrapp listens on `wine-host-<pid>.sock` beside the
 game's socket (`WineHostPuppet`) and tells the game's helper of it
 (`WINE_HOST_PUPPET`); the helper (`wine_host_screen.m`) asks it for the
 game's biggest window's picture, which the wrapp captures of its own
-window, and hands it the clicks and keys, which go to Wine as the
-driver's events, never through the Mac's own pointer. `hello` names the
+window with ScreenCaptureKit (a process may capture its own windows with no
+permission; the plan's capture from the shared picture wasn't needed), and
+hands it the clicks and keys, which go to Wine as the driver's events,
+never through the Mac's own pointer; in a scaled fullscreen both go through
+the scaling. If the game's windows turn out to be Wine's own after all (no
+host answered), the helper gives puppet control back to them. `hello` names the
 wrapp as the window's process (`shownby=`), as for Basilisk II's Mac. An
 integration test runs a game this way whenever the bundle's Wine has the
 driver; `TEST_RUNNER_SECOND_CHANCE_HOST_WINDOWS=0 sc test integration

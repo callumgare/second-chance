@@ -1,6 +1,6 @@
 /*
  * wine_host_wire.h -- the Mach half of hosting Wine's app-embedded Mac
- * driver (winemac_appembedded): checking in the service, the port set every
+ * driver (winemac.drv in host mode): checking in the service, the port set every
  * connection's port joins, and sending and receiving one message of the
  * protocol (app_embedded_protocol.h, copied from wine-mac-binaries).
  * Swift's WineHostService is the rest; this is only what's awkward from
