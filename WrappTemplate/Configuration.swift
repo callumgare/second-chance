@@ -64,6 +64,9 @@ struct GameConfig {
     /// them as its own (`WineRuntime`, docs/wine.md); nil for Wine's own
     /// windows.
     var wineHostService: String?
+    /// Where puppet control asks for the game's hosted windows
+    /// (`WineHostPuppet`); nil unless WrappPuppeteer started the wrapp.
+    var wineHostPuppet: String?
     /// What the wrapp's Wine has, as its lock recorded it (`Wine.engineHas`);
     /// nil for a wrapp built before that was recorded.
     var wineEngineHas: Set<String>?
@@ -338,6 +341,13 @@ func loadConfig(customWinePrefix: URL? = nil) -> GameConfig? {
         let name = WineHostService.uniqueName(prefix: "\(bundleId).wine-host")
         config.wineHostService = name
         config.wineSessionVariables.merge(WineHostService.environment(name: name)) { _, new in new }
+        // Puppet control, when WrappPuppeteer started the wrapp: the game's
+        // helper asks the wrapp for its window (WineHostPuppet).
+        if let directory = Wine.puppetDirectory() {
+            let socket = WineHostPuppet.socketPath(in: directory)
+            config.wineHostPuppet = socket
+            config.wineSessionVariables.merge(WineHostPuppet.variables(socket: socket)) { _, new in new }
+        }
     }
     return config
 }

@@ -126,6 +126,7 @@
 				StartupDiagnostics.swift,
 				Subcommands.swift,
 				UIStateCatalog.swift,
+				WineHostPuppet.swift,
 				WrappSteam.swift,
 				Views/InfoWindowView.swift,
 			);
@@ -616,6 +617,7 @@
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/audio_levels.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/basilisk_mac.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/basilisk_display.m",
+				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/wine_host_screen.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/screen_depth.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/input_recorder.m",
 			);

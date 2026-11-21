@@ -466,9 +466,14 @@ typedef struct {
     void (*focus)(void);
     /// Activation handed to the app with this pid by the showing app.
     void (*yield)(pid_t pid);
+    /// The showing app's pid, for `hello`'s `shownby`; NULL: the parent,
+    /// which started this process (Basilisk II). A Wine process's parent
+    /// is launchd, so the wine host screen says.
+    pid_t (*shownBy)(void);
 } HelperRemoteScreen;
 
-/// Set when this process's screen is shown by another (basilisk_display.m).
+/// Set when this process's screen is shown by another (basilisk_display.m,
+/// wine_host_screen.m).
 extern const HelperRemoteScreen *helperRemoteScreen;
 #endif
 

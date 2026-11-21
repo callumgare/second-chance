@@ -30,6 +30,8 @@ public final class WineWindowHost {
     private var cursor: NSCursor?
     private var clip: wmh_rect?
     private var clipMonitor: Any?
+    /// Where puppet control last put the program's pointer, in the protocol's space.
+    private var postedPointer: (x: Double, y: Double)?
     /// Drags passed on, and the driver's answers by the drag's serial.
     private var dragSerial: UInt32 = 0
     private var dragAnswers: [UInt32: wmh_drag_done] = [:]
@@ -74,6 +76,58 @@ public final class WineWindowHost {
     public var windows: [NSWindow] { programs.values.flatMap { $0.windows.values }.filter(\.isVisible) }
 
     var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
+
+    // MARK: - Driving a program, as a person would (puppet control)
+
+    /// The window a process's requests act on: its biggest visible one.
+    public func mainWindow(ofProcess pid: pid_t) -> NSWindow? {
+        programs.values.first { $0.connection.pid == pid }?.windows.values
+            .filter { $0.isVisible && !$0.isMiniaturized }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    /// The pointer to `point` in `window`'s content (points, top-left
+    /// origin), as the program is told; the Mac's own pointer stays put.
+    public func postMouse(to point: CGPoint, in window: NSWindow, dragging: Bool = false) {
+        guard let window = window as? WineProgramWindow else { return }
+        let frame = window.protocolContentFrame
+        var event = wmh_event()
+        event.type = UInt32(WMH_EV_MOUSE_MOVED_ABSOLUTE)
+        event.window = window.id
+        event.time = ProcessInfo.processInfo.systemUptime
+        event.x = (frame.x + Double(point.x)).rounded(.down)
+        event.y = (frame.y + Double(point.y)).rounded(.down)
+        event.pressed = dragging ? 1 : 0
+        window.connection.event(event)
+        postedPointer = (event.x, event.y)
+    }
+
+    /// A mouse button (0 the main one) down or up where the last posted
+    /// move left the pointer.
+    public func postButton(_ button: Int, down: Bool, in window: NSWindow) {
+        guard let window = window as? WineProgramWindow else { return }
+        var event = wmh_event()
+        event.type = UInt32(WMH_EV_MOUSE_BUTTON)
+        event.window = window.id
+        event.time = ProcessInfo.processInfo.systemUptime
+        event.button = Int32(button)
+        event.pressed = down ? 1 : 0
+        let point = postedPointer ?? reportedPoint(NSEvent.mouseLocation)
+        event.x = point.x
+        event.y = point.y
+        window.connection.event(event)
+    }
+
+    /// A key, by its Mac virtual keycode, down or up.
+    public func postKey(_ code: UInt16, down: Bool, in window: NSWindow) {
+        guard let window = window as? WineProgramWindow else { return }
+        var event = wmh_event()
+        event.type = UInt32(down ? WMH_EV_KEY_PRESS : WMH_EV_KEY_RELEASE)
+        event.window = window.id
+        event.time = ProcessInfo.processInfo.systemUptime
+        event.keycode = UInt32(code)
+        window.connection.event(event)
+    }
 
     /// Asks every connected process to quit, as the plain driver does for
     /// the app's Quit; `onQuitAnswered` says how they answered. False when

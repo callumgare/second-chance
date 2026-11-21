@@ -170,6 +170,7 @@ final class WineRuntime: GameStarting {
             waiting.forEach { $0.resume(returning: true) }
         }
         windowHost = host
+        if let socket = config.wineHostPuppet { WineHostPuppet.start(path: socket, host: host) }
         do {
             try await config.wine.registry.set(.string("y"), for: "HostWindows", in: .macDriver)
         } catch {

@@ -819,8 +819,12 @@ static NSString *helloCommand(void) {
     const char *exe = getprogname();
     NSString *reply = [NSString stringWithFormat:@"ok version=6 pid=%d exe=%s commands=hello,state,windows,capture,click,move,down,up,drag,scroll,key,type,focus,yield,quit,audio",
                        getpid(), exe ? exe : "?"];
-    // The wrapp started this process, so it is the parent.
-    if (helperRemoteScreen) reply = [reply stringByAppendingFormat:@" shownby=%d", getppid()];
+    // The app whose window shows it: the parent that started it, unless the
+    // screen says otherwise.
+    if (helperRemoteScreen) {
+        pid_t shownBy = helperRemoteScreen->shownBy ? helperRemoteScreen->shownBy() : getppid();
+        reply = [reply stringByAppendingFormat:@" shownby=%d", shownBy];
+    }
     return reply;
 }
 

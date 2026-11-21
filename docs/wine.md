@@ -103,8 +103,17 @@ version `has:` `app-embedded` ([modules.md](modules.md#what-an-engine-has)):
 the launcher waits for the first window shown in the wrapp
 (`waitUntilShownInWrapp`, as for Basilisk II's Mac) rather than for one of
 the game's process, and there's nothing to bring forward. No bundle's Wine
-has it yet; the wrapp's fullscreen, quit keys, menus and puppet control
-are still to come.
+has it yet.
+
+Puppet control still runs in the game's process, where its `audio` is,
+but the game has no window there to capture or post to. When WrappPuppeteer
+started the wrapp, the wrapp listens on `wine-host-<pid>.sock` beside the
+game's socket (`WineHostPuppet`) and tells the game's helper of it
+(`WINE_HOST_PUPPET`); the helper (`wine_host_screen.m`) asks it for the
+game's biggest window's picture, which the wrapp captures of its own
+window, and hands it the clicks and keys, which go to Wine as the
+driver's events, never through the Mac's own pointer. `hello` names the
+wrapp as the window's process (`shownby=`), as for Basilisk II's Mac.
 
 ## Known faults
 
