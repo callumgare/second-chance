@@ -30,6 +30,10 @@ public final class WineWindowHost {
     private var cursor: NSCursor?
     private var clip: wmh_rect?
     private var clipMonitor: Any?
+    /// Whether the game asks for fullscreen (a display mode it set through
+    /// cnc-ddraw, as the wrapp hears from its helpers): its main window is
+    /// then in a fullscreen Space, scaled if it's a fixed size.
+    private var gameWantsFullScreen = false
     /// Where the program shows an input method's composition (ime_rect).
     var imeRect: wmh_rect?
     /// Where puppet control last put the program's pointer, in the protocol's space.
@@ -295,7 +299,10 @@ public final class WineWindowHost {
             NSApp.activate()
             window.makeKey()
         }
-        if !wasVisible, window.isVisible { onWindowShown(window) }
+        if !wasVisible, window.isVisible {
+            onWindowShown(window)
+            if gameWantsFullScreen { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.followGameFullScreen() } } }
+        }
         if window.state & WMH_WS_FLOATING == 0 { keepTopmostInFront() }
         updatePresentation()
     }
@@ -331,6 +338,27 @@ public final class WineWindowHost {
         window.surfaceLayer.isHidden = viewShown && coversScreen
         for view in program.views.values where view.window == window.id { place(view, program) }
         CATransaction.commit()
+    }
+
+    /// The game asks for fullscreen, or for a window again: its main window
+    /// (the biggest shown) goes into a fullscreen Space or out of it, now or
+    /// when it's shown, as the plain driver's native fullscreen helper does.
+    public func gameAsksForFullScreen(_ wanted: Bool) {
+        gameWantsFullScreen = wanted
+        followGameFullScreen()
+    }
+
+    private func followGameFullScreen() {
+        let shown = programs.values.flatMap { $0.windows.values }.filter { $0.isVisible && !$0.isMiniaturized }
+        guard let window = shown.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return }
+        let inSpace = window.styleMask.contains(.fullScreen)
+        guard gameWantsFullScreen != inSpace else { return }
+        // A program that covers the screen itself is fullscreen already.
+        if gameWantsFullScreen, !window.styleMask.contains(.titled), window.screen.map({ window.frame.contains($0.frame) }) == true { return }
+        let asked = gameWantsFullScreen ? "fullscreen: window \(window.id) into" : "a window: window \(window.id) out of"
+        logger.notice("[WineHost] The game asks for \(asked) a fullscreen Space")
+        if gameWantsFullScreen { window.collectionBehavior.insert(.fullScreenPrimary) }
+        window.toggleFullScreen(nil)
     }
 
     /// A program's topmost windows (WS_EX_TOPMOST: FLOATING) ordered back

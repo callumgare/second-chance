@@ -186,6 +186,19 @@ final class WineRuntime: GameStarting {
         logger.notice("[Wine] The game's windows are the wrapp's own (\(name))")
     }
 
+    /// The game's fullscreen requests, which its helpers report (a display
+    /// mode set through cnc-ddraw, ddraw_mode_watch.m): with its windows the
+    /// wrapp's own, the host follows them, as the native fullscreen helper
+    /// does with Wine's own windows. Any thread: the output's.
+    private nonisolated func followFullScreenRequest(in line: String) {
+        guard line.contains("[NativeFullscreen]") else { return }
+        let wanted: Bool
+        if line.contains("it asks for fullscreen") { wanted = true } else if line.contains("no longer asks for fullscreen") { wanted = false } else { return }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.windowHost?.gameAsksForFullScreen(wanted) }
+        }
+    }
+
     /// With the game's windows the wrapp's own: until the first shows, the
     /// game's window having appeared. Nil when Wine shows them itself.
     func waitUntilShownInWrapp() async -> Bool? {
@@ -328,9 +341,10 @@ final class WineRuntime: GameStarting {
                                   environment: Wine.inProcessHelperVariables(gameExe: URL(fileURLWithPath: gameExeUnixPath),
                                                                              game: GameInfoProvider.shared.gameInfo(for: config.gameSlug),
                                                                              launch: config.launch),
-                                  output: .log(outputLogger, onLine: { line in
+                                  output: .log(outputLogger, onLine: { [weak self] line in
                                       diagnostics.observe(line: line)
                                       watchers.observe(line: line)
+                                      self?.followFullScreenRequest(in: line)
                                   }))
         } catch {
             logger.critical("ERROR: Failed to launch game: \(error)")
