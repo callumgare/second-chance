@@ -13,7 +13,7 @@ wrapp does not have:
 | Mode scaling | `Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m`, with `scaled_picture_window.m` | Scales a Direct3D game's picture up to the display when Wine is emulating the display mode the game switched to, and puts a GDI program's picture, which Wine scales itself, where the mouse is | `EMULATED_MODE_SCALING_EXE`, unless the game draws through cnc-ddraw and its launch sets no display mode ([below](#mode-scaling)) | `SECOND_CHANCE_MODE_SCALING=0` |
 | Quit watch | `Packages/Modules/wine/InProcessHelpers/quit_watch.m` | Tells the wrapp when the game first put a frame on screen and whether anything asked it to quit, so a game that quits before it has started reads as a failure | `QUIT_WATCH_EXE`, for every Wine game ([below](#quit-watch)) | — (it only reports) |
 | Cocoa start wait | `Packages/Modules/wine/InProcessHelpers/cocoa_start_wait.m` | Lets each Wine program's Mac driver wait for its main thread to start Cocoa beyond Wine's 5 s, which a fully loaded Mac runs out, leaving the program with no display driver for good | Nothing: every Wine process, unless its Wine has the fix ([below](#cocoa-start-wait)) | `SECOND_CHANCE_COCOA_START_WAIT=0` |
-| Hidden windows | `Packages/Modules/wine/InProcessHelpers/hidden_windows.m` | Keeps Big Fish's Game Manager's windows and Dock icon off the screen, but while the person signs in | `HIDDEN_WINDOWS_EXE`, set on the Game Manager; `*` for everything it runs during a build ([below](#hidden-windows)) | — |
+| Hidden windows | `Packages/Modules/wine/InProcessHelpers/hidden_windows.m` | Keeps Big Fish's Game Manager's windows and Dock icon off the screen, but while the person signs in, and a crashing Steam program's console | `HIDDEN_WINDOWS_EXE`, set on the Game Manager, or `conhost.exe` on Steam; `*` for everything it runs during a build ([below](#hidden-windows)) | — |
 | Puppet control | `Packages/Modules/wine/InProcessHelpers/puppet_control.m` | Lets the integration tests' WrappPuppeteer capture and click the game window | `PUPPET_CONTROL_EXE`, set only when `SECOND_CHANCE_PUPPET_DIR` is | — (never armed for players) |
 | Audio levels | `Packages/Modules/wine/InProcessHelpers/audio_levels.m` | Measures how loud the game is from the samples it hands Core Audio, for puppet control's `audio`, so a test can tell a game whose sound works from one playing silence; and, muted, silences them once measured | As puppet control is, in a Wine game only ([below](#audio-levels)); muting by `SECOND_CHANCE_MUTE=1`, in every Wine process ([muting](#muting)) | — (never armed for players) |
 | Virtual pointer | `Packages/Modules/wine/InProcessHelpers/virtual_pointer.m` | Shows the game (Wine, or ScummVM) a pointer that goes where it's put, in a login where the Mac's can't be moved (a test session), so puppet control's clicks land | As puppet control is, and only once a warp is seen not to move the pointer ([below](#virtual-pointer)) | — (never armed for players) |
@@ -1324,6 +1324,15 @@ it. It lives in the temporary folder, so it never ships in a wrapp. The
 helper logs `second-chance-helper[HiddenWindows] notice: armed in
 bfgclient.exe (pid …)`, then `windows shown` and `windows hidden` as the sign-in
 comes and goes.
+
+Steam's programs get it too, armed in `conhost.exe` alone and with no file
+to show it (`Wine.crashConsoleHidden`, which `SteamClient` starts Steam
+with): when a Steam program crashes in the background, Wine starts
+`winedbg --auto`, a console program, and its console window came up over
+the game and took the keyboard from it, failing a test of Shadow at the
+Water's Edge when `steam.exe` hit a page fault. No program a wrapp runs is a
+console program, so nothing anyone needs is hidden; a port of one would
+leave this out.
 
 ## Puppet control
 

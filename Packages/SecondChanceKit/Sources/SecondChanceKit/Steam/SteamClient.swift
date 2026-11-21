@@ -257,17 +257,18 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
         // Steam has taken up to ~20 s; past that, which program holds the
         // session open is what a slow shutdown's cause is found from, and
         // once the session is stopped (or the wrapp killed) it's gone.
-        // Once Steam's own programs have ended, though, the session is
-        // ended rather than waited out: Wine's services can hold it open
-        // for over a minute, and Steam's overlay has been seen to outlive
-        // Steam, keeping a wrapp open a minute and a half after its game.
+        // Once Steam itself has ended, though, the session is ended rather
+        // than waited out: Wine's services can hold it open for over a
+        // minute, and Steam's overlay and web helper have been seen to
+        // outlive Steam, keeping a wrapp open a minute and a half after its
+        // game.
         let usual: TimeInterval = 25
         func remaining(_ limit: TimeInterval) -> TimeInterval { max(0, limit - Date().timeIntervalSince(start)) }
-        var outcome = await wine.server.waitUntilStoppedOrIdle(timeout: remaining(min(usual, timeout)), ignoring: Self.overlayPrograms)
+        var outcome = await wine.server.waitUntilStoppedOrIdle(timeout: remaining(min(usual, timeout)), ignoring: Self.leftoverPrograms)
         if outcome == .timedOut {
             let running = await Self.runningWinePrograms()
             logger.notice("Steam's Wine session is still running after \(String(format: "%.1f", Date().timeIntervalSince(start)))s: \(running)")
-            outcome = await wine.server.waitUntilStoppedOrIdle(timeout: remaining(timeout), ignoring: Self.overlayPrograms)
+            outcome = await wine.server.waitUntilStoppedOrIdle(timeout: remaining(timeout), ignoring: Self.leftoverPrograms)
         }
         let elapsed = String(format: "%.1f", Date().timeIntervalSince(start))
         switch outcome {
@@ -292,9 +293,11 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
         await wine.server.clearLeftovers()
     }
 
-    /// Steam's overlay, which can outlive Steam and has nothing to do once
-    /// it has gone.
-    static let overlayPrograms: Set<String> = ["gameoverlayui.exe", "gameoverlayui64.exe"]
+    /// Steam's programs that can outlive Steam and have nothing to do once it
+    /// has gone: its overlay, and its web helper, which has been seen to run
+    /// on for minutes. Steam itself is never among them, so they count only
+    /// once steam.exe has exited, its sign-in written.
+    static let leftoverPrograms: Set<String> = ["gameoverlayui.exe", "gameoverlayui64.exe", "steamwebhelper.exe"]
 
     /// The Wine programs running, for the log.
     private static func runningWinePrograms() async -> String {
@@ -307,9 +310,13 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
     /// Run steam.exe with `arguments` without waiting: the bootstrapper hands
     /// over to the client and exits (42 after an update), and the client runs
     /// until it is told to stop.
+    /// Steam's programs, and the game it starts, get `crashConsoleHidden`:
+    /// Steam's own crash (a page fault in steam.exe on Wine 11.22) put
+    /// winedbg's console window over the game.
     private func run(_ arguments: [String]) throws {
+        let helpers = gameExe.map { Wine.inProcessHelperVariables(gameExe: $0, launch: launch) } ?? [:]
         _ = try wine.start(.program(Self.windowsExecutable, arguments),
-                           environment: gameExe.map { Wine.inProcessHelperVariables(gameExe: $0, launch: launch) } ?? [:],
+                           environment: helpers.merging(Wine.crashConsoleHidden) { ours, _ in ours },
                            output: .log(outputLogger, onLine: onOutputLine))
     }
 

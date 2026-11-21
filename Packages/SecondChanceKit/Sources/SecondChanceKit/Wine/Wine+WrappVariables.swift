@@ -177,4 +177,12 @@ nonisolated extension Wine {
     public static func hiddenWindowsVariables(exe: String, showFile: URL) -> [String: String] {
         ["HIDDEN_WINDOWS_EXE": exe, "HIDDEN_WINDOWS_SHOW_FILE": showFile.path]
     }
+
+    /// The variables that keep a console window off the screen for good:
+    /// the hidden windows helper armed in `conhost.exe`. Given to a program
+    /// that starts others in the background, whose crash would otherwise put
+    /// winedbg's console (`winedbg --auto`, as nocrashdialog leaves it) over
+    /// the game, so its backtrace goes unseen. Not for a program that is
+    /// itself a console program, whose window is conhost's.
+    public static let crashConsoleHidden: [String: String] = ["HIDDEN_WINDOWS_EXE": "conhost.exe"]
 }

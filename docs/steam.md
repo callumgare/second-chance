@@ -554,9 +554,10 @@ runs `C:\Program Files (x86)\Steam\steam.exe` in the prefix:
   failure summary. Steam usually goes in seconds but
   has been seen to leave a web helper running for minutes, so after the
   timeout it stops the wineserver. Once nothing but Wine's own services
-  (`WineServer.systemPrograms`) and Steam's overlay (`gameoverlayui64.exe`,
-  which has been seen to outlive Steam) is left, it stops the session at
-  once rather than waiting: those held it open for over a minute after
+  (`WineServer.systemPrograms`) and Steam's leftovers, its overlay
+  (`gameoverlayui64.exe`) and web helper (`steamwebhelper.exe`), both seen
+  to outlive Steam, is left, it stops the session at once rather than
+  waiting: those held it open for over a minute after
   Steam had gone, keeping a wrapp open long after its game had quit. A
   session still running after 25 s has the Wine programs then running logged, and again before it is stopped,
   so the log names what held it open. Last, it kills whatever of the
