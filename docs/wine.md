@@ -95,10 +95,10 @@ driver reads the displays itself, so the display below the notch helper
 stays), `CURSOR_GET`, Retina mode's halved units, a rejected focus
 (`FOCUS_REJECTED`), and an owner in another process. A focus the driver
 asks for brings the wrapp forward only when it says so
-(`WMH_FOCUS_ACTIVATE`), as the plain driver decides. Japanese conversion through an input method
-(Space, then Return) doesn't commit yet, hosted or not, on macOS 26: the
-driver's (wine-mac-binaries'); typing and committing without converting
-works.
+(`WMH_FOCUS_ACTIVATE`), as the plain driver decides. Japanese conversion
+through an input method commits, hosted or not. On macOS 26, Kotoeri's
+first Return after Space only closes its list, and the second commits, as
+it does in a Mac app.
 
 The rules a host must keep, each learnt the hard way:
 
