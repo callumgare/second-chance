@@ -52,6 +52,8 @@ public final class WineWindowHost {
         var windows: [wmh_window_id: WineProgramWindow] = [:]
         var surfaces: [wmh_surface_id: (surface: IOSurfaceRef, width: UInt32, height: UInt32)] = [:]
         var views: [UInt32: View] = [:]
+        /// Whether it has asked for the displays, so is told when they change.
+        var askedForDisplays = false
         init(connection: WineHostConnection) { self.connection = connection }
     }
 
@@ -82,6 +84,19 @@ public final class WineWindowHost {
         DistributedNotificationCenter.default().addObserver(forName: inputSourceChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.programs.values.forEach { Self.keyboardChanged($0.connection) } }
         }
+        // Displays added, removed or rearranged: the programs that asked for
+        // them ask again.
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for program in self.programs.values where program.askedForDisplays {
+                    var event = wmh_event()
+                    event.type = UInt32(WMH_EV_DISPLAYS_CHANGED)
+                    event.time = ProcessInfo.processInfo.systemUptime
+                    program.connection.event(event)
+                }
+            }
+        }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             let resigned = name == NSApplication.didResignActiveNotification
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -99,7 +114,9 @@ public final class WineWindowHost {
     /// The program windows on screen.
     public var windows: [NSWindow] { programs.values.flatMap { $0.windows.values }.filter(\.isVisible) }
 
-    var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
+    /// The height the protocol's space is flipped about: the main display's,
+    /// less the strip above a notch Wine isn't shown (`WineHostDisplays`).
+    var primaryHeight: CGFloat { WineHostDisplays.protocolHeight }
 
     // MARK: - Driving a program, as a person would (puppet control)
 
@@ -202,6 +219,9 @@ public final class WineWindowHost {
             } else {
                 connection.reply(to: message.serial, status: WMH_STATUS_FAILED)
             }
+        case WMH_KIND_DISPLAYS_GET:
+            program.askedForDisplays = true
+            connection.reply(to: message.serial, WineHostDisplays.reply())
         case WMH_KIND_WINDOW_DESTROY...WMH_KIND_WINDOW_MIN_MAX: return window(kind, message, program)
         default:
             message.ports.forEach(WineHostService.release)
@@ -571,7 +591,7 @@ public final class WineWindowHost {
             if NSApp.isActive {
                 // Through the scaling, for the key window's scaled fullscreen.
                 let target = (NSApp.keyWindow as? WineProgramWindow).map {
-                    WineHostGeometry.quartzPoint($0.screenPoint(forProgramPoint: (warp.x, warp.y)), primaryHeight: primaryHeight)
+                    WineHostGeometry.quartzPoint($0.screenPoint(forProgramPoint: (warp.x, warp.y)), primaryHeight: WineHostDisplays.quartzHeight)
                 } ?? CGPoint(x: warp.x, y: warp.y)
                 CGWarpMouseCursorPosition(target)
                 CGAssociateMouseAndMouseCursorPosition(1)
@@ -638,7 +658,7 @@ public final class WineWindowHost {
         let point = WineHostGeometry.protocolPoint(NSEvent.mouseLocation, primaryHeight: primaryHeight)
         guard !WineHostGeometry.contains(clip, point) else { return }
         let inside = WineHostGeometry.clamp(point, to: clip)
-        CGWarpMouseCursorPosition(CGPoint(x: inside.x, y: inside.y))
+        CGWarpMouseCursorPosition(CGPoint(x: inside.x, y: inside.y + WineHostDisplays.strip))   // Quartz counts from the top of the strip
         CGAssociateMouseAndMouseCursorPosition(1)
     }
 

@@ -9,8 +9,9 @@ import AppKit
 import WineHostWire
 
 /// The protocol's space is the Mac driver's own: points, origin at the top
-/// left of the primary display, y down (Quartz's global space). Cocoa's is
-/// the same flipped about the primary display's height.
+/// left of the primary display, y down (Quartz's global space, but for the
+/// strip above a notch Wine isn't shown, `WineHostDisplays`). Cocoa's is the
+/// same flipped about the height `WineHostDisplays.protocolHeight` gives.
 nonisolated enum WineHostGeometry {
     static func cocoaRect(_ rect: wmh_rect, primaryHeight: CGFloat) -> NSRect {
         NSRect(x: rect.x, y: primaryHeight - rect.y - rect.height, width: rect.width, height: rect.height)

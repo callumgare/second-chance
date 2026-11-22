@@ -90,10 +90,11 @@ The host's side is in the wine module's package and the wrapp:
   keep it sharp at a whole multiple of the screen's pixels.
 
 Not done yet, each answered as unsupported or left to the driver's
-default: `APP_DEACTIVATED`, `DISPLAYS_CHANGED` and `DISPLAYS_GET` (the
-driver reads the displays itself, so the display below the notch helper
-stays), `CURSOR_GET`, Retina mode's halved units, a rejected focus
-(`FOCUS_REJECTED`), and an owner in another process. A focus the driver
+default: `APP_DEACTIVATED`, `CURSOR_GET`, Retina mode's halved units, a rejected focus
+(`FOCUS_REJECTED`), and an owner in another process. The host answers
+`DISPLAYS_GET` (`WineHostDisplays`) and tells a program that asked when
+the displays change (`DISPLAYS_CHANGED`), but no driver asks yet: it reads
+the displays itself, so the display below the notch helper stays. A focus the driver
 asks for brings the wrapp forward only when it says so
 (`WMH_FOCUS_ACTIVATE`), as the plain driver decides. Japanese conversion
 through an input method commits, hosted or not. On macOS 26, Kotoeri's
@@ -114,6 +115,12 @@ The rules a host must keep, each learnt the hard way:
   which has no title bar.
 - While the program confines the pointer, the real one is kept inside, not
   only the positions the program is told.
+- The protocol's y = 0 is where the driver puts it. A wrapp hides the strip
+  above a notch from Wine (the display below the notch helper), so the
+  host's space starts below the notch too (`WineHostDisplays.strip`, found
+  as the helper finds it), while warping the real pointer still counts from
+  the screen's true top. Otherwise every window and click on a notched
+  MacBook would be off by the strip.
 - A program that makes itself fullscreen (a window without a title bar over
   its screen) gets the menu bar and the Dock hidden while the app is active,
   as the plain driver hides them; one in a Space has them hidden already.
