@@ -67,6 +67,12 @@ import WebKit
             let web = page.webView
             let loaded = await page.waitUntilLoaded()
             try #require(loaded, "the page loaded")
+            // Loaded isn't booted: the page's script defines the host's event
+            // function after the load, and wrapping it before then throws.
+            let booted = await eventually {
+                (try? await web.evaluateJavaScript("typeof window.iconLabHost?.event") as? String) == "function"
+            }
+            try #require(booted, "the page's script defined the host's event function")
             _ = try await web.callAsyncJavaScript(
                 "window.__seen = []; const e = window.iconLabHost.event; window.iconLabHost.event = (j) => { window.__seen.push(j); e(j) }",
                 arguments: [:], contentWorld: .page)
