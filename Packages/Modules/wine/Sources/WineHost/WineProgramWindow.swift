@@ -515,8 +515,13 @@ final class WineProgramView: NSView, NSTextInputClient {
         actualRange?.pointee = range
         guard let owner else { return .zero }
         defer { logger.debug("[WineHost] firstRect for \(range): \(owner.host.imeRect.map { "\($0.x),\($0.y)" } ?? "none")") }
-        return owner.host.imeRect.map { WineHostGeometry.cocoaRect($0, primaryHeight: owner.host.primaryHeight) }
-            ?? owner.convertToScreen(convert(bounds, to: nil))
+        guard let rect = owner.host.imeRect else { return owner.convertToScreen(convert(bounds, to: nil)) }
+        // The rect is in the protocol's space, as a window's frame is: the
+        // screen's own, unless the picture is scaled to fill the screen.
+        let topLeft = owner.screenPoint(forProgramPoint: (rect.x, rect.y))
+        let bottomRight = owner.screenPoint(forProgramPoint: (rect.x + rect.width, rect.y + rect.height))
+        return NSRect(x: topLeft.x, y: bottomRight.y,
+                      width: bottomRight.x - topLeft.x, height: topLeft.y - bottomRight.y)
     }
 
     // MARK: - Drag and drop (the plain driver's NSDraggingDestination, step for step)
