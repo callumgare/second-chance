@@ -66,12 +66,16 @@ class GameMonitor {
     /// nothing left to wait for: it sees each check's Wine processes, and
     /// returns why when the game can no longer start. There is no time limit:
     /// a launch that may still work is waited for until the player gives up.
+    /// `connected` gives the game's pid once it has connected to the wrapp's
+    /// window host: seen there, it has started, whatever `ps` says.
     func waitForGameToStart(gameExeName: String, gamePid: Int32, launcher: Process? = nil,
                             abandonIf: ((Set<ProcessList.Entry>) -> String?)? = nil,
+                            connected: ((String) -> pid_t?)? = nil,
                             whileWaiting: (() -> Void)? = nil) async -> Int32? {
         switch discovery {
         case .wineProgram, .wineProgramStartedElsewhere:
-            return await waitForWineGameToStart(gameExeName: gameExeName, launcher: launcher, abandonIf: abandonIf, whileWaiting: whileWaiting)
+            return await waitForWineGameToStart(gameExeName: gameExeName, launcher: launcher, abandonIf: abandonIf,
+                                                connected: connected, whileWaiting: whileWaiting)
         case .ownProcess:
             return waitForScummVMGameToStart(gamePid: gamePid)
         }
@@ -131,6 +135,7 @@ class GameMonitor {
     /// game appears: what else the launcher wants to watch meanwhile.
     private func waitForWineGameToStart(gameExeName: String, launcher: Process?,
                                         abandonIf: ((Set<ProcessList.Entry>) -> String?)?,
+                                        connected: ((String) -> pid_t?)? = nil,
                                         whileWaiting: (() -> Void)? = nil) async -> Int32? {
         logger.notice("[Game Monitor] Waiting for Wine game executable: \(gameExeName)")
         logger.debug("[Game Monitor] Wine prefix: \(self.config.winePrefix.path)")
@@ -139,6 +144,13 @@ class GameMonitor {
         var gamePid: Int32?
 
         while gamePid == nil {
+            // Connected to the window host: started, with no listing needed,
+            // which a busy Mac can hold up for a minute (ProcessList.current).
+            if let pid = connected?(gameExeName) {
+                let after = String(format: "%.1f", Date().timeIntervalSince(startTime))
+                logger.notice("[Game Monitor] ✅ \(gameExeName) started (pid \(pid)) after \(after)s, as the window host saw it connect")
+                return pid
+            }
             if let launcher, !launcher.isRunning {
                 setExit(from: launcher)
                 let how = launcher.terminationReason == .uncaughtSignal

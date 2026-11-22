@@ -114,6 +114,13 @@ protocol GameStarting: RuntimeModule {
     /// instead (false). Nil for a game the wrapp never shows.
     func waitUntilShownInWrapp() async -> Bool?
 
+    /// For a game whose windows the wrapp shows as its own: the pid of the
+    /// process running `exeName` once its Wine has connected to the wrapp's
+    /// window host, which only this wrapp's Wine session can. A sign the game
+    /// has started that needs no process listing. Nil until then, or when
+    /// the wrapp doesn't show the game.
+    func connectedProgram(named exeName: String) -> pid_t?
+
     /// For a game whose windows the wrapp shows as its own: the player's
     /// Quit, as the game's own Quit would have been (its quit keys, or the
     /// quit request its Wine passes on). True when it was asked and the
@@ -126,6 +133,7 @@ extension GameStarting {
     func whileWaitingForGame(_ launch: LaunchContext) -> (() -> Void)? { nil }
     var windowMayBeAnotherProcess: Bool { false }
     func waitUntilShownInWrapp() async -> Bool? { nil }
+    func connectedProgram(named exeName: String) -> pid_t? { nil }
     func quitInWrapp() -> Bool { false }
 }
 

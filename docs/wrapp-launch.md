@@ -29,7 +29,14 @@ ScummVM each do in them, [below](#modules)), `LastSession.swift` (the first of t
    game gains little on an idle Mac, where the desktop takes a second and a
    half, and more on a busy one, where it has taken 20–30 s.
 4. **The game.** Wine starts the game's `.exe` (or Steam does, for a game
-   with DRM that insists, `wine-steam`), or the wrapp starts ScummVM.
+   with DRM that insists, `wine-steam`), or the wrapp starts ScummVM. The
+   wrapp knows a Wine game has started when its `.exe` shows in a process
+   listing, or, with its windows the wrapp's own, when it connects to the
+   wrapp's window host, whichever comes first (`GameMonitor`). A listing
+   gives up after 5 s (`ProcessList.psTimeLimit`) and is tried again: `ps`
+   blocks while the kernel is busy with any process, and on a Mac where
+   something else crashed every few seconds every listing stalled for a
+   minute, leaving a game that was running behind "Starting…".
 5. **Its window.** Once the game's first window is on screen the loading
    window closes and the game is brought to the front. For ScummVM too: it
    used to close after a fixed two seconds.

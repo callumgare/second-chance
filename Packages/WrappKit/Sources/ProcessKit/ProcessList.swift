@@ -6,8 +6,11 @@
 
 import Darwin
 import Foundation
+import Logging
 import Synchronization
 import WrappLogging
+
+private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Shared.ProcessList")
 
 /// Every process running at one moment, as `ps` lists it: where Second
 /// Chance, the wrapp and WrappPuppeteer ask what is running, and the one
@@ -62,8 +65,6 @@ nonisolated public struct ProcessList: Sendable {
         parents = Dictionary(entries.map { ($0.pid, $0.parent) }) { first, _ in first }
     }
 
-    /// What's running now; nil when `ps` couldn't be run. Blocks for as long
-    /// as `ps` takes, well under a second.
     /// The last listing taken, and when: what `recent(maxAge:)` reuses.
     private static let latest = Mutex<(list: ProcessList, at: ContinuousClock.Instant)?>(nil)
 
@@ -79,7 +80,15 @@ nonisolated public struct ProcessList: Sendable {
         return current()
     }
 
-    /// A fresh listing, from `ps`.
+    /// How long `ps` may take before a listing is given up on. It takes a
+    /// tenth of a second, but blocks on any process the kernel is busy with:
+    /// on a Mac where something crashed every few seconds (another login's
+    /// `dtarbiter`), every `ps` stalled for a minute while ReportCrash took
+    /// each corpse apart, and a wrapp waiting on one never saw its game start.
+    public static let psTimeLimit: Duration = .seconds(5)
+
+    /// A fresh listing, from `ps`; nil when it couldn't be run or took longer
+    /// than `psTimeLimit`, so a caller that polls tries again.
     public static func current() -> ProcessList? {
         let taken = ContinuousClock.now
         let ps = Process()
@@ -88,15 +97,32 @@ nonisolated public struct ProcessList: Sendable {
         let pipe = Pipe()
         ps.standardOutput = pipe
         ps.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        ps.terminationHandler = { _ in exited.signal() }
         do {
             try ps.run()
         } catch {
             return nil
         }
-        // Read before waiting: the list can be bigger than the pipe's buffer.
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        ps.waitUntilExit()
-        let list = ProcessList(psOutput: output)
+        // Read on a thread of its own, as the list can be bigger than the
+        // pipe's buffer, while this one waits no longer than the limit.
+        let output = Mutex<Data?>(nil)
+        let read = DispatchSemaphore(value: 0)
+        let reading = pipe.fileHandleForReading
+        DispatchQueue.global(qos: .userInitiated).async {
+            let data = reading.readDataToEndOfFile()
+            output.withLock { $0 = data }
+            read.signal()
+        }
+        let limit = psTimeLimit.components
+        let deadline = DispatchTime.now() + Double(limit.seconds) + Double(limit.attoseconds) / 1e18
+        guard exited.wait(timeout: deadline) == .success, read.wait(timeout: deadline) == .success else {
+            // Killed, the reader's end comes when the kernel lets it go.
+            kill(ps.processIdentifier, SIGKILL)
+            logger.warning("[ProcessList] ps took longer than \(psTimeLimit) and was given up on: the kernel is holding up process listings")
+            return nil
+        }
+        let list = ProcessList(psOutput: String(decoding: output.withLock { $0 } ?? Data(), as: UTF8.self))
         latest.withLock { $0 = (list, taken) }
         return list
     }

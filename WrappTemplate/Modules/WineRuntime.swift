@@ -225,6 +225,12 @@ final class WineRuntime: GameStarting {
         return await withCheckedContinuation { waitingUntilShown.append($0) }
     }
 
+    /// With the game's windows the wrapp's own: the game's process, once its
+    /// Wine has connected to the host.
+    func connectedProgram(named exeName: String) -> pid_t? {
+        windowHost?.service.connections.values.first { $0.exeName.caseInsensitiveCompare(exeName) == .orderedSame }?.pid
+    }
+
     /// The player's Quit, for a game whose windows are the wrapp's own: its
     /// launch's quit keys pressed into its window (then, within
     /// `quitConfirmSeconds`, its confirm keys), as the quit watch presses

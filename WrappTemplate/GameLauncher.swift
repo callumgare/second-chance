@@ -567,8 +567,10 @@ class GameLauncher {
             logger.notice("[Game Launch] Waiting for game executable to start...")
             let whileWaiting = launcher.whileWaitingForGame(launch)
             let abandonIf = launcher.abandonWaitingIf()
+            let showsGame = modules.showsGame
             if let detectedPid = await gameMonitor.waitForGameToStart(gameExeName: gameExeName, gamePid: gamePid, launcher: launchResult.process,
-                                                                       abandonIf: abandonIf, whileWaiting: whileWaiting) {
+                                                                       abandonIf: abandonIf, connected: { showsGame.connectedProgram(named: $0) },
+                                                                       whileWaiting: whileWaiting) {
                 logger.notice("[Game Launch] Game executable detected with PID \(detectedPid)")
                 gameStarted = true
                 if startedElsewhere { gamePid = detectedPid }
