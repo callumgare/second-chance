@@ -76,4 +76,16 @@ struct InstallerPlanTests {
         #expect(InstallerPlan.windowsPath(ofInstaller: driveC.path + "_old/Setup.exe", driveC: driveC)
                 == driveC.path + "_old/Setup.exe")
     }
+
+    @Test("msiexec is given the package's Windows path, never its Mac path, which msi would join to the working directory and overrun")
+    func msiPackageWindowsPath() {
+        let driveC = URL(fileURLWithPath: "/tmp/w.app/Contents/SharedSupport/prefix/drive_c")
+        let inPrefix = InstallerPlan(installerPath: driveC.appendingPathComponent("nancy-drew-installer/disk-combined/Setup.msi").path,
+                                     type: .msi, attempt: 0, hasAnswerFile: false, driveC: driveC)
+        #expect(inPrefix.arguments.last == "C:\\nancy-drew-installer\\disk-combined\\Setup.msi")
+        let lent = InstallerPlan(installerPath: "/tmp/elsewhere/Setup.msi", type: .msi, attempt: 1, hasAnswerFile: false,
+                                 driveC: driveC)
+        #expect(lent.arguments.last == "Y:\\Setup.msi")
+        #expect(!lent.arguments.contains { $0.hasPrefix("/tmp") })
+    }
 }

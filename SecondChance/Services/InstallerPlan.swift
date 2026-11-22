@@ -65,7 +65,7 @@ nonisolated struct InstallerPlan: Equatable, Sendable {
         case .msi:
             let log = logPath ?? "nancy-drew-install-log.txt"
             // Silent the first time; the wizard after. Its log either way.
-            return attempt == 0 ? ["/qn", "/l*", log, "/i", installerPath] : ["/l*", log, "/i", installerPath]
+            return attempt == 0 ? ["/qn", "/l*", log, "/i", msiPackagePath] : ["/l*", log, "/i", msiPackagePath]
         case .installShield:
             guard attempt == 0 && hasAnswerFile else { return ["/r"] }  // the wizard, recording
             return ["/s", "/sms", "/f1C:\\\(WrappLayout.installersFolder)\\setup.iss"]
@@ -99,6 +99,19 @@ nonisolated struct InstallerPlan: Equatable, Sendable {
         let installer = URL(fileURLWithPath: installerPath).standardizedFileURL.path
         guard installer.hasPrefix(driveCPath + "/") else { return installerPath }
         return "C:" + installer.dropFirst(driveCPath.count).replacingOccurrences(of: "/", with: "\\")
+    }
+
+    /// The package as msiexec is given it: a Windows path, never the Mac
+    /// one. msi takes a path with no backslash for one relative to the
+    /// working directory and joins the two in a MAX_PATH buffer
+    /// (`MSI_OpenDatabaseW`), which a build's long Mac path overran, crashing
+    /// msiexec (Warnings at Waverly Academy's disc, 2026-11-22). In the prefix
+    /// it is its C: path; outside it, the drive the build lends its folder
+    /// (`GameInstallerRunner.lendFolder`).
+    var msiPackagePath: String {
+        if installerWindowsPath.contains("\\") { return installerWindowsPath }
+        let name = URL(fileURLWithPath: installerPath).lastPathComponent
+        return "\(WineDrives.lentLetter.uppercased()):\\\(name)"
     }
 
     /// Through `wine start /wait`, which waits for a GUI installer.
