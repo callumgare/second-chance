@@ -96,7 +96,9 @@ static BOOL cursorLocked(void) {
     id controller = [controllerClass performSelector:@selector(sharedController)];
     @try {
         // clientWantsCursorHidden is an ivar with no accessor; KVC reads it.
-        return [[controller valueForKey:@"clippingCursor"] boolValue] &&
+        // Clipped as the game asked, though Wine may be holding it off in
+        // a window or at the menu bar (fullscreen_cursor_clip.m).
+        return ([[controller valueForKey:@"clippingCursor"] boolValue] || fullscreenCursorClipHeldOff()) &&
                [[controller valueForKey:@"clientWantsCursorHidden"] boolValue];
     } @catch (NSException *exception) {
         debugLog("cannot read Wine's cursor state: %s", exception.reason.UTF8String);

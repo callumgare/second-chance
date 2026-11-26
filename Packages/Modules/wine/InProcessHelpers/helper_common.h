@@ -145,6 +145,11 @@ const char *cursorLockStatus(void);
 /// hidden. Main thread only.
 int cursorLockHeld(void);
 
+/// Whether the game confines the pointer but Wine is holding off, as the
+/// game's window isn't fullscreen or the pointer is at the menu bar
+/// (fullscreen_cursor_clip.m). Where Wine's clipping is read.
+int fullscreenCursorClipHeldOff(void);
+
 // ## Moving into a fullscreen Space
 //
 // native_fullscreen.m watches AppKit's fullscreen transition notifications

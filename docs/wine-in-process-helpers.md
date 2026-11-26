@@ -7,7 +7,7 @@ wrapp does not have:
 
 | Helper | Source | What it does | Armed by | Off switch |
 | --- | --- | --- | --- | --- |
-| Native fullscreen | `Packages/Modules/wine/InProcessHelpers/native_fullscreen.m`, with `ddraw_mode_watch.m` | Puts the game window into a real macOS fullscreen Space when the game asks for fullscreen, and takes it out when it asks for a window | `NATIVE_MACOS_FULLSCREEN_EXE`, unless the launch says `--wine.window=windowed` ([below](#when-the-launch-says)) | `SECOND_CHANCE_NATIVE_FULLSCREEN=0` |
+| Native fullscreen | `Packages/Modules/wine/InProcessHelpers/native_fullscreen.m`, with `ddraw_mode_watch.m` and `fullscreen_cursor_clip.m` | Puts the game window into a real macOS fullscreen Space when the game asks for fullscreen, and takes it out when it asks for a window; holds the pointer where the game confines it only while it's fullscreen, and lets it reach the menu bar there ([below](#where-the-pointer-is-held)) | `NATIVE_MACOS_FULLSCREEN_EXE`, unless the launch says `--wine.window=windowed` ([below](#when-the-launch-says)) | `SECOND_CHANCE_NATIVE_FULLSCREEN=0` |
 | Display below the notch | `Packages/Modules/wine/InProcessHelpers/display_below_notch.m` | On a display with a notch, shows Wine only the part below it, so a game in a fullscreen Space gets mouse positions that match its picture | `NATIVE_FULLSCREEN_BELOW_NOTCH=1`, in every Wine process of a wrapp | `SECOND_CHANCE_NATIVE_FULLSCREEN=0` |
 | Cursor lock | `Packages/Modules/wine/InProcessHelpers/cursor_lock.m` | Gets cnc-ddraw to take hold of the mouse without swallowing the player's first click | `CURSOR_LOCK_EXE`, when the launch asks for it (`--wine.mouse=grab-early`, [below](#which-games-get-it)) | `SECOND_CHANCE_CURSOR_LOCK=0` |
 | Mode scaling | `Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m`, with `scaled_picture_window.m` | Scales a Direct3D game's picture up to the display when Wine is emulating the display mode the game switched to, and puts a GDI program's picture, which Wine scales itself, where the mouse is | `EMULATED_MODE_SCALING_EXE`, unless the game draws through cnc-ddraw and its launch sets no display mode ([below](#mode-scaling)) | `SECOND_CHANCE_MODE_SCALING=0` |
@@ -352,6 +352,33 @@ the helper misjudges:
 ScummVM and DOSBox games are always fullscreen; the option is the wine
 module's. What window WrappPuppeteer expects a game to end up in is its
 bundle's test's to say ([testing.md](testing.md#scenarios)).
+
+### Where the pointer is held
+
+A game confines the pointer with `ClipCursor` (cnc-ddraw does, to its
+picture, once it has the mouse), and Wine's Mac driver holds the real
+pointer there. In a window that trapped it: the player couldn't leave the
+game for another app, as they can any Mac window. In a fullscreen Space it
+kept the pointer off the letterbox bars, which is right, but also out of
+the menu bar and the title bar's buttons, which show at the top of the
+screen and reach across it.
+
+So `fullscreen_cursor_clip.m` replaces Wine's
+`-[WineApplicationController startClippingCursor:]` and
+`-stopClippingCursor`: Wine holds the pointer only while the key window is
+fullscreen (in a Space, or covering its screen without a title bar) and the
+pointer is below the band at the top of that screen as tall as the menu bar
+(below a notch, on a MacBook's) and a title bar. It keeps the clip the game
+asked for and decides again at each pointer move and each window entering
+or leaving a Space or becoming key: reaching the top lets the pointer go
+along the menu bar, and moving back down holds it again. The game is still
+told the pointer is inside its rect. [Cursor lock](#cursor-lock) counts a
+clip held off this way as cnc-ddraw's hold (`fullscreenCursorClipHeldOff`),
+or it would click for a lock it already has. It is armed with native
+fullscreen, and logs `the pointer is held where the game confines it only
+while it's fullscreen` (or a warning, and Wine's own clipping, if Wine's
+methods aren't there). The window host does the same for a game whose
+windows are the wrapp's own ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)).
 
 ### On a display with a notch
 

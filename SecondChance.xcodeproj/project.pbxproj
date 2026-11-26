@@ -602,6 +602,7 @@
 			inputPaths = (
 				"$(SRCROOT)/Packages/Modules/wine/build-in-process-helpers.sh",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/native_fullscreen.m",
+				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/fullscreen_cursor_clip.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/display_below_notch.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/cursor_lock.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m",
