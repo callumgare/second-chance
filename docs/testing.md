@@ -1219,6 +1219,52 @@ cursor in the middle and at the left edge alike, where a 2560x1440 display
 without a notch gives 0.023, so the window's shape counted and the sprite
 didn't.
 
+### Pointer checks
+
+`Tools/pointer-checks/pointer-checks.sh` checks a hosted cnc-ddraw game's
+pointer, its Space, its start and quit, and its close button end to end
+([wine.md](wine.md#the-pointer)): Old Clock, in a Screen Slots slot the
+caller has claimed, with a [runtime copy](dev-cli.md#runtime-copies) and the
+wrapp built there:
+
+```sh
+Tools/pointer-checks/pointer-checks.sh <slot> <runtime copy, from the slot's home> \
+    "built-apps/Nancy Drew - Secret of the Old Clock.app"
+```
+
+It moves the slot's real pointer from outside (`screen-slots act`), the
+only way to: WrappPuppeteer's moves go through the game's socket, and the
+host's rules follow the real pointer. It reads what the host decided from
+`sc puppet status`'s `pointer` line (held or free, the cursor, what's
+under the pointer) and the order of the host's log lines, and drives the
+game with `sc puppet`. It checks, with the spec's names:
+
+- the game holds the pointer before any click (N1), and is in a Space (N2);
+- the window waited for the game's picture, then went into its Space (N3);
+- in its Space: held over the picture and the bars beside it (S2), free
+  with the arrow over the menu bar and title bar (S3), still free back over
+  a bar, held again over the picture (S5);
+- out of its Space and back with ⌃⌘F (S6), and in a window, free with the
+  game's cursor over it and the arrow off it (S1);
+- quitting from the game's menu, the window closes in its Space (N4);
+- the close button asks; Escape carries on, Quit ends the game (N5).
+
+What a slot's pointer can't show, so it isn't checked:
+
+- **The stop at the picture's edges.** A slot's moves are absolute, and the
+  window's mouse confinement doesn't act on them: the checks see that the
+  host holds the pointer (`held=1`, the rect), not that it stops.
+- **The Dock**, which comes up only for a pointer pushed against the
+  screen's bottom edge.
+- **macOS's own cursor** (`system=`): AppKit puts the slot's pointer at
+  10,10, so it reports the cursor there. For the same reason, each probe
+  ends with a move: a decision made on anything else reads 10,10.
+
+These need a person at a Mac. The checks can fail: built with the policy
+never freeing the pointer, no wait for the picture, leaving a Space at
+once and no close dialog, 7 of the 18 fail, each where it should
+(2026-11-26).
+
 ### Muted
 
 **Whatever a test runs is muted**, so a test session's games and installers
