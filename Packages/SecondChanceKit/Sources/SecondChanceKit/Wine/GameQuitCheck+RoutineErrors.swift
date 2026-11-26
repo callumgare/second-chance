@@ -45,6 +45,11 @@ nonisolated extension GameQuitCheck {
         // Webmaster logs it as it starts, between screens and as it quits from
         // its own menu.
         ":err:ddraw:ddraw_surface_update_frontbuffer Failed to blit to/from screen",
+        // wined3d resetting a Direct3D device whose texture the game still has
+        // locked, as the later Nancy Drew games do on every return from another
+        // app: they carry on, but one that quits from its own menu straight
+        // after coming back looked like it had crashed.
+        ":err:d3d:resource_unload Resource",
     ]
 
     /// What Steam logs as it starts, as well, for a game launched through it (the steam module's).

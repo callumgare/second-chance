@@ -43,3 +43,9 @@
   why: >-
     DirectDraw drawing to a window that's changing size or closing: Webmaster
     logs it as it starts, between screens and as it quits from its own menu.
+- pattern: ":err:d3d:resource_unload Resource"
+  why: >-
+    wined3d resetting a Direct3D device whose texture the game still has
+    locked, as the later Nancy Drew games do on every return from another
+    app: they carry on, but one that quits from its own menu straight after
+    coming back looked like it had crashed.

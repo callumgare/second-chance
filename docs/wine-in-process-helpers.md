@@ -1134,7 +1134,8 @@ failure if nothing asked the game to quit and the game:
 - draws with Direct3D, and quit before its first frame;
 - quit within 1 s of a Wine error that isn't one of the routine ones every
   launch logs (`Modules/wine/routine-errors.yaml`: Vulkan, wow64, HID devices,
-  NTLM and Kerberos, the desktop's `(null)` mode refusal, and for a game
+  NTLM and Kerberos, the desktop's `(null)` mode refusal, wined3d's device
+  reset on a return to the game (`resource_unload`), and for a game
   started through Steam, the COM lookups and graphics probe Steam does as it
   starts, `Modules/steam/routine-errors.yaml`; for one started through Big
   Fish, the Direct3D errors the Game Manager's window logs whenever it
