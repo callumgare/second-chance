@@ -146,6 +146,28 @@ static NSWindow *gameWindow(void) {
 // and `hello` names the process whose window it is (`shownby=`), for
 // WrappPuppeteer's window and focus checks.
 
+/// Whether the showing app has a window at least this big on the screen,
+/// as WindowServer says: AppKit's isOnActiveSpace is only the window's own
+/// process's to ask, and switching away from a fullscreen Space takes its
+/// window off the screen. Yes when WindowServer can't say.
+static BOOL showingWindowOnScreen(pid_t pid, double width, double height) {
+    CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    if (!list) return YES;
+    BOOL found = NO;
+    for (NSDictionary *window in (__bridge NSArray *)list) {
+        if ([window[(__bridge NSString *)kCGWindowOwnerPID] intValue] != pid) continue;
+        CGRect bounds;
+        NSDictionary *rect = window[(__bridge NSString *)kCGWindowBounds];
+        if (!rect || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)rect, &bounds)) continue;
+        if (bounds.size.width >= width - 1 && bounds.size.height >= height - 1) {
+            found = YES;
+            break;
+        }
+    }
+    CFRelease(list);
+    return found;
+}
+
 static NSString *remoteStateCommand(void) {
     int width = 0, height = 0;
     if (!helperRemoteScreen->size(&width, &height)) return @"error no game window";
@@ -155,8 +177,10 @@ static NSString *remoteStateCommand(void) {
     BOOL native = fullscreen, held = NO;
     const char *grab = "off";
     if (helperRemoteScreen->details) helperRemoteScreen->details(&native, &held, &grab);
-    return [NSString stringWithFormat:@"ok window=0 size=%dx%d scale=1.00 fullscreen=%d native=%d key=%d active=%d onspace=1 cursor=%s cursorlock=%s",
-            width, height, fullscreen, native, key, active, held ? "held" : "free", grab];
+    pid_t shownBy = helperRemoteScreen->shownBy ? helperRemoteScreen->shownBy() : getppid();
+    BOOL onSpace = showingWindowOnScreen(shownBy, windowWidth > 0 ? windowWidth : width, windowHeight > 0 ? windowHeight : height);
+    return [NSString stringWithFormat:@"ok window=0 size=%dx%d scale=1.00 fullscreen=%d native=%d key=%d active=%d onspace=%d cursor=%s cursorlock=%s",
+            width, height, fullscreen, native, key, active, onSpace, held ? "held" : "free", grab];
 }
 
 /// The screen, or a part of it, scaled by `scale`, written as a PNG.
