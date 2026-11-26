@@ -52,6 +52,16 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     private var focusingForProgram = false
     /// The frame to go back to when leaving fullscreen in a Space.
     private var frameBeforeFullScreen: wmh_rect?
+    /// In a fullscreen Space, the move there finished.
+    private(set) var settledInSpace = false
+    /// When the driver last moved or resized it.
+    private(set) var frameChangedAt = Date()
+    /// The game asked for fullscreen and this is the window it went into a
+    /// Space with: offered one whatever its style or state (a Director
+    /// projector's maximised stage, a Direct3D game's borderless window).
+    var inSpaceForGame = false {
+        didSet { updateFullScreenOffer() }
+    }
 
     init(id: wmh_window_id, create: wmh_window_create, host: WineWindowHost, connection: WineHostConnection) {
         self.id = id
@@ -116,6 +126,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// isn't sent back.
     func setDriverFrame(_ rect: wmh_rect) {
         driverFrame = rect
+        frameChangedAt = Date()
         let content = WineHostGeometry.cocoaRect(rect, primaryHeight: host.primaryHeight)
         setFrame(frameRect(forContentRect: content), display: false)
         keepPictureShape()
@@ -270,10 +281,13 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // The driver's GetCursorPos is the last point sent: tell it where the
         // pointer is before the program reads it or a first move's delta.
         host.sendPointer(to: self)
+        host.grabPointerIfWanted()
+        host.decidePointer()
     }
 
     func windowDidResignKey(_ notification: Notification) {
         host.updatePresentation()
+        host.decidePointer()
         (contentView as? WineProgramView)?.releaseHeld()
         event(WMH_EV_WINDOW_LOST_FOCUS)
     }
@@ -359,8 +373,8 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// into a Space that its owner, ordered front on the desktop again and
     /// again, kept switching away from.
     private func updateFullScreenOffer() {
-        let offered = features & (WMH_WF_RESIZABLE | WMH_WF_TITLE_BAR) != 0 && state & (WMH_WS_MAXIMIZED | WMH_WS_DISABLED) == 0
-            && ownerID == 0
+        let offered = inSpaceForGame || features & (WMH_WF_RESIZABLE | WMH_WF_TITLE_BAR) != 0
+            && state & (WMH_WS_MAXIMIZED | WMH_WS_DISABLED) == 0 && ownerID == 0
         collectionBehavior = offered || styleMask.contains(.fullScreen) ? [.fullScreenPrimary] : [.fullScreenNone]
     }
 
@@ -370,6 +384,8 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
+        settledInSpace = true
+        defer { host.grabPointerIfWanted() }
         layoutPicture()
         host.windowLayoutChanged(self)
         guard !scaledFullScreen else { return }
@@ -380,6 +396,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillExitFullScreen(_ notification: Notification) {
+        settledInSpace = false
         guard scaledFullScreen, let before = frameBeforeFullScreen else { return }
         // Back where the program put it, which it never stopped thinking.
         driverFrame = before
@@ -438,7 +455,7 @@ final class WineProgramView: NSView, NSTextInputClient {
         super.updateTrackingAreas()
     }
 
-    override func cursorUpdate(with event: NSEvent) { owner?.host.showCursor() }
+    override func cursorUpdate(with event: NSEvent) { owner?.host.pointerEnteredProgramView() }
 
     // MARK: - The mouse
 

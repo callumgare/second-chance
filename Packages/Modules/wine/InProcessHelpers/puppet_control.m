@@ -22,7 +22,7 @@
 //  window, top-left origin -- a capture's pixels divided by its `scale`.
 //  Options are `name=value` words after the arguments.
 //
-//    hello            -> ok version=6 pid=<n> exe=<name> commands=<list> [shownby=<pid>]
+//    hello            -> ok version=7 pid=<n> exe=<name> commands=<list> [shownby=<pid>]
 //                                       (version 1 helpers say error; 2 has no scroll, 3 no audio,
 //                                       4 no key sequences' steps; shownby: the process whose
 //                                       window shows this one's screen, below)
@@ -152,8 +152,11 @@ static NSString *remoteStateCommand(void) {
     BOOL fullscreen = NO, key = NO, active = NO;
     double windowWidth = 0, windowHeight = 0;
     helperRemoteScreen->windowState(&fullscreen, &key, &active, &windowWidth, &windowHeight);
-    return [NSString stringWithFormat:@"ok window=0 size=%dx%d scale=1.00 fullscreen=%d native=%d key=%d active=%d onspace=1 cursor=free cursorlock=off",
-            width, height, fullscreen, fullscreen, key, active];
+    BOOL native = fullscreen, held = NO;
+    const char *grab = "off";
+    if (helperRemoteScreen->details) helperRemoteScreen->details(&native, &held, &grab);
+    return [NSString stringWithFormat:@"ok window=0 size=%dx%d scale=1.00 fullscreen=%d native=%d key=%d active=%d onspace=1 cursor=%s cursorlock=%s",
+            width, height, fullscreen, native, key, active, held ? "held" : "free", grab];
 }
 
 /// The screen, or a part of it, scaled by `scale`, written as a PNG.
@@ -817,7 +820,7 @@ static NSString *focusCommand(void) {
 
 static NSString *helloCommand(void) {
     const char *exe = getprogname();
-    NSString *reply = [NSString stringWithFormat:@"ok version=6 pid=%d exe=%s commands=hello,state,windows,capture,click,move,down,up,drag,scroll,key,type,focus,yield,quit,audio",
+    NSString *reply = [NSString stringWithFormat:@"ok version=7 pid=%d exe=%s commands=hello,state,windows,capture,click,move,down,up,drag,scroll,key,type,focus,yield,quit,audio,pointer",
                        getpid(), exe ? exe : "?"];
     // The app whose window shows it: the parent that started it, unless the
     // screen says otherwise.
@@ -898,6 +901,11 @@ static NSString *handle(NSString *line) {
     NSUInteger count = parts.count;
     if ([command isEqualToString:@"hello"] && count == 1) return helloCommand();
     if ([command isEqualToString:@"state"] && count == 1) return stateCommand();
+    if ([command isEqualToString:@"pointer"] && count == 1) {
+        // Only the wrapp knows, for a game whose windows are its own.
+        if (helperRemoteScreen && helperRemoteScreen->pointer) return helperRemoteScreen->pointer();
+        return @"error the game's windows are Wine's own: only a wrapp showing them knows where it holds the pointer";
+    }
     if ([command isEqualToString:@"windows"] && count == 1) return windowsCommand();
     if ([command isEqualToString:@"capture"] && count == 2) return captureCommand(parts[1], options);
     if (([command isEqualToString:@"click"] || [command isEqualToString:@"move"]) && count == 3) {

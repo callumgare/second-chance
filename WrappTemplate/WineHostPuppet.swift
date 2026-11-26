@@ -119,10 +119,18 @@ nonisolated enum WineHostPuppet {
             return onMain {
                 guard let window = box.host.mainWindow(ofProcess: pid) else { return "error no window" }
                 let size = window.contentRect(forFrameRect: window.frame).size
-                let fullscreen = window.styleMask.contains(.fullScreen)
+                let native = window.styleMask.contains(.fullScreen)
+                let fullscreen = native
                     || (!window.styleMask.contains(.titled) && window.screen.map { window.frame.contains($0.frame) } == true)
+                // Then whether it's in a Space, whether the game holds the
+                // pointer and how getting it to went (0 off, 1 waiting, 2
+                // locked, 3 not locked), as the helper's own state says.
+                let grab = [.off, .waiting, .locked, .notLocked].firstIndex(of: box.host.pointerGrab) ?? 0
                 return "ok \(fullscreen ? 1 : 0) \(window.isKeyWindow ? 1 : 0) \(NSApp.isActive ? 1 : 0) \(Int(size.width)) \(Int(size.height))"
+                    + " \(native ? 1 : 0) \(box.host.programHoldsPointer ? 1 : 0) \(grab)"
             }
+        case "pointer":
+            return onMain { "ok " + box.host.pointerReport() }
         case "focus":
             return onMain {
                 guard let window = box.host.mainWindow(ofProcess: pid) else { return "error no window" }

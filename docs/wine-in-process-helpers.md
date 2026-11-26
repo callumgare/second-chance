@@ -377,8 +377,9 @@ clip held off this way as cnc-ddraw's hold (`fullscreenCursorClipHeldOff`),
 or it would click for a lock it already has. It is armed with native
 fullscreen, and logs `the pointer is held where the game confines it only
 while it's fullscreen` (or a warning, and Wine's own clipping, if Wine's
-methods aren't there). The window host does the same for a game whose
-windows are the wrapp's own ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)).
+methods aren't there). The window host goes further for a game whose windows are the wrapp's own,
+holding only the picture's sides and freeing the pointer over the menu bar,
+the title bar and the Dock wherever they are ([wine.md](wine.md#the-pointer)).
 
 ### On a display with a notch
 
@@ -548,6 +549,12 @@ locked: cnc-ddraw only locks the cursor for a game it is showing a mode
 for. There the helper gives up after its 15 clicks, and the cursor stays
 free over the picture, which does no harm to a game played with the
 keyboard.
+
+With the game's windows the wrapp's own
+([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)), the window host
+does the same, with the same rules, and the helper, though armed, has no
+window to click. Old Clock's cursor sat frozen until the player's first
+click before it did (2026-11-26).
 
 ### Why a middle click
 
@@ -1458,7 +1465,7 @@ macOS 26 doesn't leave the surface undersized.
 
 | Request | Reply |
 | --- | --- |
-| `hello` | `ok version=6 pid=<n> exe=<name> commands=<list> [shownby=<pid>]`: `shownby` names the process whose window shows this one's screen, when another's does (the wrapp, for Basilisk II's Mac: [modules.md](modules.md#the-mac-in-the-wrapps-window), and for a Wine game whose windows it shows as its own: [wine.md](wine.md#a-programs-windows-in-the-wrapps-own)), and every request then acts on that screen, WrappPuppeteer waiting for that process's window and judging focus by it; older helpers in built wrapps answer `error unknown request`, which says they're version 1; version 2 has no `scroll`, 3 no `audio`, 4 no key sequences' steps in `key`, 5 takes one step a `key` request |
+| `hello` | `ok version=7 pid=<n> exe=<name> commands=<list> [shownby=<pid>]`: `shownby` names the process whose window shows this one's screen, when another's does (the wrapp, for Basilisk II's Mac: [modules.md](modules.md#the-mac-in-the-wrapps-window), and for a Wine game whose windows it shows as its own: [wine.md](wine.md#a-programs-windows-in-the-wrapps-own)), and every request then acts on that screen, WrappPuppeteer waiting for that process's window and judging focus by it; older helpers in built wrapps answer `error unknown request`, which says they're version 1; version 2 has no `scroll`, 3 no `audio`, 4 no key sequences' steps in `key`, 5 takes one step a `key` request, 6 has no `pointer` |
 | `state` | `ok window=<n> size=<w>x<h> scale=<s> fullscreen=0\|1 native=0\|1 key=0\|1 active=0\|1 onspace=0\|1 cursor=held\|free cursorlock=off\|waiting\|locked\|not-locked picture=<x>,<y>,<w>,<h>` — `picture` where the game's picture is in the window, in points ([input recorder](#input-recorder)); older helpers leave it out; `fullscreen` for a macOS fullscreen Space (`native`) or a borderless window exactly covering the screen, as Direct3D games draw; `onspace` whether the window is on the Space on screen; `cursor` whether cnc-ddraw holds the mouse now, and `cursorlock` how the [cursor lock](#cursor-lock) got on (`off` where it isn't armed, as in ScummVM) |
 | `windows` | `ok <n> windows`, then a line each: `id=<n> frame=<x>,<y>,<w>,<h> level=<n> visible=0\|1 key=0\|1 main=0\|1 kind=game\|panel\|other title=<percent-encoded>`, the frame from the screen's top left; `game` is the window the other requests act on |
 | `capture <path> [region=<x>,<y>,<w>,<h>] [scale=<s>]` | `ok <w>x<h>`, with a PNG of the game window at `<path>`: a part of it (in points) for `region`, and at `scale` pixels a point rather than the window's own |
@@ -1472,6 +1479,7 @@ macOS 26 doesn't leave the surface undersized.
 | `focus` | `ok`: the app made active and the game window key |
 | `quit` | `ok`: the app is asked to quit as its Quit menu item (Wine's ⌘⌥Q) does, with `-[NSApplication terminate:]`, not waited for, since a hang would be inside it |
 | `audio <seconds>` | After listening that long (at most 60 s): `ok silent\|sound\|clipping windows=<n> sounding=<n> clipped=<n> peak=<p> rms=<r> streams=<n> buffers=<n> format=<f> hooked=0\|1`, then a line a 0.1 s window, `level t=<s> peak=<p> rms=<r>` (0–1 of full scale). `hooked=0`: the game hasn't opened Wine's Core Audio output. `error` outside a Wine game ([audio levels](#audio-levels)) |
+| `pointer` | For a game whose windows the wrapp shows itself, what its window host does with the pointer ([wine.md](wine.md#the-pointer)): `ok held=0\|1 hold=<x>,<y>,<w>,<h>\|none under=picture\|window\|other mode=window\|fullScreen active=0\|1 cursor=program\|arrow\|leave system=hidden\|arrow\|other at=<x>,<y>`, in screen points from the bottom left; `system` is the cursor macOS shows, `NSCursor.currentSystem`. A game in Wine's own windows answers `error` |
 | `yield <pid>` | `ok`: the game's app hands activation to that app, which may then make itself active: WrappPuppeteer switching away from the game, as Cmd-Tab would, since macOS 14 only lets the active app hand activation on |
 
 The wrapp answers for its own window the same way, on

@@ -60,12 +60,6 @@ nonisolated enum WineHostGeometry {
         return style
     }
 
-    /// Whether `point` (Cocoa's) is on `screen` within `band` points of its
-    /// top, where a Space shows the menu bar and the window's title bar.
-    static func inRevealBand(_ point: NSPoint, screen: NSRect, band: CGFloat) -> Bool {
-        point.x >= screen.minX && point.x < screen.maxX && point.y <= screen.maxY && point.y >= screen.maxY - band
-    }
-
     /// Whether two sizes are the same shape, to within a point's rounding.
     static func sameShape(_ a: NSSize, _ b: NSSize) -> Bool {
         guard a.width > 0, a.height > 0, b.width > 0, b.height > 0 else { return false }

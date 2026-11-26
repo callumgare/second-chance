@@ -12,7 +12,9 @@
 //    mouse <pid> <x> <y>        -> ok             the program's pointer there
 //    button <pid> <b> <0|1>     -> ok
 //    key <pid> <code> <0|1>     -> ok             a Mac virtual keycode
-//    state <pid>                -> ok <fullscreen> <key> <active> <w> <h>
+//    state <pid>                -> ok <fullscreen> <key> <active> <w> <h> <in a Space>
+//                                  <game holds the pointer> <grab: 0 off, 1 waiting, 2 locked, 3 not locked>
+//    pointer <pid>              -> ok held=… (puppet control's `pointer`, WineWindowHost.pointerReport)
 //    focus <pid>                -> ok
 //    yield <pid> <to>           -> ok
 //    quit <pid>                 -> ok             the wrapp's Quit, as its menu's
@@ -125,6 +127,22 @@ static void hostWindowState(BOOL *fullscreen, BOOL *key, BOOL *active, double *w
     *height = values.count > 4 ? values[4].doubleValue : 0;
 }
 
+static const char *const kGrabStatus[] = {"off", "waiting", "locked", "not-locked"};
+
+/// Whether the window is in a Space, whether the game holds the pointer
+/// and how the wrapp's getting it to went (its cursor lock, done by the host).
+static void hostDetails(BOOL *native, BOOL *pointerHeld, const char **grab) {
+    NSArray<NSString *> *values = numbers(ask([NSString stringWithFormat:@"state %d", getpid()]) ?: @"");
+    *native = values.count > 5 && values[5].intValue != 0;
+    *pointerHeld = values.count > 6 && values[6].intValue != 0;
+    int status = values.count > 7 ? values[7].intValue : 0;
+    *grab = kGrabStatus[status >= 0 && status < 4 ? status : 0];
+}
+
+static NSString *hostPointer(void) {
+    return ask([NSString stringWithFormat:@"pointer %d", getpid()]) ?: @"error the wrapp didn't answer";
+}
+
 static void hostFocus(void) { ask([NSString stringWithFormat:@"focus %d", getpid()]); }
 static void hostYield(pid_t pid) { ask([NSString stringWithFormat:@"yield %d %d", getpid(), pid]); }
 static pid_t hostShownBy(void) { return gWrapp; }
@@ -141,6 +159,8 @@ static const HelperRemoteScreen kHostScreen = {
     .yield = hostYield,
     .shownBy = hostShownBy,
     .quit = hostQuit,
+    .details = hostDetails,
+    .pointer = hostPointer,
 };
 
 __attribute__((constructor))

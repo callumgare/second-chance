@@ -478,6 +478,14 @@ typedef struct {
     /// The showing app asked to quit, as its Quit menu item does; NULL:
     /// this process's own Quit (Basilisk II).
     void (*quit)(void);
+    /// Whether the showing window is in a fullscreen Space (rather than
+    /// covering the screen), whether the program holds the pointer, and how
+    /// getting it to went (cursor lock's words); NULL: neither is known
+    /// (Basilisk II), taken as fullscreen meaning a Space and the pointer free.
+    void (*details)(BOOL *native, BOOL *pointerHeld, const char **grab);
+    /// Puppet control's `pointer` reply, the showing app's own; NULL: it
+    /// doesn't hold the pointer itself (Basilisk II).
+    NSString *(*pointer)(void);
 } HelperRemoteScreen;
 
 /// Set when this process's screen is shown by another (basilisk_display.m,

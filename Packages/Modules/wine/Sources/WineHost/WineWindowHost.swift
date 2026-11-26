@@ -27,11 +27,36 @@ public final class WineWindowHost {
     /// (cnc-ddraw's `maintas`): any other shape only adds black.
     public var keepsPictureShape = false
     /// A window without a title bar that covers its screen is held back
-    /// until it stops covering it, something draws in it through a view, or
-    /// the game asks for fullscreen: cnc-ddraw's window starts so for a
-    /// second or more, blank, before it takes its size and title bar, and
-    /// shown, it flashed over the menu bar and the Dock.
+    /// until it stops covering it or the game asks for fullscreen:
+    /// cnc-ddraw's window starts so for a second or more, blank, before it
+    /// takes its size and title bar, and shown, it flashed over the menu bar
+    /// and the Dock. A view shown in it doesn't count: cnc-ddraw attaches
+    /// its view before it's sized.
     public var holdsCoveringWindows = false
+    /// The program takes hold of the mouse only on a button's release in its
+    /// window, and drops the first click until then (cnc-ddraw in a window):
+    /// the host gives it a middle click, which the game doesn't read, as
+    /// cursor lock does for Wine's own windows (`grabPointer`).
+    /// A program that makes itself fullscreen, a window without a title bar
+    /// over its screen (a Direct3D game's fullscreen, a GDI program in a
+    /// display mode Wine emulates), asks for a fullscreen Space by it, as the
+    /// native fullscreen helper takes it for Wine's own windows. Off, such a
+    /// window stays over the screen with the menu bar and Dock hidden.
+    public var takesCoveringWindowsToSpaces = false
+    /// Whether a covering window is asking now (`followCoveringWindows`).
+    private var coveringAsks = false
+    public var grabsPointerEarly = false {
+        didSet { grabPointerIfWanted() }
+    }
+    /// How getting the program to hold the pointer went, for puppet control.
+    public private(set) var pointerGrab: PointerGrab = .off
+    public enum PointerGrab: String { case off, waiting, locked, notLocked = "not-locked" }
+    /// The middle clicks sent so far, and the check after the last.
+    private var grabClicks = 0
+    private var grabTimer: Timer?
+    nonisolated static let grabClickLimit = 15
+    nonisolated static let grabCheckSeconds: TimeInterval = 2
+    nonisolated static let grabSettleSeconds: TimeInterval = 1
 
     private var programs: [mach_port_t: Program] = [:]
     /// Surfaces replaced on screen, released once the compositor is done.
@@ -41,7 +66,14 @@ public final class WineWindowHost {
     private var clip: wmh_rect?
     /// The connection of the program that set `clip`, which goes with it.
     private var clipOwner: mach_port_t?
-    private var clipMonitor: Any?
+    /// The rules for the pointer, what they last decided and were given,
+    /// and the window holding the pointer by its mouse confinement.
+    private var pointerPolicy = PointerPolicy()
+    private var pointerHold: CGRect?
+    private var shownCursor: PointerPolicy.Cursor?
+    private var lastPointerInput: PointerPolicy.Input?
+    private weak var heldWindow: WineProgramWindow?
+    private var moveMonitor: Any?
     /// Whether the game asks for fullscreen (a display mode it set through
     /// cnc-ddraw, as the wrapp hears from its helpers): its main window is
     /// then in a fullscreen Space, scaled if it's a fixed size.
@@ -85,6 +117,7 @@ public final class WineWindowHost {
 
     public init(service: WineHostService) {
         self.service = service
+        defer { watchPointer() }
         service.onConnect = { [weak self] connection in
             self?.programs[connection.port] = Program(connection: connection)
             Self.keyboardChanged(connection)
@@ -119,6 +152,9 @@ public final class WineWindowHost {
                         logger.debug("[WineHost] The app is no longer active; in front: \(front?.localizedName ?? "?") (\(front?.processIdentifier ?? 0))")
                     }
                     self?.updatePresentation()
+                    // Coming back, the program takes the pointer again; it let it go.
+                    if resigned { self?.stopGrab() } else { self?.grabPointerIfWanted() }
+                    self?.decidePointer()
                 }
             }
         }
@@ -287,9 +323,11 @@ public final class WineWindowHost {
             program.held[ref.window] = nil
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
             updatePresentation()
+            followCoveringWindows()
         case WMH_KIND_WINDOW_FEATURES:
             if let flags = message.read(wmh_window_flags.self) { window.setFeatures(flags.flags) }
             releaseIfHeld(window, program)
+            followCoveringWindows()
         case WMH_KIND_WINDOW_STATE:
             if let flags = message.read(wmh_window_flags.self) {
                 logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) state \(String(flags.flags, radix: 16))")
@@ -305,6 +343,7 @@ public final class WineWindowHost {
             window.parent?.removeChildWindow(window)
             window.orderOut(nil)
             updatePresentation()
+            followCoveringWindows()
         case WMH_KIND_WINDOW_FRAME:
             if let frame = message.read(wmh_window_frame.self) { window.setDriverFrame(frame.frame) }
             releaseIfHeld(window, program)
@@ -368,15 +407,17 @@ public final class WineWindowHost {
         }
         if window.state & WMH_WS_FLOATING == 0 { keepTopmostInFront() }
         updatePresentation()
+        followCoveringWindows()
     }
 
     /// Whether a window about to be shown is held back: one without a title
-    /// bar covering a screen, with no view shown in it, while the host holds
-    /// such windows and the game hasn't asked for fullscreen.
+    /// bar covering a screen, while the host holds such windows and the game
+    /// hasn't asked for fullscreen. Not let go for a view shown in it:
+    /// cnc-ddraw attaches its view while the window still covers the screen,
+    /// and Old Clock's then showed over the menu bar and Dock for a moment.
     private func holdsBack(_ window: WineProgramWindow, _ program: Program) -> Bool {
         guard holdsCoveringWindows, !gameWantsFullScreen, !window.styleMask.contains(.titled) else { return false }
-        let drawnIn = program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
-        return !drawnIn && NSScreen.screens.contains { window.frame.contains($0.frame) }
+        return NSScreen.screens.contains { window.frame.contains($0.frame) }
     }
 
     /// A held-back window shown, as the program asked, once it no longer is.
@@ -422,6 +463,10 @@ public final class WineWindowHost {
         CATransaction.commit()
         let previous = window.shownSurface
         window.shownSurface = ready.surface
+        if previous == 0 {
+            logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) first frame, \(ready.width)x\(ready.height), shown \(window.isVisible)")
+            followCoveringWindows()
+        }
         if previous != 0, previous != ready.surface { release(previous, of: program) }
     }
 
@@ -430,6 +475,8 @@ public final class WineWindowHost {
     /// (a GDI surface under an emulated mode is opaque white there).
     func windowLayoutChanged(_ window: WineProgramWindow) {
         updatePresentation()
+        followCoveringWindows()
+        decidePointer()
         guard let program = programs[window.connection.port] else { return }
         let viewShown = program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
         let coversScreen = !window.scaledFullScreen && window.screen.map { window.contentRect(forFrameRect: window.frame) == $0.frame } ?? false
@@ -461,12 +508,42 @@ public final class WineWindowHost {
         guard let window = shown.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return }
         let inSpace = window.styleMask.contains(.fullScreen)
         guard gameWantsFullScreen != inSpace else { return }
-        // A program that covers the screen itself is fullscreen already.
-        if gameWantsFullScreen, !window.styleMask.contains(.titled), window.screen.map({ window.frame.contains($0.frame) }) == true { return }
         let asked = gameWantsFullScreen ? "fullscreen: window \(window.id) into" : "a window: window \(window.id) out of"
         logger.notice("[WineHost] The game asks for \(asked) a fullscreen Space")
-        if gameWantsFullScreen { window.collectionBehavior.insert(.fullScreenPrimary) }
+        // Offered a Space outright: a window that also says it has none
+        // (Webmaster's maximised, borderless stage did) is refused one.
+        window.inSpaceForGame = gameWantsFullScreen
         window.toggleFullScreen(nil)
+    }
+
+    /// Whether a program's window covers the main screen as the program
+    /// placed it (below a notch's strip, the protocol's whole height) with no
+    /// title bar, unowned and drawn in: a program that made itself
+    /// fullscreen. Its own frame, so a scaled one in a Space still counts.
+    private func coversScreen(_ window: WineProgramWindow, _ program: Program) -> Bool {
+        let frame = window.driverFrame
+        guard window.isVisible, !window.isMiniaturized, window.ownerID == 0, window.features & WMH_WF_TITLE_BAR == 0,
+              let main = NSScreen.screens.first,
+              frame.x <= 0, frame.y <= 0, frame.x + frame.width >= main.frame.width, frame.y + frame.height >= primaryHeight
+        else { return false }
+        return window.shownSurface != 0 || program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
+    }
+
+    /// A covering window asks for a Space while there is one, and for a
+    /// window again once there's none (`takesCoveringWindowsToSpaces`).
+    /// Later on the main queue: it's judged as windows change, mid-change.
+    func followCoveringWindows() {
+        guard takesCoveringWindowsToSpaces else { return }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let asks = self.programs.values.contains { program in program.windows.values.contains { self.coversScreen($0, program) } }
+                guard asks != self.coveringAsks else { return }
+                self.coveringAsks = asks
+                logger.notice("[WineHost] \(asks ? "A window covers the screen: the game asks for fullscreen" : "No window covers the screen now: the game asks for a window")")
+                self.gameAsksForFullScreen(asks)
+            }
+        }
     }
 
     /// A window became topmost or stopped being: whether it follows its
@@ -502,6 +579,7 @@ public final class WineWindowHost {
         let wanted: NSApplication.PresentationOptions = covering ? [.hideDock, .hideMenuBar] : []
         let current = NSApp.presentationOptions.intersection([.hideDock, .hideMenuBar, .autoHideDock, .autoHideMenuBar])
         guard current != wanted, !NSApp.presentationOptions.contains(.fullScreen) else { return }
+        logger.debug("[WineHost] menu bar and Dock \(covering ? "hidden: a window covers the screen" : "shown")")
         NSApp.presentationOptions = NSApp.presentationOptions.subtracting([.hideDock, .hideMenuBar, .autoHideDock, .autoHideMenuBar])
             .union(wanted)
     }
@@ -580,10 +658,7 @@ public final class WineWindowHost {
         case WMH_KIND_VIEW_HIDDEN:
             guard let hidden = message.read(wmh_view_hidden.self) else { return }
             view.layer.isHidden = hidden.hidden != 0
-            if let window {
-                windowLayoutChanged(window)
-                releaseIfHeld(window, program)
-            }
+            if let window { windowLayoutChanged(window) }
         case WMH_KIND_VIEW_FRAME_READY:
             guard let ready = message.read(wmh_view_frame_ready.self) else { return }
             guard let entry = program.surfaces[ready.surface], entry.width == ready.width, entry.height == ready.height else {
@@ -634,7 +709,11 @@ public final class WineWindowHost {
             default:
                 break
             }
-            if pointerIsOverProgram { showCursor() }
+            let shape = set.type == WMH_CURSOR_HIDDEN ? "hidden"
+                : set.type == WMH_CURSOR_SYSTEM ? WineHostService.text(set.name) : "image \(set.width)x\(set.height)"
+            logger.debug("[WineHost] cursor \(shape)")
+            showCursor()
+            pointerHoldChanged()
         case WMH_KIND_CURSOR_WARP:
             guard let warp = message.read(wmh_cursor_warp.self) else { return }
             // Only while the program has the person: the protocol's space is
@@ -650,17 +729,105 @@ public final class WineWindowHost {
         case WMH_KIND_CURSOR_CLIP:
             guard let clip = message.read(wmh_cursor_clip.self) else { return }
             clipOwner = clip.clipped != 0 ? connection.port : nil
+            logger.debug("[WineHost] clip \(clip.clipped != 0 ? "\(clip.rect.x),\(clip.rect.y) \(clip.rect.width)x\(clip.rect.height)" : "none")")
             setClip(clip.clipped != 0 ? clip.rect : nil)
+            pointerHoldChanged()
         default:
             break
         }
     }
 
-    func showCursor() { (cursor ?? .arrow).set() }
+    // MARK: - Getting the program to hold the pointer (cnc-ddraw's first click)
 
-    private var pointerIsOverProgram: Bool {
-        let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
-        return NSApp.window(withWindowNumber: number) is WineProgramWindow
+    /// Whether the program holds the pointer: it confines it and has hidden
+    /// the cursor, as cnc-ddraw's lock does.
+    public var programHoldsPointer: Bool { clip != nil && cursor === Self.hiddenCursor }
+
+    /// Starts giving the key program window middle clicks until it holds the
+    /// pointer, once it's settled: in its Space, if the game asks for one.
+    /// Again whenever the app comes back or the window gets key back.
+    func grabPointerIfWanted() {
+        guard grabsPointerEarly, grabTimer == nil, NSApp.isActive,
+              let window = NSApp.keyWindow as? WineProgramWindow, window.isVisible else { return }
+        guard !gameWantsFullScreen || window.settledInSpace else { return }
+        // Out of a Space, once its frame has held still for a second, as
+        // cursor lock waits: a game going fullscreen asks just after its
+        // window shows, and a hold taken before would be on the old frame.
+        if !window.settledInSpace {
+            guard !window.styleMask.contains(.fullScreen) else { return }   // on its way: entering calls again
+            let still = Date().timeIntervalSince(window.frameChangedAt)
+            if still < Self.grabSettleSeconds {
+                grabTimer = Timer.scheduledTimer(withTimeInterval: Self.grabSettleSeconds - still, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.grabTimer = nil
+                        self?.grabPointerIfWanted()
+                    }
+                }
+                return
+            }
+        }
+        guard !programHoldsPointer else {
+            pointerGrab = .locked
+            return
+        }
+        grabClicks = 0
+        pointerGrab = .waiting
+        grabClick(window)
+    }
+
+    private func grabClick(_ window: WineProgramWindow) {
+        grabTimer = nil
+        guard grabsPointerEarly, NSApp.isActive, window.isKeyWindow else { return }
+        if programHoldsPointer {
+            pointerGrab = .locked
+            logger.notice("[WineHost] The game holds the pointer, after \(grabClicks) middle click(s)")
+            return
+        }
+        guard grabClicks < Self.grabClickLimit else {
+            pointerGrab = .notLocked
+            logger.warning("[WineHost] The game didn't take the pointer after \(grabClicks) middle clicks")
+            return
+        }
+        grabClicks += 1
+        // In the window, where the release has to be: the pointer if it's
+        // there, else the middle.
+        let frame = window.driverFrame
+        let pointer = reportedPoint(window.programPoint(forScreenPoint: NSEvent.mouseLocation))
+        let inside = WineHostGeometry.contains(frame, pointer)
+        let point: (x: Double, y: Double) = inside ? pointer : (frame.x + floor(frame.width / 2), frame.y + floor(frame.height / 2))
+        for pressed in [true, false] {
+            var event = wmh_event()
+            event.type = UInt32(WMH_EV_MOUSE_BUTTON)
+            event.window = window.id
+            event.time = ProcessInfo.processInfo.systemUptime
+            event.button = 2
+            event.pressed = pressed ? 1 : 0
+            event.x = point.x
+            event.y = point.y
+            window.connection.event(event)
+        }
+        logger.notice("[WineHost] Middle click \(grabClicks) so the game takes the pointer")
+        grabTimer = Timer.scheduledTimer(withTimeInterval: Self.grabCheckSeconds, repeats: false) { [weak self, weak window] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window else { return }
+                self.grabClick(window)
+            }
+        }
+    }
+
+    /// The program let the pointer go (the app went inactive): stop clicking.
+    private func stopGrab() {
+        grabTimer?.invalidate()
+        grabTimer = nil
+        if pointerGrab != .off { pointerGrab = .waiting }
+    }
+
+    /// The program's clip or cursor changed: a grab under way may be done.
+    private func pointerHoldChanged() {
+        guard pointerGrab == .waiting, grabClicks > 0, grabTimer != nil, programHoldsPointer,
+              let window = NSApp.keyWindow as? WineProgramWindow else { return }
+        grabTimer?.invalidate()
+        grabClick(window)
     }
 
     /// Where the program is told the pointer is: inside the rect it confined
@@ -686,51 +853,137 @@ public final class WineWindowHost {
         window.connection.event(event)
     }
 
-    /// Confines the real pointer to `rect` while the app is active and the
-    /// program's window is fullscreen: a move that leaves it is put back at
-    /// its edge. In a window the pointer stays free, to leave it as it would
-    /// any Mac window (the program is still told it's inside, `reportedPoint`).
-    /// At the top of the screen it's free too, to reach the menu bar and a
-    /// Space's title bar, which show there.
+    // MARK: - The pointer: where it's held and which cursor shows (PointerPolicy)
+
     private func setClip(_ rect: wmh_rect?) {
         clip = rect
-        if rect == nil {
-            if let clipMonitor { NSEvent.removeMonitor(clipMonitor) }
-            clipMonitor = nil
-            return
-        }
-        confine()
-        guard clipMonitor == nil else { return }
+        decidePointer()
+    }
+
+    /// Mouse moves, which decide again. The app's own: it gets them over the
+    /// menu bar and the Dock too while it's active.
+    private func watchPointer() {
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
-        clipMonitor = NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
-            MainActor.assumeIsolated { self?.confine() }
+        moveMonitor = NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
+            MainActor.assumeIsolated { self?.decidePointer() }
             return event
         }
     }
 
-    private func confine() {
-        guard let clip, NSApp.isActive, let window = NSApp.keyWindow as? WineProgramWindow, !window.scaledFullScreen,
-              let screen = window.screen, isFullScreen(window, on: screen) else { return }
+    /// The pointer's place and what's under it, given to the rules, and
+    /// what they decide carried out. Called on every move and every change
+    /// that could alter the answer.
+    func decidePointer(cursorAgain: Bool = false) {
+        guard let window = NSApp.keyWindow as? WineProgramWindow ?? heldWindow, let screen = window.screen else {
+            apply(PointerPolicy.Decision(hold: nil, cursor: .leave), in: nil, cursorAgain: cursorAgain)
+            return
+        }
         let location = NSEvent.mouseLocation
-        guard !WineHostGeometry.inRevealBand(location, screen: screen.frame, band: Self.revealBand(on: screen)) else { return }
-        let point = WineHostGeometry.protocolPoint(location, primaryHeight: primaryHeight)
-        guard !WineHostGeometry.contains(clip, point) else { return }
-        let inside = WineHostGeometry.clamp(point, to: clip)
-        CGWarpMouseCursorPosition(CGPoint(x: inside.x, y: inside.y + WineHostDisplays.strip))   // Quartz counts from the top of the strip
-        CGAssociateMouseAndMouseCursorPosition(1)
+        let picture = clipOnScreen(of: window) ?? window.contentRect(forFrameRect: window.frame)
+        let fullScreen = isFullScreen(window, on: screen)
+        let under: PointerPolicy.Under
+        if NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) != window.windowNumber {
+            under = .other
+        } else if fullScreen, location.y >= window.frame.maxY - 1 {
+            // The window's top edge, fullscreen, is the way to the menu bar:
+            // on a notched display a Space's window ends below the notch,
+            // where the menu bar is, and the window's confinement can't
+            // reach past its own frame, so the pointer goes free here.
+            under = .other
+        } else {
+            under = picture.contains(location) ? .picture : .window
+        }
+        let input = PointerPolicy.Input(
+            active: NSApp.isActive && window.isKeyWindow, mode: fullScreen ? .fullScreen : .window,
+            clip: clipOnScreen(of: window), screen: screen.frame, under: under)
+        let decision = pointerPolicy.decide(input)
+        lastPointerInput = input
+        apply(decision, in: window, cursorAgain: cursorAgain)
+    }
+
+    /// The program's clip in screen points (Cocoa's), through the scaling in
+    /// a scaled fullscreen.
+    private func clipOnScreen(of window: WineProgramWindow) -> CGRect? {
+        guard let clip else { return nil }
+        let topLeft = window.screenPoint(forProgramPoint: (clip.x, clip.y))
+        let bottomRight = window.screenPoint(forProgramPoint: (clip.x + clip.width, clip.y + clip.height))
+        return CGRect(x: topLeft.x, y: bottomRight.y, width: bottomRight.x - topLeft.x, height: topLeft.y - bottomRight.y)
+    }
+
+    /// Holds the pointer where `decision` says, by the window's mouse
+    /// confinement, as Wine's driver holds it (macOS keeps it inside; a
+    /// move back inwards moves at once); and shows its cursor.
+    /// `cursorAgain`: set the cursor even if it's the one shown already,
+    /// as AppKit may have set its own meanwhile.
+    private func apply(_ decision: PointerPolicy.Decision, in window: WineProgramWindow?, cursorAgain: Bool = false) {
+        if decision.hold != pointerHold || (decision.hold != nil && window !== heldWindow) {
+            if let heldWindow { Self.setMouseConfinement(.zero, of: heldWindow) }
+            heldWindow = nil
+            if let hold = decision.hold, let window {
+                let inWindow = window.convertFromScreen(hold.intersection(window.frame))
+                if Self.setMouseConfinement(inWindow, of: window) { heldWindow = window }
+            }
+            pointerHold = decision.hold
+            logger.debug("[WineHost] pointer \(decision.hold.map { "held to x \(Int($0.minX))–\(Int($0.maxX))" } ?? "free")")
+        }
+        let changed = decision.cursor != shownCursor
+        guard changed || cursorAgain else { return }
+        shownCursor = decision.cursor
+        switch decision.cursor {
+        case .program: (cursor ?? .arrow).set()
+        case .arrow: NSCursor.arrow.set()
+        case .leave: break
+        }
+        if changed { logger.debug("[WineHost] cursor shown: \(decision.cursor)") }
+    }
+
+    /// `-[NSWindow setMouseConfinementRect:]`, which AppKit has but doesn't
+    /// declare (Wine's WineConfinementClipCursorHandler uses it): the pointer
+    /// kept inside the rect, in the window's coordinates, while the app is
+    /// active and the window key; `.zero` lets it go. False if it's missing.
+    @discardableResult
+    private static func setMouseConfinement(_ rect: NSRect, of window: NSWindow) -> Bool {
+        let selector = NSSelectorFromString("setMouseConfinementRect:")
+        guard window.responds(to: selector) else {
+            logger.warning("[WineHost] This macOS has no window mouse confinement: the pointer isn't held")
+            return false
+        }
+        typealias Setter = @convention(c) (AnyObject, Selector, NSRect) -> Void
+        unsafeBitCast(window.method(for: selector), to: Setter.self)(window, selector, rect)
+        return true
+    }
+
+    /// The program's cursor, shown now if it's the one the rules show.
+    func showCursor() {
+        if shownCursor == .program { (cursor ?? .arrow).set() }
+    }
+
+    /// The view's cursor update (the pointer came over the window): the
+    /// rules say which cursor, which AppKit's own choice mustn't undo.
+    func pointerEnteredProgramView() {
+        decidePointer(cursorAgain: true)
+    }
+
+    /// The pointer's state as the rules last saw it, for puppet control
+    /// and the tests: `held=1 hold=x,y,w,h under=picture mode=fullScreen
+    /// cursor=program system=hidden`.
+    public func pointerReport() -> String {
+        let hold = pointerHold.map { "\(Int($0.minX)),\(Int($0.minY)),\(Int($0.width)),\(Int($0.height))" } ?? "none"
+        let input = lastPointerInput
+        let system: String = {
+            guard let current = NSCursor.currentSystem else { return "unknown" }
+            if current.image.size.width <= 1 { return "hidden" }
+            return current.image.tiffRepresentation == NSCursor.arrow.image.tiffRepresentation ? "arrow" : "other"
+        }()
+        let location = NSEvent.mouseLocation
+        return "held=\(pointerPolicy.held ? 1 : 0) hold=\(hold) under=\(input.map { "\($0.under)" } ?? "none")"
+            + " mode=\(input.map { "\($0.mode)" } ?? "none") active=\(input?.active == true ? 1 : 0)"
+            + " cursor=\(shownCursor.map { "\($0)" } ?? "none") system=\(system) at=\(Int(location.x)),\(Int(location.y))"
     }
 
     /// In a Space, or covering its screen without a title bar.
     private func isFullScreen(_ window: WineProgramWindow, on screen: NSScreen) -> Bool {
         window.styleMask.contains(.fullScreen) || (!window.styleMask.contains(.titled) && window.frame.contains(screen.frame))
-    }
-
-    /// How far down from the top of `screen` the menu bar (below a notch,
-    /// on a MacBook's) and a Space's title bar reach.
-    private static func revealBand(on screen: NSScreen) -> CGFloat {
-        let menuBar = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness)
-        let titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height
-        return menuBar + titleBar
     }
 
     private static let hiddenCursor = NSCursor(image: NSImage(size: NSSize(width: 1, height: 1)), hotSpot: .zero)

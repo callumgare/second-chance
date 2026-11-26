@@ -45,15 +45,6 @@ struct WineHostGeometryTests {
         #expect(WineHostGeometry.styleMask(features: WMH_WF_TITLE_BAR) == [.titled, .closable])
     }
 
-    @Test("A screen's top band, where the menu bar and a Space's title bar show, frees the pointer")
-    func revealBand() {
-        let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
-        #expect(WineHostGeometry.inRevealBand(NSPoint(x: 10, y: 981), screen: screen, band: 60))
-        #expect(WineHostGeometry.inRevealBand(NSPoint(x: 10, y: 923), screen: screen, band: 60))
-        #expect(!WineHostGeometry.inRevealBand(NSPoint(x: 10, y: 921), screen: screen, band: 60))
-        #expect(!WineHostGeometry.inRevealBand(NSPoint(x: 1600, y: 981), screen: screen, band: 60))
-    }
-
     @Test("A size's shape, and whether another is the same shape")
     func shapes() {
         #expect(WineHostGeometry.sameShape(NSSize(width: 640, height: 480), NSSize(width: 1024, height: 768)))

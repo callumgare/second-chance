@@ -26,6 +26,9 @@ final class WineRuntime: GameStarting {
     /// The game's windows, when the wrapp shows them as its own
     /// (`GameConfig.wineHostService`, docs/wine.md).
     private var windowHost: WineWindowHost?
+    /// Whether the game's launch arms cursor lock, which the window host does
+    /// for windows that are the wrapp's own.
+    private var grabsPointerEarly = false
     /// Whether a program window has shown in the wrapp yet, and who waits for it.
     private var shownInWrapp = false
     private var waitingUntilShown: [CheckedContinuation<Bool, Never>] = []
@@ -94,8 +97,13 @@ final class WineRuntime: GameStarting {
         let lock = config.launch.cursorLock(inferred: graphics.mayUseCncDdraw)
         let why = config.launch.choosesItsHelpers ? "its launch doesn't ask for it" : "it doesn't draw through cnc-ddraw"
         logger.notice("[Helpers] \(gameExe.lastPathComponent) draws with \(graphics.logDescription)\(said)\(lock ? "" : ", and cursor lock isn't armed: \(why)")")
-        watchers.helperReport = InProcessHelperReport(
-            armingVariables: Wine.inProcessHelperVariables(gameExe: gameExe, declared: graphics, launch: config.launch), logger: logger)
+        let armingVariables = Wine.inProcessHelperVariables(gameExe: gameExe, declared: graphics, launch: config.launch)
+        watchers.helperReport = InProcessHelperReport(armingVariables: armingVariables, logger: logger)
+        // With the game's windows the wrapp's own, the host does cursor
+        // lock's clicking: the helper's would go to Wine's windows, which
+        // it has none of.
+        grabsPointerEarly = armingVariables["CURSOR_LOCK_EXE"] != nil
+        windowHost?.grabsPointerEarly = grabsPointerEarly
         // Steam's launches are judged differently: Steam stays running. A
         // launcher's routine errors come down the game's stream as well.
         watchers.quitCheck = GameQuitCheck(
@@ -176,6 +184,12 @@ final class WineRuntime: GameStarting {
             host.keepsPictureShape = true
             host.holdsCoveringWindows = true
         }
+        host.grabsPointerEarly = grabsPointerEarly
+        // A game that makes itself fullscreen gets a Space, as native
+        // fullscreen gives Wine's own windows, unless its launch keeps it in
+        // a window or the debug switch leaves native fullscreen off.
+        host.takesCoveringWindowsToSpaces = !config.launch.keepsWindowed
+            && ProcessInfo.processInfo.environment["SECOND_CHANCE_NATIVE_FULLSCREEN"] != "0"
         installWindowMenu()
         // The game's first window brings the wrapp forward; the driver's
         // own orders say which later ones take focus.

@@ -408,13 +408,17 @@ struct PuppetStatusCommand: AsyncParsableCommand {
         puppet.touch()
         let stopsAt = Date().addingTimeInterval(puppet.idleMinutes * 60)
         let state = try? puppet.ask(.state)
+        // Only a wrapp showing a game's windows itself knows its pointer.
+        let pointer = (try? puppet.ask(.pointer)).flatMap { $0.isOK ? $0 : nil }
         if json {
             session.ui.line(PuppetJSON.line(["name": name, "running": true, "started": PuppetJSON.time(puppet.started),
-                                             "idleStop": PuppetJSON.time(stopsAt), "state": state?.fields as Any]))
+                                             "idleStop": PuppetJSON.time(stopsAt), "state": state?.fields as Any,
+                                             "pointer": pointer?.fields as Any]))
             return
         }
         session.ui.line("\(name): running since \(ScreenLease.clock(puppet.started)); idle stop at \(ScreenLease.clock(stopsAt))")
         session.ui.line("state: " + (state?.summary ?? "no answer"))
+        if let pointer { session.ui.line("pointer: " + pointer.summary) }
     }
 }
 

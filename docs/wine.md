@@ -113,13 +113,9 @@ The rules a host must keep, each learnt the hard way:
 - After the person restores a minimised window, its frame goes to Wine
   even unchanged: Wine restores the window's rect from the minimised one's,
   which has no title bar.
-- While the program confines the pointer and its window is fullscreen (in
-  a Space, or covering its screen without a title bar), the real one is
-  kept inside, not only the positions the program is told; but for the band
-  at the top of the screen as tall as the menu bar and a title bar, where it
-  goes free to reach them. In a window it's free, to leave it as any Mac
-  window, as the plain driver's is
-  ([in-process helpers](wine-in-process-helpers.md#where-the-pointer-is-held)).
+- Where the real pointer is held and which cursor shows follow the rules
+  under [the pointer](#the-pointer), not only the positions the program is
+  told.
 - A window with a title bar has the traffic lights, whatever buttons the
   program gave it, the ones it lacks greyed: Iji's caption has no system
   menu, which left it with none. Close asks the program, as Alt+F4 does.
@@ -133,9 +129,17 @@ The rules a host must keep, each learnt the hard way:
   as the helper finds it), while warping the real pointer still counts from
   the screen's true top. Otherwise every window and click on a notched
   MacBook would be off by the strip.
-- A program that makes itself fullscreen (a window without a title bar over
-  its screen) gets the menu bar and the Dock hidden while the app is active,
-  as the plain driver hides them; one in a Space has them hidden already.
+- A program that makes itself fullscreen (an unowned window without a
+  title bar over the main screen below any notch, drawn in) goes into a
+  fullscreen Space, as native fullscreen puts Wine's own windows there
+  (`takesCoveringWindowsToSpaces`, which the wrapp turns on unless the
+  launch says `--wine.window=windowed` or `SECOND_CHANCE_NATIVE_FULLSCREEN=0`
+  is set). It comes out again once no window covers the screen. The window's
+  own frame is what counts, so in its Space it stays the program's size and
+  its picture is scaled. White Wolf (Direct3D), Webmaster (GDI in an
+  emulated mode) and Iji's fullscreen once only covered the screen. With the
+  switch off, such a window gets the menu bar and the Dock hidden while the
+  app is active, as the plain driver hides them.
 - The player can put any window with a title bar in a fullscreen Space. One
   the program lets resize is given the screen's frame; one it doesn't (a
   game's fixed 640x480 window) keeps its size as the program sees it, and
@@ -155,12 +159,28 @@ Two things the wrapp turns on for a game that draws through cnc-ddraw
   game gave it. cnc-ddraw fits its picture to the window, black around it
   (`maintas`), so any other shape only adds black.
 - `holdsCoveringWindows`: a window without a title bar covering its screen
-  is held back until it stops covering it, a view is shown in it, or the
-  game asks for fullscreen. cnc-ddraw's window starts that way, blank, for a
-  second or more before it takes its size and title bar; shown, a white
-  screen covered the menu bar and the Dock before the game's window came and
-  went into its Space. The loading window stays up meanwhile, and the host
-  logs `covers the screen without a title bar: held back`.
+  is held back until it stops covering it or the game asks for fullscreen.
+  cnc-ddraw's window starts that way, blank, for a second or more before it
+  takes its size and title bar; shown, a white screen covered the menu bar
+  and the Dock before the game's window came and went into its Space. A view
+  shown in it doesn't let it go: cnc-ddraw attaches its view while the
+  window still covers the screen. The loading window stays up meanwhile,
+  and the host logs `covers the screen without a title bar: held back`.
+
+And for a launch that arms cursor lock (`--wine.mouse=grab-early`),
+`grabsPointerEarly`: the host does
+[cursor lock](wine-in-process-helpers.md#cursor-lock)'s job, as the
+helper's middle click would go to Wine's windows, which the game hasn't
+got. It's the helper's rules: once the game's window is key and settled
+(in its Space, if the game asks for one, or its frame still for a second),
+a middle click, sent as the driver's event, while the game doesn't hold the
+pointer (its clip set and its cursor hidden), every 2 s up to 15. Again
+each time the app comes back or the window gets key back. It logs `Middle
+click 1 so the game takes the pointer` and `The game holds the pointer,
+after 1 middle click(s)`. Puppet control's state reports it (`cursor=`,
+`cursorlock=`) and whether the window is in a Space (`native=`), from the
+host, so WrappPuppeteer's first-click and fullscreen checks see a hosted
+game as they see one in Wine's own windows.
 
 The player's Quit reaches a hosted game as its own Quit would have: the
 wrapp presses the launch's quit keys into its window (`--wine.quit-key`,
@@ -206,6 +226,44 @@ integration test runs a game this way whenever the bundle's Wine has the
 driver; `TEST_RUNNER_SECOND_CHANCE_HOST_WINDOWS=0 sc test integration
 <game>` passes the switch through xcodebuild to run it with Wine's own
 windows.
+
+### The pointer
+
+A program confines the pointer with `ClipCursor` (cnc-ddraw does, to its
+picture, once it has the mouse) and hides the Mac's cursor to draw its own.
+The host follows rules of its own for both (`PointerPolicy`, carried out by
+`WineWindowHost.decidePointer` at every move, and every change of key, Space,
+activation, clip or cursor):
+
+- **In a window** the pointer is free, to leave the window as any Mac
+  window's is. Over the window the program's cursor shows (cnc-ddraw's
+  hidden one, so its own drawn cursor shows), anywhere else the arrow. The
+  program is still told the pointer is inside its clip (`reportedPoint`), so
+  its own cursor waits at the edge while the real one is outside.
+- **Fullscreen** (in a Space, or covering the screen), over the picture,
+  it's held at the picture's left and right edges, the screen's whole height,
+  so it always reaches the menu bar and title bar at the top and the Dock at
+  the bottom. Over anything that isn't the program's window (the revealed
+  menu bar, the Space's title bar, the Dock, another window:
+  `NSWindow.windowNumber(at:)`, about 0.2 ms) it's free and the arrow
+  shows. Back over the picture, it's held again with the program's cursor.
+  Once free, the bars beside the picture keep it free, with the arrow, until
+  it reaches the picture. The window's top edge counts as leaving: on a
+  notched display a Space's window ends below the notch, where the menu bar
+  is, and the hold can't reach past the window.
+- **Inactive, or the window not key,** nothing is held and the cursor is
+  macOS's.
+
+The hold is the window's mouse confinement (`-[NSWindow
+setMouseConfinementRect:]`, undeclared, which Wine's own
+`WineConfinementClipCursorHandler` uses): macOS keeps the pointer inside
+and moves it back inwards at once, with no warping. Its rect is in the
+window's coordinates and can't reach past the window. The arrow has to be
+set: a cursor the program hid stays hidden over the revealed menu bar
+otherwise (measured on macOS 26, 2026-11-26). The pointer's state is
+logged at debug (`pointer held to x 320–2240`, `cursor shown: arrow`) and
+puppet control's `pointer` reports it
+([in-process helpers](wine-in-process-helpers.md#puppet-control)).
 
 ## Known faults
 

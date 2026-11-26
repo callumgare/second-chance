@@ -17,9 +17,9 @@ import KeyNotation
 /// (`hello`, `windows`, `down`/`up`/`drag`, `key`, `type`, `focus`), 3
 /// (`scroll`), 4 (`audio`), 5 (`key` takes a key sequence's step: `*N`,
 /// `:hold=`, and `gap=`), 6 (`key` takes a whole key sequence in canonical
-/// form, its waits between presses spelled out; no `gap=`).
+/// form, its waits between presses spelled out; no `gap=`), 7 (`pointer`).
 nonisolated public enum PuppetProtocolVersion {
-    public static let current = 6
+    public static let current = 7
 }
 
 nonisolated public enum MouseButton: String, Sendable, CaseIterable {
@@ -74,6 +74,12 @@ nonisolated public enum PuppetRequest: Sendable, Equatable {
     /// Audio, and say how loud they were (`PuppetAudio`). A Wine game only.
     /// Protocol 4.
     case audio(seconds: Double)
+    /// Where the wrapp holds the pointer and which cursor shows, for a game
+    /// whose windows are the wrapp's own: `ok held=<0|1> hold=<x,y,w,h|none>
+    /// under=<picture|window|other> mode=<window|fullScreen> active=<0|1>
+    /// cursor=<program|arrow|leave> system=<hidden|arrow|other> at=<x,y>`, in
+    /// screen points, y up. Protocol 7.
+    case pointer
 
     /// Its first word.
     public var verb: String {
@@ -94,6 +100,7 @@ nonisolated public enum PuppetRequest: Sendable, Equatable {
         case .yield: "yield"
         case .quit: "quit"
         case .audio: "audio"
+        case .pointer: "pointer"
         }
     }
 
@@ -106,7 +113,7 @@ nonisolated public enum PuppetRequest: Sendable, Equatable {
             if let value { options.append((name, value.description)) }
         }
         switch self {
-        case .hello, .state, .windows, .focus, .quit:
+        case .hello, .state, .windows, .focus, .quit, .pointer:
             break
         case let .capture(path, region, scale):
             words.append(path)
