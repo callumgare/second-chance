@@ -82,6 +82,9 @@ public final class WineWindowHost {
     /// cnc-ddraw, as the wrapp hears from its helpers): its main window is
     /// then in a fullscreen Space, scaled if it's a fixed size.
     private var gameWantsFullScreen = false
+    /// The window the game asked to take out of its Space, left there
+    /// until the game draws in it again (`leaveSpaceAfterPicture`).
+    private weak var leavingSpace: WineProgramWindow?
     /// Where the program shows an input method's composition (ime_rect).
     var imeRect: wmh_rect?
     /// Where puppet control last put the program's pointer, in the protocol's space.
@@ -101,6 +104,11 @@ public final class WineWindowHost {
         /// Windows the program showed that are held back
         /// (`holdsCoveringWindows`), with the order that would have shown them.
         var held: [wmh_window_id: wmh_window_order] = [:]
+        /// Windows drawn in (a GDI frame) since they last changed size.
+        var drawnSinceSized: Set<wmh_window_id> = []
+        /// When a held window that only waits for the game's picture is
+        /// shown regardless (`pictureWaitSeconds` after it began waiting).
+        var pictureDeadlines: [wmh_window_id: Date] = [:]
         /// Whether it has asked for the displays, so is told when they change.
         var askedForDisplays = false
         init(connection: WineHostConnection) { self.connection = connection }
@@ -350,6 +358,8 @@ public final class WineWindowHost {
             window.orderOut(nil)
             program.windows[ref.window] = nil
             program.held[ref.window] = nil
+            program.pictureDeadlines[ref.window] = nil
+            closesInSpace(window)
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
             updatePresentation()
             followCoveringWindows()
@@ -369,12 +379,18 @@ public final class WineWindowHost {
         case WMH_KIND_WINDOW_HIDE:
             logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) hidden")
             program.held[ref.window] = nil
+            closesInSpace(window)
             window.parent?.removeChildWindow(window)
             window.orderOut(nil)
             updatePresentation()
             followCoveringWindows()
         case WMH_KIND_WINDOW_FRAME:
-            if let frame = message.read(wmh_window_frame.self) { window.setDriverFrame(frame.frame) }
+            if let frame = message.read(wmh_window_frame.self) {
+                if frame.frame.width != window.driverFrame.width || frame.frame.height != window.driverFrame.height {
+                    program.drawnSinceSized.remove(ref.window)
+                }
+                window.setDriverFrame(frame.frame)
+            }
             releaseIfHeld(window, program)
         case WMH_KIND_WINDOW_FOCUS:
             // The app comes forward only when the plain driver would bring it
@@ -410,8 +426,14 @@ public final class WineWindowHost {
         logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) ordered \(position) \(order.relative)\(activating); app active \(NSApp.isActive)")
         if !window.isVisible, holdsBack(window, program) {
             if program.held.updateValue(order, forKey: window.id) == nil {
-                logger.notice("[WineHost] \(program.connection.exeName) window \(window.id) covers the screen without a title bar: held back until it's sized or drawn in")
+                logger.notice("[WineHost] \(program.connection.exeName) window \(window.id) covers the screen without a title bar: held back until it's sized and drawn in")
             }
+            return
+        }
+        // Held already: the newest order kept, and shown only once let go.
+        if !window.isVisible, program.held[window.id] != nil {
+            program.held[window.id] = order
+            releaseIfHeld(window, program)   // shows it, through here, if it's time
             return
         }
         program.held[window.id] = nil
@@ -449,12 +471,46 @@ public final class WineWindowHost {
         return NSScreen.screens.contains { window.frame.contains($0.frame) }
     }
 
-    /// A held-back window shown, as the program asked, once it no longer is.
+    /// A held-back window shown, as the program asked, once it no longer
+    /// covers the screen (or the game asked for fullscreen) and the game has
+    /// drawn its picture in it: so what shows, and what grows into a Space,
+    /// is the game's, not the blank window cnc-ddraw shrinks it to first.
     private func releaseIfHeld(_ window: WineProgramWindow, _ program: Program) {
         guard let order = program.held[window.id], !holdsBack(window, program) else { return }
+        if !hasPicture(window, program) {
+            let now = Date()
+            guard let deadline = program.pictureDeadlines[window.id] else {
+                program.pictureDeadlines[window.id] = now.addingTimeInterval(Self.pictureWaitSeconds)
+                logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) held back until the game draws in it")
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.pictureWaitSeconds + 0.05) { [weak self, weak window] in
+                    MainActor.assumeIsolated {
+                        guard let self, let window, let program = self.programs[window.connection.port] else { return }
+                        self.releaseIfHeld(window, program)
+                    }
+                }
+                return
+            }
+            guard now >= deadline else { return }
+            logger.warning("[WineHost] \(program.connection.exeName) window \(window.id) shown though the game hasn't drawn in it after \(Int(Self.pictureWaitSeconds)) s")
+        }
         program.held[window.id] = nil
+        program.pictureDeadlines[window.id] = nil
         logger.notice("[WineHost] \(program.connection.exeName) window \(window.id) shown, no longer held back")
         self.order(window, order, program)
+    }
+
+    /// How long a held window waits for the game's picture before it's
+    /// shown anyway: a fallback for a picture that never comes, as the game
+    /// draws within a second of setting its mode (Old Clock: 0.3 s).
+    static let pictureWaitSeconds: TimeInterval = 5
+
+    /// Whether the game has drawn in a window at its size: a frame of a view
+    /// in it (cnc-ddraw's OpenGL picture), or, in a window with no view, a
+    /// frame since it last changed size.
+    private func hasPicture(_ window: WineProgramWindow, _ program: Program) -> Bool {
+        let views = program.views.values.filter { $0.window == window.id }
+        guard views.isEmpty else { return views.contains { $0.shownSurface != 0 } }
+        return program.drawnSinceSized.contains(window.id)
     }
 
     /// An owned window (a dialog, a tool window) kept above its owner and
@@ -492,6 +548,9 @@ public final class WineWindowHost {
         CATransaction.commit()
         let previous = window.shownSurface
         window.shownSurface = ready.surface
+        program.drawnSinceSized.insert(window.id)
+        releaseIfHeld(window, program)
+        if leavingSpace === window { leaveSpaceIfWaiting(window) }
         if previous == 0 {
             logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) first frame, \(ready.width)x\(ready.height), shown \(window.isVisible)")
             followCoveringWindows()
@@ -537,6 +596,11 @@ public final class WineWindowHost {
         guard let window = shown.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return }
         let inSpace = window.styleMask.contains(.fullScreen)
         guard gameWantsFullScreen != inSpace else { return }
+        if !gameWantsFullScreen {
+            leaveSpaceAfterPicture(window)
+            return
+        }
+        leavingSpace = nil
         let asked = gameWantsFullScreen ? "fullscreen: window \(window.id) into" : "a window: window \(window.id) out of"
         logger.notice("[WineHost] The game asks for \(asked) a fullscreen Space")
         // Offered a Space outright: a window that also says it has none
@@ -544,6 +608,48 @@ public final class WineWindowHost {
         window.inSpaceForGame = gameWantsFullScreen
         window.toggleFullScreen(nil)
     }
+
+    /// A game asks for a window again both to carry on in one and as it
+    /// quits (it puts the display mode back, then hides its window): its
+    /// window leaves its Space once the game draws in it again, or after
+    /// `leaveSpaceSeconds` with nothing drawn, and not at all if it's hidden
+    /// first. AppKit's way out of a Space, started for a window that goes
+    /// 60 ms later (Old Clock's Exit Game), showed half its picture over grey.
+    private func leaveSpaceAfterPicture(_ window: WineProgramWindow) {
+        guard leavingSpace !== window else { return }
+        leavingSpace = window
+        logger.debug("[WineHost] Window \(window.id) leaves its Space once the game draws in it again")
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.leaveSpaceSeconds) { [weak self, weak window] in
+            MainActor.assumeIsolated {
+                guard let self, let window else { return }
+                self.leaveSpaceIfWaiting(window)
+            }
+        }
+    }
+
+    /// A window waiting to leave its Space leaves it, unless the game has
+    /// asked for fullscreen again or hidden it.
+    private func leaveSpaceIfWaiting(_ window: WineProgramWindow) {
+        guard leavingSpace === window else { return }
+        leavingSpace = nil
+        guard !gameWantsFullScreen, window.isVisible, window.styleMask.contains(.fullScreen) else { return }
+        logger.notice("[WineHost] The game asks for a window: window \(window.id) out of a fullscreen Space")
+        window.inSpaceForGame = false
+        window.toggleFullScreen(nil)
+    }
+
+    /// A window waiting to leave its Space hidden or destroyed: the game is
+    /// quitting, and it goes from its Space as it is.
+    private func closesInSpace(_ window: WineProgramWindow) {
+        guard leavingSpace === window else { return }
+        leavingSpace = nil
+        logger.notice("[WineHost] Window \(window.id) closes in its Space: the game hid it rather than carry on in a window")
+    }
+
+    /// How long a window the game asked to take out of its Space waits for
+    /// the game to draw in it, or to hide it: a game quitting hid Old
+    /// Clock's within 60 ms.
+    static let leaveSpaceSeconds: TimeInterval = 0.5
 
     /// Whether a program's window covers the main screen as the program
     /// placed it (below a notch's strip, the protocol's whole height) with no
@@ -700,6 +806,11 @@ public final class WineWindowHost {
             let previous = view.shownSurface
             view.shownSurface = ready.surface
             if previous != 0, previous != ready.surface { release(previous, of: program) }
+            if previous == 0, let window {
+                logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) view's first frame, shown \(window.isVisible)")
+                releaseIfHeld(window, program)
+            }
+            if let window, leavingSpace === window { leaveSpaceIfWaiting(window) }
         default:
             break
         }

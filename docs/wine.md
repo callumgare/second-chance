@@ -134,8 +134,13 @@ The rules a host must keep, each learnt the hard way:
   fullscreen Space, as native fullscreen puts Wine's own windows there
   (`takesCoveringWindowsToSpaces`, which the wrapp turns on unless the
   launch says `--wine.window=windowed` or `SECOND_CHANCE_NATIVE_FULLSCREEN=0`
-  is set). It comes out again once no window covers the screen. The window's
-  own frame is what counts, so in its Space it stays the program's size and
+  is set). It comes out again once no window covers the screen, or the
+  game puts its display mode back, but only once the game draws in it again
+  (or after half a second without): a game quitting does both, then hides
+  its window 60 ms later (Old Clock's Exit Game), and AppKit's way out of
+  the Space, started for a window about to go, showed half its picture over
+  grey. A window hidden first closes in its Space (`closes in its Space` in
+  the log). The window's own frame is what counts, so in its Space it stays the program's size and
   its picture is scaled. White Wolf (Direct3D), Webmaster (GDI in an
   emulated mode) and Iji's fullscreen once only covered the screen. With the
   switch off, such a window gets the menu bar and the Dock hidden while the
@@ -159,13 +164,19 @@ Two things the wrapp turns on for a game that draws through cnc-ddraw
   game gave it. cnc-ddraw fits its picture to the window, black around it
   (`maintas`), so any other shape only adds black.
 - `holdsCoveringWindows`: a window without a title bar covering its screen
-  is held back until it stops covering it or the game asks for fullscreen.
-  cnc-ddraw's window starts that way, blank, for a second or more before it
-  takes its size and title bar; shown, a white screen covered the menu bar
-  and the Dock before the game's window came and went into its Space. A view
-  shown in it doesn't let it go: cnc-ddraw attaches its view while the
-  window still covers the screen. The loading window stays up meanwhile,
-  and the host logs `covers the screen without a title bar: held back`.
+  is held back until it stops covering it (or the game asks for
+  fullscreen) and the game has drawn in it: a frame of a view in it, or, in
+  a window with no view, a frame since it last changed size. cnc-ddraw's
+  window starts that way, blank, for a second or more before it takes its
+  size and title bar; shown, a white screen covered the menu bar and the
+  Dock, and then the blank window it shrinks to flashed white and grew grey
+  into its Space before the game drew. Held until drawn, what grows into the
+  Space is the game's own first picture (Old Clock draws 0.3 s after it
+  sets its mode). A view shown in it doesn't let it go while it covers the
+  screen: cnc-ddraw attaches its view then. A picture that never comes lets
+  it go after 5 s, with a warning. The loading window stays up meanwhile,
+  and the host logs `covers the screen without a title bar: held back` and
+  `held back until the game draws in it`.
 
 And for a launch that arms cursor lock (`--wine.mouse=grab-early`),
 `grabsPointerEarly`: the host does
