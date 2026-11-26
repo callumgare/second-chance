@@ -18,6 +18,44 @@ struct ShardedRunTests {
 
     // MARK: Handing out games
 
+    @Test("A Steam game goes only to a slot with a Steam sign-in, and none is unrunnable")
+    func steamSlots() {
+        let steam = Game(slug: "s", weight: 1, needs: [], signsIn: true, sources: [.steam])
+        let disc = Game(slug: "d", weight: 1, needs: [], sources: [.disk])
+        let plan = ShardPlan.assign([steam, disc], to: [Slot(name: "one", has: [], steam: false), Slot(name: "two", has: [], steam: true)])
+        #expect(plan.shards.map { $0.map(\.slug) } == [["d"], ["s"]])
+        let none = ShardPlan.assign([steam], to: [Slot(name: "one", has: [], steam: false)])
+        #expect(none.unrunnable.map(\.slug) == ["s"])
+    }
+
+    @Test("--slot's :steam marks a slot with a Steam sign-in")
+    func slotNames() {
+        #expect(TestIntegrationCommand.parseSlot("slot-2:steam") == ("slot-2", true))
+        #expect(TestIntegrationCommand.parseSlot("slot-3") == ("slot-3", false))
+        #expect(TestResultsMergeCommand.parse("slot-2=a/b.json")! == ("slot-2", "a/b.json"))
+        #expect(TestResultsMergeCommand.parse("=x") == nil)
+        #expect(TestResultsMergeCommand.parse("slot=") == nil)
+    }
+
+    @Test("Merging takes each slot's results files in its runs' order, and a run with none is unrun")
+    func mergeFromPlan() throws {
+        let plan = ShardPlanFile(order: ["a", "b", "c"], shards: [
+            .init(slot: "one", runs: [.init(sources: ["disk"], games: ["a"], rows: [row("a", "pending")]),
+                                      .init(sources: ["steam"], games: ["b"], rows: [row("b", "pending", source: "steam")])]),
+            .init(slot: "two", runs: [.init(sources: ["disk"], games: ["c"], rows: [row("c", "pending")])]),
+        ], unrunnable: [])
+        let data = try JSONEncoder().encode(plan)
+        #expect(try JSONDecoder().decode(ShardPlanFile.self, from: data) == plan)
+        let first = URL(fileURLWithPath: "/r/one-1.json"), second = URL(fileURLWithPath: "/r/one-2.json")
+        let outcomes = TestResultsMergeCommand.outcomes(plan: plan, files: ["one": [first, second]]) { url in
+            ShardResult(status: 0, rows: [row(url == first ? "a" : "b", source: url == first ? "disk" : "steam")], failures: [])
+        }
+        #expect(outcomes.count == 3)
+        let merged = ShardReport.merge(outcomes, order: plan.order)
+        #expect(merged.rows.map { "\($0.row.slug):\($0.row.status)" } == ["a:passed", "b:passed", "c:\(ShardReport.infrastructureStatus)"])
+        #expect(merged.failed)
+    }
+
     @Test("Games that need no installers go round-robin when their sizes are the same")
     func roundRobin() {
         let plan = ShardPlan.assign([game("a"), game("b"), game("c"), game("d")],

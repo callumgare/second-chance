@@ -864,10 +864,11 @@ Only a version whose package names its `prepared` hash can be stored.
   preparation that stopped partway left; one whose lock is taken is being
   prepared, and is left.
 
-**On a Mac with test users** (it has a pool file, `/Users/Shared/second-chance/pool`,
-from `sc session add`), the store is `/Users/Shared/second-chance/engines`, shared by
-every user, so a test account doesn't fetch and prepare every engine again
-(`EngineStore.standardRoot`). It's made with an inheriting ACL that lets every user
+**Where `/Users/Shared/second-chance/engines` is there**, the store is that folder,
+shared by every user, so a test account or a background login doesn't fetch and
+prepare every engine again (`EngineStore.standardRoot`). It's made by the first build
+on a Mac with test users (one with a pool file, `/Users/Shared/second-chance/pool`,
+from `sc session add`), and used from then on whatever made it. It's made with an inheriting ACL that lets every user
 use and add to it, and the lock and the rename work across users as across builds.
 A user who can't write it uses their own store. Since any user could change a shared
 engine, and a wrapp signs and runs what it copies, an engine another user prepared is

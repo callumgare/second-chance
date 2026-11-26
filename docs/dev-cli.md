@@ -20,6 +20,8 @@ nearest command's help.
 ./sc wrapp update stay-tuned           # Put the latest WrappTemplate into it
 ./sc wrapp wine stay-tuned -- regedit  # Run Wine inside its prefix
 ./sc wine stop-all                     # End every Wine session this user has, any wrapp's or build's
+./sc steam copy-sign-in --to <folder>  # Copy your Steam sign-in out, for another user to take --from
+./sc runtime prepare                   # Build and stage a copy of this checkout to run elsewhere
 ./sc test unit                         # Unit tests (seconds) + sc's own tests
 ./sc test unit DocsTableTests          # Just that suite, wherever it's declared
 ./sc test integration stay-tuned       # Install, launch and quit one game for real

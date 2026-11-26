@@ -494,6 +494,27 @@ disk free when it starts, and each run's load check counts the other's Wine
 as load. Keep `--shards-per-mac` within the budget, and watch the disk when
 a Mac has little free.
 
+#### Planning shards for another tool
+
+The pieces `--shard` uses are commands of their own, for running shards
+with something other than sc's own test sessions (another tool that hands
+out background logins, by hand):
+
+```bash
+# Which games each slot runs; :steam marks one with a Steam sign-in. Runs nothing.
+./sc test integration --source disk,steam --plan-shards --slot slot-1 --slot slot-2:steam > plan.json
+# In each slot, each of its runs (the plan's games and sources), writing its results:
+./sc test integration <games> --source <sources> --results-json test-results/slot-1.json
+# Back here, one table, failing if any game failed or a run didn't report:
+./sc test results merge --plan plan.json --result slot-1=slot-1.json --result slot-2=slot-2.json
+```
+
+The plan hands out games as `--shard` does, the biggest builds first, but
+every slot is taken to have this Mac's installers (whatever runs the shards
+fills each Mac's store), Steam games go only to slots marked `:steam`, and
+every game that signs in to an account goes to one slot. A slot with
+several runs in the plan takes its `--result` files in that order.
+
 ## Filtering games
 
 `TEST_RUNNER_TEST_GAMES` (the `TEST_RUNNER_` prefix is what makes xcodebuild

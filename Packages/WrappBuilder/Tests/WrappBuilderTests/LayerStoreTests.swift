@@ -107,6 +107,32 @@ struct LayerStoreTests {
         #expect(store.explain(key("other")) == "no other layer is cached")
     }
 
+    /// A layer can be shared with another user's store as it stands: a hit
+    /// writes nothing in its folder, and its use is still counted.
+    @Test func aHitWritesNothingInTheLayerAndStillCountsAsAUse() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let made = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = try await store.layer(for: key(), now: { made }, make: { content in
+            try write("prefix", to: content)
+            return nil
+        })
+        let folder = root.appendingPathComponent(key().hash)
+        func listing() throws -> [String: Date] {
+            let files = try #require(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]))
+            var times: [String: Date] = [:]
+            for case let url as URL in files {
+                times[url.path] = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            }
+            return times
+        }
+        let before = try listing()
+        let used = made.addingTimeInterval(3600)
+        #expect(store.lookup(key(), now: used) != nil)
+        #expect(try listing() == before)
+        #expect(store.storedKeys().first?.meta.lastUsed == used)
+        #expect(store.storedKeys().first?.meta.created == made)
+    }
+
     @Test func pruningRemovesTheOldThenTheLeastRecentlyUsedOverTheLimit() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let day: TimeInterval = 24 * 3600

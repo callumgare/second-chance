@@ -11,7 +11,7 @@ struct TestCommand: AsyncParsableCommand {
         `sc test integration` installs games for real and takes hours for all of them; \
         `sc test all` runs both. A bare `sc test` runs nothing: it shows this.
         """,
-        subcommands: [TestAllCommand.self, TestUnitCommand.self, TestIntegrationCommand.self]
+        subcommands: [TestAllCommand.self, TestUnitCommand.self, TestIntegrationCommand.self, TestResultsCommand.self]
     )
 
     /// Bare `sc test`: this help, and a failure, so a script that still runs
@@ -295,12 +295,36 @@ struct TestIntegrationCommand: AsyncParsableCommand {
     ))
     var shardsPerMac: Int?
 
-    /// A shard's results, for the coordinator to read back: written here,
+    @Flag(help: ArgumentHelp(
+        "Print which games each --slot runs, as JSON, and run nothing.",
+        discussion: "For running the shards with another tool: each slot's runs (games and sources, one sc test integration "
+            + "each, run with --results-json), then sc test results merge --plan (docs/testing.md#planning-shards-for-another-tool)."
+    ))
+    var planShards = false
+
+    @Option(name: .customLong("slot"), help: ArgumentHelp(
+        "With --plan-shards, somewhere a shard runs: a name, with :steam when it has a Steam sign-in. Repeat it for more.",
+        valueName: "name[:steam]"
+    ))
+    var slots: [String] = []
+
+    /// A shard's results, for whoever runs it to read back: written here,
     /// relative to the repo, whatever the run's outcome.
-    @Option(help: .hidden)
+    @Option(help: ArgumentHelp("Write this run's results, as JSON, to this file (relative to the repo), for sc test results merge.",
+                               valueName: "file"))
     var resultsJSON: String?
 
     func validate() throws {
+        if planShards {
+            guard !slots.isEmpty else { throw ValidationError("--plan-shards needs at least one --slot.") }
+            guard shard == nil, shardOn == nil, resultsJSON == nil, integration.vm == nil else {
+                throw ValidationError("--plan-shards runs nothing: it doesn't go with --shard, --shard-on, --results-json or --vm.")
+            }
+            let names = slots.map { Self.parseSlot($0).name }
+            if Set(names).count != names.count { throw ValidationError("--slot names a slot twice.") }
+            return
+        }
+        if !slots.isEmpty { throw ValidationError("--slot goes with --plan-shards.") }
         if shard != nil, shardOn != nil {
             throw ValidationError("--shard names the sessions and --shard-on the Macs: give one or the other.")
         }
@@ -323,9 +347,25 @@ struct TestIntegrationCommand: AsyncParsableCommand {
         if resultsJSON != nil { throw ValidationError("\(flag) and --results-json can't be combined: a shard doesn't shard again.") }
     }
 
+    /// `--slot`'s `name[:steam]`.
+    static func parseSlot(_ value: String) -> (name: String, steam: Bool) {
+        value.hasSuffix(":steam") ? (String(value.dropLast(":steam".count)), true) : (value, false)
+    }
+
     func run() async throws {
         let session = try Session.start(global)
         let games = try TestCommandSupport.resolve(self.games, ui: session.ui)
+        if planShards {
+            // Every slot reads this Mac's installers store, or one filled from it.
+            let installers = ShardCoordinator.installerKeys(in: session.repo)
+            let slots = self.slots.map(Self.parseSlot).map { ShardPlan.Slot(name: $0.name, has: installers, steam: $0.steam) }
+            let plan = try ShardPlanner.plan(games: games.isEmpty ? Catalog.games : games, sources: integration.sources,
+                                             slots: slots, sentFromHere: installers, repo: session.repo)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            session.ui.result(String(decoding: try encoder.encode(plan.file(slots: slots)), as: UTF8.self))
+            return
+        }
         if shardOn != nil || shard != nil {
             // Nothing runs here, so it needs no screen; but every shard runs
             // this Mac's test build, which a test user couldn't sign.

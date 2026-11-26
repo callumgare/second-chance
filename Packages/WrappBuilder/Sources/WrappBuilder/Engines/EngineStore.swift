@@ -55,20 +55,22 @@ public nonisolated final class EngineStore: Sendable {
         return caches.appendingPathComponent("SecondChance/engines", isDirectory: true)
     }
 
-    /// One store for every user on a Mac with test users, so each test
-    /// account doesn't fetch and prepare every engine again: the Mac's pool
-    /// file (`sc session`) says it has them. Every user can write it, through
-    /// an inheriting ACL set when it's made, so an engine another user
-    /// prepared is used only once its hash checks out (`engine`).
+    /// One store for every user on a Mac, so each user that builds (a test
+    /// account, a background login) doesn't fetch and prepare every engine
+    /// again. Every user can write it, through an inheriting ACL set when
+    /// it's made, so an engine another user prepared is used only once its
+    /// hash checks out (`engine`).
     public static let sharedRoot = SharedFolders.engines
     static let poolFile = SharedFolders.pool
 
-    /// The shared store, when this Mac has test users and this user can
-    /// write it (or make it); nil means this user's own.
+    /// The shared store when it's there and this user can write it, or when
+    /// the Mac has test users (`sc session`'s pool file) and this user can
+    /// make it; nil means this user's own. Once made it's used whatever made
+    /// it, so it outlasts the test users.
     static func sharedRootIfUsable(shared: URL = sharedRoot, pool: URL = poolFile) -> URL? {
         let files = FileManager.default
-        guard files.fileExists(atPath: pool.path) else { return nil }
         if files.fileExists(atPath: shared.path) { return files.isWritableFile(atPath: shared.path) ? shared : nil }
+        guard files.fileExists(atPath: pool.path) else { return nil }
         return files.isWritableFile(atPath: shared.deletingLastPathComponent().path) ? shared : nil
     }
 

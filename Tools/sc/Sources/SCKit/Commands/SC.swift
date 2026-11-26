@@ -15,6 +15,7 @@ public struct SC: AsyncParsableCommand {
             AppCommand.self,
             WrappCommand.self,
             WineSessionsCommand.self,
+            SteamCommand.self,
             BundleCommand.self,
             ModuleCommand.self,
             StoreCommand.self,

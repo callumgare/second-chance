@@ -16,9 +16,15 @@ import ProcessKit
 /// <root>/<hash>/
 ///   content/     what the layer holds (a prefix, a wrapp's SharedSupport)
 ///   key.json     its `LayerKey`, inputs and all
-///   meta.json    made, last used, size
+///   meta.json    made, size (and the last use when it was made)
 ///   events.json  what its steps published, given back on a hit
+/// <root>/.used/<hash>  an empty file whose time is the layer's last use
 /// ```
+///
+/// Nothing in a layer's folder is written once it's in place, so a layer
+/// can be cloned into another user's store, or shared between them, as it
+/// stands. Its last use, which changes on every hit, is the time of a file
+/// of this store's own beside it.
 ///
 /// A layer is made under a hidden name and renamed into place whole, so
 /// nothing ever finds half of one. Two builds wanting the same layer, in one
@@ -50,6 +56,8 @@ public nonisolated final class LayerStore: Sendable {
 
     public struct Meta: Codable, Sendable, Equatable {
         public var created: Date
+        /// When it was made, in `meta.json`; read back (`storedKeys`) as the
+        /// later of that and `.used/<hash>`'s time.
         public var lastUsed: Date
         /// Bytes its content takes on disk, as made.
         public var size: Int64
@@ -151,8 +159,9 @@ public nonisolated final class LayerStore: Sendable {
         return entries.compactMap { folder in
             guard !folder.lastPathComponent.hasPrefix("."),
                   let key = try? decoder.decode(LayerKey.self, from: Data(contentsOf: folder.appendingPathComponent("key.json"))),
-                  let meta = try? decoder.decode(Meta.self, from: Data(contentsOf: folder.appendingPathComponent("meta.json")))
+                  var meta = try? decoder.decode(Meta.self, from: Data(contentsOf: folder.appendingPathComponent("meta.json")))
             else { return nil }
+            if let used = lastUse(key.hash), used > meta.lastUsed { meta.lastUsed = used }
             return (key, meta)
         }
     }
@@ -220,7 +229,9 @@ public nonisolated final class LayerStore: Sendable {
     private func remove(_ hash: String) -> Bool {
         guard let lock = Self.tryLock(root.appendingPathComponent(".locks/\(hash).lock")) else { return false }
         defer { lock.release() }
-        return (try? FileTree.remove(folder(hash))) != nil
+        guard (try? FileTree.remove(folder(hash))) != nil else { return false }
+        try? FileManager.default.removeItem(at: usedFile(hash))
+        return true
     }
 
     /// Remove every layer (`sc clean layers`).
@@ -232,16 +243,24 @@ public nonisolated final class LayerStore: Sendable {
 
     // MARK: - Helpers
 
+    func usedFile(_ hash: String) -> URL { root.appendingPathComponent(".used/\(hash)") }
+
+    /// Note a use of the layer in `folder`: the time of `.used/<hash>`, never
+    /// the layer itself (see the type's comment). A failure only costs
+    /// pruning's idea of how recently it was used.
     private func touch(_ folder: URL, now: Date) {
-        let file = folder.appendingPathComponent("meta.json")
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard var meta = try? decoder.decode(Meta.self, from: Data(contentsOf: file)) else { return }
-        meta.lastUsed = now
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        try? encoder.encode(meta).write(to: file, options: .atomic)
+        let file = usedFile(folder.lastPathComponent)
+        let files = FileManager.default
+        if !files.fileExists(atPath: file.path) {
+            try? files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            files.createFile(atPath: file.path, contents: nil)
+        }
+        try? files.setAttributes([.modificationDate: now], ofItemAtPath: file.path)
+    }
+
+    /// The layer's last use as `.used/<hash>` has it, or nil.
+    func lastUse(_ hash: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: usedFile(hash).path))?[.modificationDate] as? Date
     }
 
     static func allocatedSize(of folder: URL) -> Int64 {

@@ -73,6 +73,9 @@ enum ShardPlan {
     struct Slot: Equatable, Sendable {
         var name: String
         var has: Set<String>
+        /// It has a Steam sign-in, which a Steam game needs. A test session
+        /// copies the console user's when it runs, so every one has.
+        var steam = true
     }
 
     struct Assignment: Equatable, Sendable {
@@ -100,6 +103,9 @@ enum ShardPlan {
             var candidates = slots.indices.filter { game.needs.isSubset(of: slots[$0].has) }
             if candidates.isEmpty {
                 candidates = slots.indices.filter { game.needs.isSubset(of: slots[$0].has.union(sentFromHere)) }
+            }
+            if game.sources.contains(.steam) {
+                candidates = candidates.filter { slots[$0].steam }
             }
             if game.signsIn, let signingInSlot {
                 candidates = candidates.filter { $0 == signingInSlot }
@@ -156,6 +162,91 @@ enum ShardPlan {
     static func signsIn(_ sources: [IntegrationSource]) -> Bool {
         sources.contains { $0 == .steam || $0 == .bigFish }
     }
+}
+
+// MARK: - Planning a run
+
+/// Which games each slot runs, and from which sources, as the runner there
+/// will decide: what `--shard`/`--shard-on` hand out, and what
+/// `--plan-shards` prints for another tool to run.
+struct ShardPlanner {
+    /// What each planned game is tested from.
+    var planned: [String: (game: CatalogGame, sources: [IntegrationSource])]
+    /// The planned games in the catalogue's order.
+    var order: [String]
+    var assignment: ShardPlan.Assignment
+
+    /// A game's rows as its shard's table will show them, pending.
+    func rows(for game: ShardPlan.Game) -> [GameBoard.Row] {
+        guard let entry = planned[game.slug] else { return [] }
+        return game.sources.map { GameBoard.Row(source: $0.rawValue, slug: game.slug, engine: entry.game.engine, status: "pending") }
+    }
+
+    static func plan(games: [CatalogGame], sources: [IntegrationSource], slots: [ShardPlan.Slot], sentFromHere: Set<String>,
+                     repo: Repo) throws -> ShardPlanner {
+        let everywhere = slots.reduce(sentFromHere) { $0.union($1.has) }
+        let soldOnDisc = Set(Catalog.games.filter { $0.hasEdition(source: "disc", repo: repo) }.map(\.slug))
+        let toDownload = Set(DownloadSourceOptions().availableGames(repo: repo).map(\.slug))
+        let withHerDownloads = Set(everywhere.filter { $0.hasPrefix("her-download/") }.map { String($0.dropFirst("her-download/".count)) })
+        let sizes = IntegrationSizes(testResults: repo.testResults).load()
+
+        var planned: [String: (game: CatalogGame, sources: [IntegrationSource])] = [:]
+        var order: [String] = []
+        for game in games {
+            let testing = sources.filter { $0.tests(game, discs: soldOnDisc, herDownloads: withHerDownloads, downloads: toDownload) }
+            guard !testing.isEmpty else { continue }
+            planned[game.slug] = (game, testing)
+            order.append(game.slug)
+        }
+        guard !order.isEmpty else {
+            throw SCError("None of those games can be built from \(sources.map(\.rawValue).joined(separator: " or ")).")
+        }
+        let toAssign = order.flatMap { slug -> [ShardPlan.Game] in
+            guard let entry = planned[slug] else { return [] }
+            return ShardPlan.split(entry.sources).map { part in
+                let measured = part.compactMap { sizes["\($0.rawValue)/\(slug)"] }.reduce(0, +)
+                // Unmeasured: a disc's worth for each disc, so bigger games still go first.
+                let weight = measured > 0 ? measured : Int64(max(1, entry.game.diskCount)) * 700_000_000
+                return ShardPlan.Game(slug: slug, weight: weight, needs: ShardPlan.needs(slug, sources: part),
+                                      signsIn: ShardPlan.signsIn(part), sources: part)
+            }
+        }
+        let assignment = ShardPlan.assign(toAssign, to: slots, sentFromHere: sentFromHere)
+        return ShardPlanner(planned: planned, order: order, assignment: assignment)
+    }
+
+    /// The plan as `--plan-shards` prints it and `sc test results merge` reads it.
+    func file(slots: [ShardPlan.Slot]) -> ShardPlanFile {
+        ShardPlanFile(
+            order: Catalog.games.map(\.slug),
+            shards: zip(slots, assignment.shards).map { slot, shard in
+                ShardPlanFile.Shard(slot: slot.name, runs: ShardPlan.runs(shard).map { run in
+                    ShardPlanFile.Run(sources: run.sources.map(\.rawValue), games: run.games.map(\.slug),
+                                      rows: run.games.flatMap(rows(for:)))
+                })
+            },
+            unrunnable: assignment.unrunnable.flatMap(rows(for:)))
+    }
+}
+
+/// A sharded run's plan, for running it with any tool: each slot's runs (the
+/// games and sources of one `sc test integration`, one after another), and
+/// what no slot could run.
+struct ShardPlanFile: Codable, Equatable {
+    struct Run: Codable, Equatable {
+        var sources: [String]
+        var games: [String]
+        /// Its rows, pending: what's reported for it if it never reports.
+        var rows: [GameBoard.Row]
+    }
+    struct Shard: Codable, Equatable {
+        var slot: String
+        var runs: [Run]
+    }
+    /// The games in the order the merged table lists them.
+    var order: [String]
+    var shards: [Shard]
+    var unrunnable: [GameBoard.Row]
 }
 
 // MARK: - Gathering the results
@@ -228,10 +319,46 @@ enum ShardReport {
         return (sorted, failed)
     }
 
+    /// Print the merged table, warnings and summary; throws when the run failed.
+    /// Where a shard ran, as its rows and messages name it: a slot named by
+    /// itself (`sc test results merge`) is just its name.
+    static func label(_ session: String, _ mac: String) -> String {
+        session == mac ? mac : "\(session)@\(mac)"
+    }
+
+    static func report(_ outcomes: [ShardOutcome], unrunnable: [GameBoard.Row], order: [String], showSource: Bool, ui: UI) async throws {
+        let merged = merge(outcomes, unrunnable: unrunnable, order: order)
+        let table = table(merged.rows, showSource: showSource)
+        await ui.table(headers: table.headers, rows: table.rows)
+        var hints: [String] = []
+        for outcome in outcomes {
+            switch outcome.result {
+            case .reported(let result):
+                hints += result.failures.prefix(10).map { "\(label(outcome.session, outcome.mac)): \($0)" }
+                if let bundle = result.bundle { hints.append("\(label(outcome.session, outcome.mac))'s results: \(bundle) (on \(outcome.mac))") }
+            case .infrastructure(let why):
+                ui.warning("\(label(outcome.session, outcome.mac))'s shard didn't report, so its games weren't tested: \(why)")
+            }
+        }
+        let warned = merged.rows.filter { !$0.row.warnings.isEmpty }
+        if !warned.isEmpty {
+            let lines = warned.flatMap { row in row.row.warnings.map { "  ▸ \(row.row.slug) (\(label(row.session, row.mac))): \($0)" } }
+            ui.warning("Passing or not, these games had something to look into:\n\(lines.joined(separator: "\n"))")
+        }
+        let counts = Dictionary(grouping: merged.rows, by: \.row.status).mapValues(\.count)
+        let summary = counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
+        guard merged.failed else {
+            ui.success(TerminalTextBuilder.text("Sharded integration run: \(summary)"))
+            return
+        }
+        throw SCError("Sharded integration run: \(summary)", hints: hints)
+    }
+
     static func table(_ rows: [Row], showSource: Bool) -> (headers: [String], rows: [StyledTableRow]) {
         let games = TestRunner.gameTable(rows.map(\.row), showSource: showSource)
         let styled: [StyledTableRow] = zip(rows, games.rows).map { row, cells in
-            [.plain(row.mac.isEmpty ? "—" : "\(row.session)@\(row.mac)")] + cells
+            // A slot named by itself (sc test results merge) is just its name.
+            [.plain(row.mac.isEmpty ? "—" : label(row.session, row.mac))] + cells
         }
         return (["Session"] + games.headers, styled)
     }
@@ -530,7 +657,10 @@ struct ShardCoordinator: Sendable {
         return ShardPlan.installerKeys(listing: result.output.split(whereSeparator: \.isNewline).map(String.init), manifests: repo.manifests)
     }
 
-    private var localInstallers: Set<String> {
+    private var localInstallers: Set<String> { Self.installerKeys(in: repo) }
+
+    /// The installers in this Mac's store, as `ShardPlan.installerKeys` names them.
+    static func installerKeys(in repo: Repo) -> Set<String> {
         let root = repo.installers.root
         let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)
         var listing: [String] = []
@@ -546,41 +676,11 @@ struct ShardCoordinator: Sendable {
     // MARK: During
 
     private func runShards(on macs: [Mac], games: [CatalogGame], sources: [IntegrationSource], purpose: String, stamp: String) async throws {
-        let local = localInstallers
-        let everywhere = macs.reduce(local) { $0.union($1.installers) }
-        let soldOnDisc = Set(Catalog.games.filter { $0.hasEdition(source: "disc", repo: repo) }.map(\.slug))
-        let toDownload = Set(DownloadSourceOptions().availableGames(repo: repo).map(\.slug))
-        let withHerDownloads = Set(everywhere.filter { $0.hasPrefix("her-download/") }.map { String($0.dropFirst("her-download/".count)) })
-        let sizes = IntegrationSizes(testResults: repo.testResults).load()
-
-        // What each game is tested from, as the runner there will decide.
-        var planned: [String: (game: CatalogGame, sources: [IntegrationSource])] = [:]
-        var order: [String] = []
-        for game in games {
-            let testing = sources.filter { $0.tests(game, discs: soldOnDisc, herDownloads: withHerDownloads, downloads: toDownload) }
-            guard !testing.isEmpty else { continue }
-            planned[game.slug] = (game, testing)
-            order.append(game.slug)
-        }
-        guard !order.isEmpty else {
-            throw SCError("None of those games can be built from \(sources.map(\.rawValue).joined(separator: " or ")).")
-        }
-        let toAssign = order.flatMap { slug -> [ShardPlan.Game] in
-            guard let entry = planned[slug] else { return [] }
-            return ShardPlan.split(entry.sources).map { part in
-                let measured = part.compactMap { sizes["\($0.rawValue)/\(slug)"] }.reduce(0, +)
-                // Unmeasured: a disc's worth for each disc, so bigger games still go first.
-                let weight = measured > 0 ? measured : Int64(max(1, entry.game.diskCount)) * 700_000_000
-                return ShardPlan.Game(slug: slug, weight: weight, needs: ShardPlan.needs(slug, sources: part),
-                                      signsIn: ShardPlan.signsIn(part), sources: part)
-            }
-        }
+        let local = Self.installerKeys(in: repo)
         let slots = macs.map { ShardPlan.Slot(name: $0.name, has: $0.installers) }
-        let assignment = ShardPlan.assign(toAssign, to: slots, sentFromHere: local)
-        let rowsFor: (ShardPlan.Game) -> [GameBoard.Row] = { game in
-            guard let entry = planned[game.slug] else { return [] }
-            return game.sources.map { GameBoard.Row(source: $0.rawValue, slug: game.slug, engine: entry.game.engine, status: "pending") }
-        }
+        let planned = try ShardPlanner.plan(games: games, sources: sources, slots: slots, sentFromHere: local, repo: repo)
+        let assignment = planned.assignment
+        let rowsFor = planned.rows(for:)
         for (mac, shard) in zip(macs, assignment.shards) where !shard.isEmpty {
             for run in ShardPlan.runs(shard) {
                 let from = run.sources.map(\.rawValue).joined(separator: ",")
@@ -614,7 +714,8 @@ struct ShardCoordinator: Sendable {
             return outcomes
         }
         try Task.checkCancellation()
-        try await report(outcomes, unrunnable: assignment.unrunnable.flatMap(rowsFor), order: Catalog.games.map(\.slug), sources: sources)
+        try await ShardReport.report(outcomes, unrunnable: assignment.unrunnable.flatMap(rowsFor), order: Catalog.games.map(\.slug),
+                                     showSource: sources != [.disk], ui: ui)
     }
 
     /// `sc test integration`'s options, as given here, for a shard's run.
@@ -662,34 +763,6 @@ struct ShardCoordinator: Sendable {
     }
 
     // MARK: After
-
-    private func report(_ outcomes: [ShardOutcome], unrunnable: [GameBoard.Row], order: [String], sources: [IntegrationSource]) async throws {
-        let merged = ShardReport.merge(outcomes, unrunnable: unrunnable, order: order)
-        let table = ShardReport.table(merged.rows, showSource: sources != [.disk])
-        await ui.table(headers: table.headers, rows: table.rows)
-        var hints: [String] = []
-        for outcome in outcomes {
-            switch outcome.result {
-            case .reported(let result):
-                hints += result.failures.prefix(10).map { "\(outcome.session)@\(outcome.mac): \($0)" }
-                if let bundle = result.bundle { hints.append("\(outcome.session)@\(outcome.mac)'s results: \(bundle) (on \(outcome.mac))") }
-            case .infrastructure(let why):
-                ui.warning("\(outcome.session)@\(outcome.mac)'s shard didn't report, so its games weren't tested: \(why)")
-            }
-        }
-        let warned = merged.rows.filter { !$0.row.warnings.isEmpty }
-        if !warned.isEmpty {
-            let lines = warned.flatMap { row in row.row.warnings.map { "  ▸ \(row.row.slug) (\(row.session)@\(row.mac)): \($0)" } }
-            ui.warning("Passing or not, these games had something to look into:\n\(lines.joined(separator: "\n"))")
-        }
-        let counts = Dictionary(grouping: merged.rows, by: \.row.status).mapValues(\.count)
-        let summary = counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
-        guard merged.failed else {
-            ui.success(TerminalTextBuilder.text("Sharded integration run: \(summary)"))
-            return
-        }
-        throw SCError("Sharded integration run: \(summary)", hints: hints)
-    }
 
     /// Stop any shard still running there (after Ctrl-C or a failure here),
     /// then give back every session claimed.

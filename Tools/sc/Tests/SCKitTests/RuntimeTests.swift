@@ -64,3 +64,29 @@ struct RuntimeTests {
         #expect(Repo(root: root).isRuntimeCopy)
     }
 }
+
+@Suite("sc steam copy-sign-in")
+struct SteamCopySignInTests {
+    @Test("The sign-in's session folder is copied whole, replacing one there, into a folder kept private")
+    func copy() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("sc-steam-copy-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        let store = base.appendingPathComponent("store"), carried = base.appendingPathComponent("carried")
+        try fm.createDirectory(at: store.appendingPathComponent("session/config"), withIntermediateDirectories: true)
+        try Data("token".utf8).write(to: store.appendingPathComponent("session/config/loginusers.vdf"))
+        try SteamSignInCopy.copy(from: store, to: carried)
+        #expect(try String(contentsOf: carried.appendingPathComponent("session/config/loginusers.vdf"), encoding: .utf8) == "token")
+        let mode = try fm.attributesOfItem(atPath: carried.path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == 0o700)
+
+        let other = base.appendingPathComponent("other")
+        try fm.createDirectory(at: other.appendingPathComponent("session"), withIntermediateDirectories: true)
+        try Data("stale".utf8).write(to: other.appendingPathComponent("session/old"))
+        try SteamSignInCopy.copy(from: carried, to: other)
+        #expect(!fm.fileExists(atPath: other.appendingPathComponent("session/old").path))
+        #expect(fm.fileExists(atPath: other.appendingPathComponent("session/config/loginusers.vdf").path))
+
+        #expect(throws: SCError.self) { try SteamSignInCopy.copy(from: base.appendingPathComponent("none"), to: other) }
+    }
+}

@@ -548,9 +548,13 @@ script ([modules.md](modules.md#executors)).
 What a build makes that the next build would make the same is kept as a
 *layer* (`LayerStore`, in `Packages/WrappBuilder/Sources/WrappBuilder/Layers/`),
 in `~/Library/Caches/SecondChance/layers/<key>/`: a tree as it was after a
-step, as `content/`, with `key.json`, `meta.json` (made, last used, size)
+step, as `content/`, with `key.json`, `meta.json` (made, size)
 and the lasting events of every step in it beside it. The runner keys every
 step and keeps a layer after the expensive ones (`StepKeys`, `Layering`).
+Nothing in a layer's folder is written once it's in place, so a layer can be
+cloned into another user's store as it stands: its last use, which pruning
+goes by, is the time of an empty file of the store's own,
+`.used/<key>`, touched on every hit.
 
 - **Every step has a key** (`LayerKey`), a hash of its parent's (the step
   before it, or for a stage's first, the last of the stage it's built from)

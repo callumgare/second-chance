@@ -164,7 +164,7 @@ struct RuntimeCheckCommand: AsyncParsableCommand {
             problems.append("its build has no tests (SC_RUNTIME_BUILD=tests, the default, builds them)")
         }
         if needs.steamSignIn, !steamSignedIn {
-            problems.append("this user has no Steam sign-in (sc steam copy-sign-in gives it one)")
+            problems.append("this user has no Steam sign-in (sc steam copy-sign-in --from gives it one)")
         }
         if needs.bigFishAccount, BigFishSourceOptions.testAccount(dotEnv: dotEnv) == nil {
             problems.append("the Big Fish test account didn't come along (SC_RUNTIME_ENV=big-fish when preparing)")
