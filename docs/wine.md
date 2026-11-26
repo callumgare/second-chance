@@ -144,7 +144,12 @@ The rules a host must keep, each learnt the hard way:
   its window 60 ms later (Old Clock's Exit Game), and AppKit's way out of
   the Space, started for a window about to go, showed half its picture over
   grey. A window hidden first closes in its Space (`closes in its Space` in
-  the log). The window's own frame is what counts, so in its Space it stays the program's size and
+  the log). AppKit runs the move into or out of a Space as a live resize,
+  which the host doesn't pass on as the person resizing the window
+  (`WM_ENTERSIZEMOVE`), as native fullscreen doesn't for Wine's own
+  ([wine-in-process-helpers.md](wine-in-process-helpers.md#taking-over-wines-window-methods)):
+  Phantom of Venice, told so as it went into its Space, drew nothing until
+  the pointer moved. The window's own frame is what counts, so in its Space it stays the program's size and
   its picture is scaled. White Wolf (Direct3D), Webmaster (GDI in an
   emulated mode) and Iji's fullscreen once only covered the screen. With the
   switch off, such a window gets the menu bar and the Dock hidden while the

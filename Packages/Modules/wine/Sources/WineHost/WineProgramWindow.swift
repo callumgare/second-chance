@@ -54,6 +54,12 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     private var frameBeforeFullScreen: wmh_rect?
     /// In a fullscreen Space, the move there finished.
     private(set) var settledInSpace = false
+    /// Moving into or out of a fullscreen Space, whose animation AppKit
+    /// runs as a live resize that isn't the person's.
+    private var changingSpace = false
+    /// A live resize the program was told of (WM_ENTERSIZEMOVE), so its end
+    /// is told too.
+    private var resizeTold = false
     /// When the driver last moved or resized it.
     private(set) var frameChangedAt = Date()
     /// The game asked for fullscreen and this is the window it went into a
@@ -257,6 +263,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
+        // Not the move into or out of a Space: Phantom of Venice, told it
+        // was being resized as its window went into its Space, drew nothing
+        // until the pointer moved.
+        guard !changingSpace else { return }
+        resizeTold = true
         // Resizing a maximised window restores it first, keeping the frame.
         if state & WMH_WS_MAXIMIZED != 0 {
             event(WMH_EV_WINDOW_RESTORE_REQUESTED, frame: protocolContentFrame, flags: 1)
@@ -266,6 +277,8 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidEndLiveResize(_ notification: Notification) {
+        guard resizeTold else { return }
+        resizeTold = false
         frameChanged()
         event(WMH_EV_WINDOW_RESIZE_ENDED)
     }
@@ -392,11 +405,13 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {
+        changingSpace = true
         frameBeforeFullScreen = protocolContentFrame
         scaledFullScreen = features & WMH_WF_RESIZABLE == 0
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
+        changingSpace = false
         settledInSpace = true
         defer { host.grabPointerIfWanted() }
         layoutPicture()
@@ -409,6 +424,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowWillExitFullScreen(_ notification: Notification) {
+        changingSpace = true
         settledInSpace = false
         guard scaledFullScreen, let before = frameBeforeFullScreen else { return }
         // Back where the program put it, which it never stopped thinking.
@@ -416,6 +432,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
+        changingSpace = false
         defer { keepPictureShape(again: true) }
         if scaledFullScreen {
             scaledFullScreen = false
@@ -429,6 +446,14 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         driverFrame = protocolContentFrame
         event(WMH_EV_WINDOW_FRAME_CHANGED, frame: frame)
         host.windowLayoutChanged(self)
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        changingSpace = false
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        changingSpace = false
     }
 }
 
