@@ -119,10 +119,14 @@ The rules a host must keep, each learnt the hard way:
 - A window with a title bar has the traffic lights, whatever buttons the
   program gave it, the ones it lacks greyed: Iji's caption has no system
   menu, which left it with none. Close asks the program, as Alt+F4 does.
-- A window the program owns is never offered a Space, as Wine's driver
-  offers it none: Iji's game window, owned by GameMaker's hidden 1×1
-  window, went into one that its owner, ordered front on the desktop again
-  and again, kept switching away from.
+- A window the program owns is never offered a Space for the player's green
+  button, as Wine's driver offers it none: Iji's 800×600 game window, owned
+  by GameMaker's hidden 1×1 window, went into one that its owner, ordered
+  front on the desktop again and again, kept switching away from. When the
+  game makes itself fullscreen, though, its covering window goes into one
+  even if it's owned, as long as its owner isn't a bigger shown window (a
+  dialog's): Iji's fullscreen (Enter at its start) is a new window, owned
+  by the 1×1 one, and stays in its Space.
 - The protocol's y = 0 is where the driver puts it. A wrapp hides the strip
   above a notch from Wine (the display below the notch helper), so the
   host's space starts below the notch too (`WineHostDisplays.strip`, found

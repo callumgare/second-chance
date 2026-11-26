@@ -386,6 +386,8 @@ public final class WineWindowHost {
             followCoveringWindows()
         case WMH_KIND_WINDOW_FRAME:
             if let frame = message.read(wmh_window_frame.self) {
+                let rect = frame.frame
+                logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) frame \(rect.x),\(rect.y) \(rect.width)x\(rect.height)")
                 if frame.frame.width != window.driverFrame.width || frame.frame.height != window.driverFrame.height {
                     program.drawnSinceSized.remove(ref.window)
                 }
@@ -481,7 +483,7 @@ public final class WineWindowHost {
             let now = Date()
             guard let deadline = program.pictureDeadlines[window.id] else {
                 program.pictureDeadlines[window.id] = now.addingTimeInterval(Self.pictureWaitSeconds)
-                logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) held back until the game draws in it")
+                logger.notice("[WineHost] \(program.connection.exeName) window \(window.id) held back until the game draws in it")
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.pictureWaitSeconds + 0.05) { [weak self, weak window] in
                     MainActor.assumeIsolated {
                         guard let self, let window, let program = self.programs[window.connection.port] else { return }
@@ -653,11 +655,12 @@ public final class WineWindowHost {
 
     /// Whether a program's window covers the main screen as the program
     /// placed it (below a notch's strip, the protocol's whole height) with no
-    /// title bar, unowned and drawn in: a program that made itself
-    /// fullscreen. Its own frame, so a scaled one in a Space still counts.
+    /// title bar, the program's own (not a dialog: Iji's fullscreen window
+    /// is owned by GameMaker's 1×1 one) and drawn in: a program that made
+    /// itself fullscreen. Its own frame, so a scaled one in a Space still counts.
     private func coversScreen(_ window: WineProgramWindow, _ program: Program) -> Bool {
         let frame = window.driverFrame
-        guard window.isVisible, !window.isMiniaturized, window.ownerID == 0, window.features & WMH_WF_TITLE_BAR == 0,
+        guard window.isVisible, !window.isMiniaturized, isProgramsOwn(window), window.features & WMH_WF_TITLE_BAR == 0,
               let main = NSScreen.screens.first,
               frame.x <= 0, frame.y <= 0, frame.x + frame.width >= main.frame.width, frame.y + frame.height >= primaryHeight
         else { return false }
