@@ -206,6 +206,7 @@ final class WineRuntime: GameStarting {
         host.onQuitAnswered = { all in
             if !all { logger.notice("[Wine] The game turned the quit request down (it asked, or one of its programs refused)") }
         }
+        host.onCloseRequested = { [weak self] window in self?.askBeforeClosing(window, host: host) }
         windowHost = host
         if let socket = config.wineHostPuppet { WineHostPuppet.start(path: socket, host: host) }
         // Written once per prefix: a Wine run here starts the session before
@@ -285,6 +286,49 @@ final class WineRuntime: GameStarting {
         return true
     }
 
+    /// The game window's close button: a game saves only from its own menu,
+    /// so the player is asked first. Quit presses the launch's close keys
+    /// (Iji's Alt+F4), or closes the window as Windows would, which the game
+    /// answers as it always has; Cancel, the default, carries on playing.
+    private func askBeforeClosing(_ window: NSWindow, host: WineWindowHost) {
+        guard window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Quit \(config.gameTitle)?")
+        alert.informativeText = String(localized: "To keep your progress, save from the game's own menu before you quit.")
+        let quit = alert.addButton(withTitle: String(localized: "Quit"))
+        quit.hasDestructiveAction = true
+        quit.keyEquivalent = ""
+        let cancel = alert.addButton(withTitle: String(localized: "Cancel"))
+        cancel.keyEquivalent = "\r"
+        // Return made Cancel's key, Escape is no button's: it cancels too.
+        let sheet = alert.window
+        let escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53, event.window === sheet else { return event }
+            window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+            return nil
+        }
+        let logger = logger
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if let escape { NSEvent.removeMonitor(escape) }
+            guard let self, response == .alertFirstButtonReturn else {
+                logger.notice("[Wine] Close button: the player carried on")
+                return
+            }
+            do {
+                if let keys = try config.launch.closeKeySequence() {
+                    logger.notice("[Wine] Close button: pressing the game's close keys")
+                    press(keys, in: window, host: host)
+                    return
+                }
+            } catch {
+                logger.error("[Wine] The launch's close keys can't be read, so the window is closed as Windows would: \(error)")
+            }
+            logger.notice("[Wine] Close button: closing the game's window, as Windows would")
+            host.close(window)
+        }
+    }
+
     /// How soon a second Quit counts as the same one: its confirm keys, or
     /// the wrapp quitting after all.
     nonisolated static let quitConfirmSeconds: TimeInterval = 10
@@ -300,7 +344,7 @@ final class WineRuntime: GameStarting {
                     logger.error("[Wine] No keycode for \(press.step.key), so it isn't pressed")
                     continue
                 }
-                var modifiers = press.step.modifiers.map(\.macKeyCode)
+                var modifiers = press.step.modifiers.map(Self.wineKeyCode)
                 if key.shift, !press.step.modifiers.contains(.shift) { modifiers.append(KeySequence.Modifier.shift.macKeyCode) }
                 modifiers.forEach { host.postKey($0, down: true, in: window) }
                 host.postKey(key.code, down: true, in: window)
@@ -309,6 +353,13 @@ final class WineRuntime: GameStarting {
                 modifiers.reversed().forEach { host.postKey($0, down: false, in: window) }
             }
         }
+    }
+
+    /// A modifier's Mac key as Wine's Mac driver reads it: Windows' Alt is
+    /// Command there (Option it leaves for typing characters, no key of
+    /// Windows' at all), so the keys' alt+f4 is Command+F4.
+    nonisolated static func wineKeyCode(_ modifier: KeySequence.Modifier) -> UInt16 {
+        modifier == .alt ? KeySequence.Modifier.cmd.macKeyCode : modifier.macKeyCode
     }
 
     /// `--wine.clear`: what the program left last time that would stop it

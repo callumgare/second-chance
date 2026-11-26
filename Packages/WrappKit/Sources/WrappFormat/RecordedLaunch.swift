@@ -308,6 +308,17 @@ nonisolated public struct RecordedLaunch: Codable, Sendable, Equatable {
     /// (Icy Tower's Escape); the first Quit then presses the quit key alone.
     public var quitConfirmKey: String? { options["wine.quit-confirm-key"] }
 
+    /// `--wine.close-key=<keys>`, as written: the keys the window's close
+    /// button presses, once the player confirms they want to quit, in a
+    /// program that ignores its window closing (Iji's Alt+F4).
+    public var closeKey: String? { options["wine.close-key"] }
+
+    /// The close keys, pressed as the quit keys are; nil without any.
+    public func closeKeySequence() throws(KeySequence.ParseError) -> KeySequence? {
+        guard let written = closeKey, !written.isEmpty else { return nil }
+        return try KeySequence(parsing: written)
+    }
+
     /// How long the quit watch leaves from one quit key's release to the
     /// next's press, unless the keys say (`gap=`, `wait=`): long enough for
     /// a game to have changed screens before the next. Icy Tower's menu,

@@ -288,7 +288,7 @@ struct BuildPlanTests {
         #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.quit-confirm-key=escape") }
     }
 
-    @Test("Quit keys are recorded as written, and keys the notation refuses are refused when planning, naming the bad part")
+    @Test("Quit and close keys are recorded as written, and keys the notation refuses are refused when planning, naming the bad part")
     func quitKeyNotation() throws {
         func plan(_ options: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
@@ -312,6 +312,12 @@ struct BuildPlanTests {
             try plan("--wine.quit-key=\"escape wait=1s\"")
         } throws: { error in
             "\(error)".contains("wait=1s: a wait goes between two steps, not after the last")
+        }
+        #expect(try plan("--wine.close-key=alt+f4").launch?.closeKey == "alt+f4")
+        #expect {
+            try plan("--wine.close-key=alt+nokey")
+        } throws: { error in
+            "\(error)".contains("--wine.close-key=alt+nokey")
         }
     }
 

@@ -191,6 +191,13 @@ struct QuitKeySequenceTests {
         #expect(try launch(["wine.quit-key": "escape", "wine.quit-confirm-key": "escape"]).quitConfirmKeySequence()?.notation == "escape")
         #expect(try launch(["wine.quit-confirm-key": "escape"]).quitConfirmKeySequence() == nil)
     }
+
+    @Test("Close keys are read as written, apart from the quit keys")
+    func closeKey() throws {
+        #expect(try launch(["wine.close-key": "alt+f4"]).closeKeySequence()?.notation == "alt+f4")
+        #expect(try launch(["wine.quit-key": "f12"]).closeKeySequence() == nil)
+        #expect(try launch(["wine.close-key": ""]).closeKeySequence() == nil)
+    }
 }
 
 @Suite("Key names")

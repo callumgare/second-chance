@@ -293,8 +293,21 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        event(WMH_EV_WINDOW_CLOSE_REQUESTED)
+        // A window of the program's own (not a dialog over one) is the
+        // app's to ask about first, when it asks to (`onCloseRequested`).
+        let own = host.isProgramsOwn(self)
+        logger.debug("[WineHost] \(connection.exeName) window \(id): close button, \(own ? "the program's own" : "a dialog")")
+        if let ask = host.onCloseRequested, own {
+            ask(self)
+        } else {
+            closeForPerson()
+        }
         return false   // the program decides
+    }
+
+    /// The person's close, as the program is told it: WM_CLOSE.
+    func closeForPerson() {
+        event(WMH_EV_WINDOW_CLOSE_REQUESTED)
     }
 
     // MARK: - Minimise, maximise, fullscreen (the protocol's WMH_WS_* sequences)

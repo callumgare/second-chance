@@ -532,10 +532,18 @@ app keeps no Wine.
   `--wine.quit-key=escape --wine.quit-confirm-key=escape:hold=5s` (Escape asks,
   and Escape held confirms). Without `--wine.quit-key` it's refused when
   planning.
-- **Quit keys are checked when planning**, and keys the notation refuses
-  are refused, naming the bad part; they're recorded, and pressed, as
-  written: a key with nothing after it is pressed once, so a game that
-  quits on a held key says so, and how long (`f12:hold=5s`).
+- **`--wine.close-key=<keys>`** is what the window's close button presses,
+  for a game whose windows the wrapp shows itself
+  ([wine.md](wine.md#the-close-button)), once the player has confirmed they
+  want to quit, in a program that ignores its window closing: Iji's is
+  `--wine.close-key=alt+f4:hold=1s`, as its title bar says, held as Game
+  Maker reads the keys once a frame. Without it the button asks the
+  program to close its window, as Windows does. `alt` is pressed as
+  Windows' Alt, which Wine's Mac driver reads from Command.
+- **Quit and close keys are checked when planning**, and keys the
+  notation refuses are refused, naming the bad part; they're recorded, and
+  pressed, as written: a key with nothing after it is pressed once, so a
+  game that quits on a held key says so, and how long (`f12:hold=5s`).
 - **`--wine.fullscreen-setting=<fields>`** names where the program keeps
   its own fullscreen setting, so the app can keep it in step with the
   window's green button: when the player last moved the window into or out

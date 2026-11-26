@@ -284,6 +284,9 @@
     "Quit" : {
 
     },
+    "Quit %@?" : {
+
+    },
     "Quit It Without Saving" : {
 
     },
@@ -477,6 +480,9 @@
 
     },
     "Time" : {
+
+    },
+    "To keep your progress, save from the game's own menu before you quit." : {
 
     },
     "Try Again" : {

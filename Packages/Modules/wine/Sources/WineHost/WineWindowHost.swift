@@ -22,6 +22,10 @@ public final class WineWindowHost {
     public var onWindowShown: (NSWindow) -> Void = { _ in }
     /// Every connected process answered a quit request: whether all agreed.
     public var onQuitAnswered: (Bool) -> Void = { _ in }
+    /// The person pressed a program window's close button (a window of its
+    /// own, not a dialog over one): the app asks them first, then closes it
+    /// (`close(_:)`) or does what it chooses. Nil: closed at once.
+    public var onCloseRequested: ((NSWindow) -> Void)?
     /// A window the person can resize keeps the shape the program gave it,
     /// for a program that fits its picture to its window, black around it
     /// (cnc-ddraw's `maintas`): any other shape only adds black.
@@ -208,15 +212,40 @@ public final class WineWindowHost {
         window.connection.event(event)
     }
 
-    /// A key, by its Mac virtual keycode, down or up.
+    /// A key, by its Mac virtual keycode, down or up. A modifier posted down
+    /// stays in the flags of every key posted after it, until it's posted
+    /// up, as a real key's event carries them: Wine reads Alt from the flags,
+    /// so Alt+F4 with none is F4.
     public func postKey(_ code: UInt16, down: Bool, in window: NSWindow) {
         guard let window = window as? WineProgramWindow else { return }
+        if WineHostGeometry.modifierFlags(forKeyCode: code) != 0 {
+            if down { postedModifiers.insert(code) } else { postedModifiers.remove(code) }
+        }
         var event = wmh_event()
         event.type = UInt32(down ? WMH_EV_KEY_PRESS : WMH_EV_KEY_RELEASE)
         event.window = window.id
         event.time = ProcessInfo.processInfo.systemUptime
         event.keycode = UInt32(code)
+        event.modifiers = postedModifiers.reduce(0) { $0 | WineHostGeometry.modifierFlags(forKeyCode: $1) }
         window.connection.event(event)
+    }
+
+    /// The modifier keys `postKey` has down.
+    private var postedModifiers: Set<UInt16> = []
+
+    /// The close button's close, as the program is told it (WM_CLOSE).
+    public func close(_ window: NSWindow) {
+        (window as? WineProgramWindow)?.closeForPerson()
+    }
+
+    /// Whether a window is one of the program's own rather than a dialog
+    /// over one: a dialog is owned by a shown window bigger than it. So a
+    /// window owned by none is the program's, as is GameMaker's game window,
+    /// owned by a 1×1 window that's shown but can't be seen.
+    func isProgramsOwn(_ window: WineProgramWindow) -> Bool {
+        guard window.ownerID != 0, let owner = programs[window.connection.port]?.windows[window.ownerID], owner.isVisible
+        else { return true }
+        return owner.frame.width * owner.frame.height <= window.frame.width * window.frame.height
     }
 
     /// Asks every connected process to quit, as the plain driver does for
@@ -302,7 +331,7 @@ public final class WineWindowHost {
         let frame = create.frame
         logger.debug("""
             [WineHost] \(program.connection.exeName) window \(create.window) created: \(frame.x),\(frame.y) \(frame.width)x\(frame.height), \
-            features \(String(create.features, radix: 16)), state \(String(create.state, radix: 16))
+            features \(String(create.features, radix: 16)), state \(String(create.state, radix: 16)), owner \(create.owner)
             """)
         // The driver works out a window's limits only when asked, as Cocoa asks.
         window.event(WMH_EV_QUERY_MIN_MAX_INFO)

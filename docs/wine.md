@@ -265,6 +265,20 @@ logged at debug (`pointer held to x 320–2240`, `cursor shown: arrow`) and
 puppet control's `pointer` reports it
 ([in-process helpers](wine-in-process-helpers.md#puppet-control)).
 
+### The close button
+
+A game saves only from its own menu, so the red button (or ⌘W) on one of
+its own windows asks first: a sheet, "Quit (the game)?", saying to save from
+the game's menu, with Cancel the default and a destructive Quit
+(`WineWindowHost.onCloseRequested`, set by the wrapp's `WineRuntime`).
+Quit presses the launch's `--wine.close-key`
+([wrappfile.md](wrappfile.md)) into the window, for a program that ignores
+its window closing (Iji's Alt+F4); without one the window is closed as
+Windows would (`WineWindowHost.close`, `WM_CLOSE`), which the game answers
+as it always has. A dialog (a window owned by a bigger one that's shown)
+closes at once, as before; GameMaker's game window, owned by a 1×1 one,
+asks.
+
 ## Known faults
 
 | Fault | Affects | Fixed in | What we do |

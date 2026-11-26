@@ -1085,7 +1085,7 @@ public nonisolated struct BuildPlanner {
                 if options["wine.quit-confirm-key"] != nil, options["wine.quit-key"] == nil {
                     throw PlanError(description: "\(origin): --wine.quit-confirm-key is pressed on a second Quit after --wine.quit-key's: name the quit key too")
                 }
-                for option in ["wine.quit-key", "wine.quit-confirm-key"] {
+                for option in ["wine.quit-key", "wine.quit-confirm-key", "wine.close-key"] {
                     guard let keys = options[option] else { continue }
                     do {
                         _ = try KeySequence(parsing: keys)

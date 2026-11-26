@@ -45,6 +45,14 @@ struct WineHostGeometryTests {
         #expect(WineHostGeometry.styleMask(features: WMH_WF_TITLE_BAR) == [.titled, .closable])
     }
 
+    @Test("A modifier key adds its flags, as a real key's event has them; another key none")
+    func modifierFlags() {
+        // Left option: Alt (NSEvent's .option), and the left side's bit.
+        #expect(WineHostGeometry.modifierFlags(forKeyCode: 0x3A) == UInt32(NSEvent.ModifierFlags.option.rawValue) | 0x20)
+        #expect(WineHostGeometry.modifierFlags(forKeyCode: 0x38) & UInt32(NSEvent.ModifierFlags.shift.rawValue) != 0)
+        #expect(WineHostGeometry.modifierFlags(forKeyCode: 0x76) == 0)   // F4
+    }
+
     @Test("A size's shape, and whether another is the same shape")
     func shapes() {
         #expect(WineHostGeometry.sameShape(NSSize(width: 640, height: 480), NSSize(width: 1024, height: 768)))

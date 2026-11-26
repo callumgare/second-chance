@@ -66,6 +66,24 @@ nonisolated enum WineHostGeometry {
         return abs(a.width / a.height - b.width / b.height) < 0.01
     }
 
+    /// The flags (CGEventFlags, low 32 bits) a modifier key's being down
+    /// adds to a key's event: its own and its side's, as a real event has
+    /// them; 0 for a key that isn't a modifier.
+    static func modifierFlags(forKeyCode code: UInt16) -> UInt32 {
+        let shift: UInt32 = 0x20000, control: UInt32 = 0x40000, option: UInt32 = 0x80000, command: UInt32 = 0x100000
+        return switch code {
+        case 0x38: shift | 0x2      // left shift
+        case 0x3C: shift | 0x4      // right shift
+        case 0x3B: control | 0x1    // left control
+        case 0x3E: control | 0x2000 // right control
+        case 0x3A: option | 0x20    // left option (Alt)
+        case 0x3D: option | 0x40    // right option
+        case 0x37: command | 0x8    // left command
+        case 0x36: command | 0x10   // right command
+        default: 0
+        }
+    }
+
     static func same(_ a: wmh_rect, _ b: wmh_rect) -> Bool {
         a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height
     }

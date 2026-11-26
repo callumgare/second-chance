@@ -129,7 +129,8 @@ build:
     # return*2, escape wait=1s return; 2.5 s between keys unless a gap= or
     # wait= says) in a program that ignores Wine's quit, and quit-confirm-key,
     # the keys a second Quit soon after presses, for a program whose quit key
-    # first asks, and
+    # first asks, close-key, the keys the window's close button presses once
+    # the player confirms, for a program that ignores its window closing, and
     # fullscreen-setting, where the program keeps its own fullscreen
     # setting (file=,format=,offset=,bytes=,fullscreen=,windowed=), set to
     # the player's choice when they last changed it with the window's
@@ -141,7 +142,7 @@ build:
     # as having, for one that won't run on more, and clear, files or folders
     # on C: (split by ;) removed before every launch, for a program whose
     # leftovers stop its next start.
-    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, quit-key: value, quit-confirm-key: value, fullscreen-setting: value, display-mode: value, colors: value, clear: value }
+    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, quit-key: value, quit-confirm-key: value, close-key: value, fullscreen-setting: value, display-mode: value, colors: value, clear: value }
     # A build step's program's session, as a launch's: display-mode and
     # colors, for an installer that checks the screen as its program does.
     RUN: { display-mode: value, colors: value }
