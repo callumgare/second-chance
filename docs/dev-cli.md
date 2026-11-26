@@ -765,6 +765,20 @@ are built with code coverage on, and one started without
 `LLVM_PROFILE_FILE` writes `default.profraw` where it runs, so sc sets it to
 `/dev/null` for everything it starts (`xcodebuild test` sets its own).
 
+## Someone using the screen
+
+**A command that opens windows refuses when someone is using this screen**
+(`ConsoleState`): `app run`, `wrapp build`, `wrapp run`, `wrapp wine`,
+`screenshot`, `test integration` and `puppet start`, when sc runs as the user
+logged in at the Mac's console, that screen isn't locked, and the Mac has had
+keyboard or mouse input in the last 5 minutes (`HIDIdleTime`). Its message says
+to run it in a background login, or to pass `--here` to run it on this screen
+anyway; `SC_HERE=1` in the person's own shell does the same for every command,
+and `sc release` implies it. A background login's user isn't the console's, a
+VM's console has nobody at it, CI has no input, and an unattended Mac's last
+input is old, so none of those are refused. Over SSH the check is made where the
+command re-runs, in the GUI session.
+
 ## The screen lease
 
 **One run at a time has a screen.** Each logged-in user has a screen of

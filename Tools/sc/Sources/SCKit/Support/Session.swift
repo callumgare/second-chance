@@ -38,6 +38,13 @@ struct GlobalOptions: ParsableArguments {
     ))
     var bundles: [String] = []
 
+    @Flag(help: ArgumentHelp(
+        "Open windows on this screen even though someone is using it (SC_HERE=1 does the same).",
+        discussion: "Without it, a command that opens windows refuses when sc runs as the user at the Mac's console "
+            + "and that console has had input in the last 5 minutes (docs/dev-cli.md#someone-using-the-screen)."
+    ))
+    var here = false
+
     @Flag(help: "Open windows even though another run has leased the screen, leaving its lease in place.")
     var ignoreScreenLease = false
 
@@ -75,6 +82,8 @@ struct Session: Sendable {
     let mode: LogMode
     var leasePolicy: ScreenLease.Policy = .respect
     var purpose: String?
+    /// `--here`: open windows on this screen even when someone is using it (`ConsoleState`).
+    var here = false
 
     /// The session the running command started, for the entry point's error reporting.
     nonisolated(unsafe) static var active: Session?
@@ -90,7 +99,8 @@ struct Session: Sendable {
             terminal: terminal,
             mode: mode,
             leasePolicy: global.leasePolicy,
-            purpose: global.purpose
+            purpose: global.purpose,
+            here: global.here
         )
         active = session
         return session

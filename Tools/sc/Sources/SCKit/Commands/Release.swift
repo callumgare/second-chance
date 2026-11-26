@@ -84,7 +84,9 @@ struct ReleaseCommand: AsyncParsableCommand {
     }
 
     func run() async throws {
-        let session = try Session.start(global)
+        var session = try Session.start(global)
+        // The person runs a release, at their own screen: its README pictures may open windows there.
+        session.here = true
         let release = Release(session: session, dryRun: dryRun, buildOnly: buildOnly, prereleaseLabel: pre, plainNotes: plainNotes,
                               notesModel: notesModel == "default" ? nil : notesModel,
                               notesEffort: notesEffort == "default" ? nil : notesEffort)

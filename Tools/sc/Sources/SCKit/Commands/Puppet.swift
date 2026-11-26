@@ -89,6 +89,9 @@ struct PuppetStartCommand: AsyncParsableCommand {
 
     func run() async throws {
         let session = try Session.start(global)
+        if let refusal = ConsoleState.refusal(here: session.here) {
+            throw SCError(refusal, hints: ConsoleState.hints)
+        }
         if let existing = try? PuppetSession.load(name), existing.isRunning {
             throw SCError("\(name) is already running \(existing.app).", hints: ["Stop it first: sc puppet stop \(name)"])
         }

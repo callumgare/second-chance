@@ -42,6 +42,9 @@ enum GUISession {
     static func ensure(_ session: Session, need: Need) async throws {
         try await checkLock(session, need: need)
         guard await managerName() != "Aqua" else {
+            if let refusal = ConsoleState.refusal(here: session.here) {
+                throw SCError(refusal, hints: ConsoleState.hints)
+            }
             try await ScreenLease.acquire(session, policy: session.leasePolicy, purpose: session.purpose)
             return
         }

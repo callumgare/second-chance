@@ -832,6 +832,10 @@ this order of preference:
 
 `.local/AGENTS.md`, where it exists, names this setup's Macs in that order.
 
+`sc` refuses to open windows on a screen someone has used in the last 5
+minutes unless given `--here` ([docs/dev-cli.md](docs/dev-cli.md#someone-using-the-screen)):
+pass it only when the person has said to use their screen for this task.
+
 Rules wherever it runs:
 
 - **The lease says who has a screen.** `sc` takes it for anything that opens
