@@ -10,6 +10,11 @@ trap 'echo "sc: getting sc ready failed (line $LINENO, exit $?), so the command 
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 package="$root/Tools/sc"
+# A runtime copy (`sc runtime prepare`'s, sent somewhere else to run in) has
+# no Tools/sc to build: it runs the sc staged beside it.
+if [[ ! -f "$package/Package.swift" && -x "$root/.sc/sc" ]]; then
+    SC_REPO_ROOT="$root" exec "$root/.sc/sc" "$@"
+fi
 built="$package/.build/release/sc"
 # sc runs from a copy, replaced by a rename once a build is done, so a rebuild
 # never changes the file a run still in progress was started from, or that it

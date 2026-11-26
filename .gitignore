@@ -29,8 +29,11 @@ xcuserdata/
 /Tools/icon-lab/server/.swiftpm
 /Tools/icon-lab/web/node_modules
 
-# Local settings: the Sentry DSN and slugs (.env.example)
+# Local settings: the Sentry DSN and slugs (.env.example), and what
+# `sc runtime prepare` writes for a copy that runs elsewhere (its settings, sc's binary)
 /.env
+/.slot.env
+/.sc/
 
 # What `swift build` or `swift test` leave in a package under Packages/. Xcode
 # resolves the package's dependencies in the project's own Package.resolved.

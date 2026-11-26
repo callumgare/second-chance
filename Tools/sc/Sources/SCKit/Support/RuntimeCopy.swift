@@ -21,26 +21,37 @@ enum RuntimeCopy {
     /// marker. The binary is copied whole, never linked, as the keep-alive
     /// and the signing export there copy it in turn.
     static func stage(in repo: Repo) throws -> URL {
-        guard let executable = Bundle.main.executablePath else {
-            throw SCError("Couldn't find sc's own executable to send.")
-        }
         let fm = FileManager.default
         let staging = repo.derivedData.appendingPathComponent("sc-runtime")
-        let binaries = staging.appendingPathComponent(".sc")
-        try fm.createDirectory(at: binaries, withIntermediateDirectories: true)
-        let binary = binaries.appendingPathComponent("sc")
-        if fm.fileExists(atPath: binary.path) { try fm.removeItem(at: binary) }
-        try fm.copyItem(at: URL(fileURLWithPath: executable), to: binary)
-        // Its time is the stamp's (`stamp(of:)`), so it must be the original's.
-        if let modified = try fm.attributesOfItem(atPath: executable)[.modificationDate] {
-            try fm.setAttributes([.modificationDate: modified], ofItemAtPath: binary.path)
-        }
+        try stageExecutable(into: staging.appendingPathComponent(".sc"))
         let script = staging.appendingPathComponent("sc")
         try launcher.write(to: script, atomically: true, encoding: .utf8)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         try "A runtime copy made by sc --on; see docs/dev-cli.md#runtime-copies.\n"
             .write(to: staging.appendingPathComponent(Repo.runtimeMarker), atomically: true, encoding: .utf8)
         return staging
+    }
+
+    /// Copy this sc's binary to `folder/sc`, keeping its modification time,
+    /// which is the stamp's (`stamp(of:)`). Copied whole, never linked, as a
+    /// copy there may copy it in turn. The copy's URL.
+    @discardableResult
+    static func stageExecutable(into folder: URL) throws -> URL {
+        let executable = try ownExecutable()
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let binary = folder.appendingPathComponent("sc")
+        let fresh = folder.appendingPathComponent("sc.new.\(getpid())")
+        try? fm.removeItem(at: fresh)
+        try fm.copyItem(at: executable, to: fresh)
+        if let modified = try fm.attributesOfItem(atPath: executable.path)[.modificationDate] {
+            try fm.setAttributes([.modificationDate: modified], ofItemAtPath: fresh.path)
+        }
+        // Renamed into place, so a run already using the old one keeps it.
+        guard rename(fresh.path, binary.path) == 0 else {
+            throw SCError("Couldn't put sc's binary at \(binary.path): \(String(cString: strerror(errno))).")
+        }
+        return binary
     }
 
     /// sc's own binary, which a copy there runs.

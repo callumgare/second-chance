@@ -686,6 +686,38 @@ which needs no project.
   installers (`session`, `puppet`, `lint`, `installers`, … or a run whose
   every source downloads) send none.
 
+### A runtime copy made without `--on`
+
+`sc runtime prepare` and `sc runtime check` are the two ends of a runtime
+copy for anything else that carries one across: a file sync, another tool,
+the background-login tool whose project file is `screen-slots.yaml` at the
+repo's root (which names only these commands and the paths below).
+
+- **`sc runtime prepare`**, in the checkout, builds the app and the tests,
+  copies this sc to `.sc/sc`, copies the test build's `.xctestrun` (named
+  for the SDK) to `DerivedData/Build/Products/runtime.xctestrun`, which a
+  list of paths can name, and writes `.slot.env`: the settings a run
+  elsewhere needs, `SECOND_CHANCE_HIDE_TEST_UI=1` and, when asked for, the
+  Big Fish test account from `.env` (mode 600). `.sc/` and `.slot.env` aren't
+  committed. What calls it often can't pass arguments, so its environment
+  says what's wanted: `SC_RUNTIME_BUILD` is `tests` (the default: app and
+  tests), `app`, or `none`, and `SC_RUNTIME_ENV` lists `big-fish` (send the
+  account) and `steam` (the run needs a Steam sign-in there).
+- **What to send:** `sc`, `.sc/`, `DerivedData/Build/Products/Debug/`,
+  `DerivedData/Build/Products/runtime.xctestrun`, `Bundles/`, `Modules/`,
+  `TestFixtures/` and `.slot.env`.
+- **There, `./sc` runs `.sc/sc`** instead of building, since there's no
+  `Tools/sc`. A folder without `Tools/sc` is a runtime copy
+  (`Repo.isRuntimeCopy`, as is one with `--on`'s marker), so sc refuses to
+  build there and runs tests from the `.xctestrun`; a checkout with `.sc/`
+  staged in it stays a checkout.
+- **`sc runtime check`**, in the copy before the command it's for, fails at
+  once with a plain message when the run can't work: no app build, no tests
+  when tests are wanted, no Steam sign-in for this user, or no Big Fish
+  account in `.slot.env`. In a checkout it checks nothing.
+- **sc reads `.slot.env` over `.env`** wherever it reads `.env`
+  (`DotEnv.load`): a key in both takes `.slot.env`'s.
+
 ### Snapshots
 
 A command that needs the build, sent with `--on` while a run is still

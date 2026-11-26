@@ -1,0 +1,27 @@
+# What a run of ./sc in a background login needs (docs/dev-cli.md#runtime-copies).
+# Everything here is sc's own building blocks: sc runtime prepare builds and
+# stages here, sc runtime check checks the copy where it lands.
+send:
+  - sc                                        # runs .sc/sc there, where Tools/sc isn't
+  - .sc/                                      # sc's binary, staged by sc runtime prepare
+  - DerivedData/Build/Products/Debug/         # the app, its template, WrappPuppeteer, the tests
+  - DerivedData/Build/Products/runtime.xctestrun
+  - Bundles/
+  - Modules/
+  - TestFixtures/
+  - .slot.env                                 # only the settings a run there needs
+before: ./sc runtime prepare
+before-in-slot: ./sc runtime check
+outputs:
+  - test-results/
+  - DerivedData/sc-logs/
+env:
+  - SECOND_CHANCE_MUTE
+  - SECOND_CHANCE_WINEDEBUG
+  - SC_HERE
+  - SC_RUNTIME_BUILD
+  - SC_RUNTIME_ENV
+stores:
+  installers: /Users/Shared/second-chance/installers
+clear: ./sc clean layers -y
+id: second-chance

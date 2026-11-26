@@ -42,12 +42,18 @@ struct Repo: Sendable {
         }
     }
 
-    /// A copy `--on` made to run in: sc refuses to build here, and runs
-    /// tests from the build's `.xctestrun` file. The marker decides, so a
-    /// full checkout synced before runtime copies, whose sources are still
-    /// there but stale, is one too once `--on` has reached it.
+    /// A copy made to run in, with sc's binary, the build and the data it
+    /// reads but no sources: sc refuses to build here, and runs tests from
+    /// the build's `.xctestrun` file. Either it has no `Tools/sc` (what `sc
+    /// runtime prepare` stages, sent by something else), or it has `--on`'s
+    /// marker, so a full checkout synced before runtime copies, whose
+    /// sources are still there but stale, is one too once `--on` has reached
+    /// it. A checkout with `Tools/sc` and no marker never is, even after
+    /// `sc runtime prepare` has staged its `.sc/` there.
     var isRuntimeCopy: Bool {
-        FileManager.default.fileExists(atPath: root.appendingPathComponent(Self.runtimeMarker).path)
+        let fm = FileManager.default
+        return fm.fileExists(atPath: root.appendingPathComponent(Self.runtimeMarker).path)
+            || !fm.fileExists(atPath: root.appendingPathComponent("Tools/sc/Package.swift").path)
     }
 
     /// What a test build writes for running its tests without the project:

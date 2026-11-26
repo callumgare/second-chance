@@ -51,8 +51,8 @@ struct Xcode {
     /// what it runs was built on the Mac that sent it.
     private func refuseInRuntimeCopy(_ what: String) throws {
         guard repo.isRuntimeCopy else { return }
-        throw SCError("This is a copy sc --on made to run in, with no sources, so it can't \(what).",
-                      hints: ["Build on the Mac with the checkout, and run it here with sc --on: it sends that build."])
+        throw SCError("This is a copy made to run in, with no sources, so it can't \(what).",
+                      hints: ["Build in the checkout it came from (sc runtime prepare, or sc --on), which sends that build here."])
     }
 
     /// Build Second Chance.app (and WrappTemplate.app inside it, WrappPuppeteer

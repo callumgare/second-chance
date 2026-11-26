@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+@testable import SCKit
+
+@Suite("sc runtime")
+struct RuntimeTests {
+    @Test("What a run elsewhere needs comes from SC_RUNTIME_BUILD and SC_RUNTIME_ENV, tests and nothing else by default")
+    func needs() throws {
+        #expect(try RuntimeNeeds.from([:]) == RuntimeNeeds())
+        #expect(try RuntimeNeeds.from(["SC_RUNTIME_BUILD": "app"]).build == .app)
+        let both = try RuntimeNeeds.from(["SC_RUNTIME_ENV": "big-fish,steam"])
+        #expect(both.bigFishAccount && both.steamSignIn)
+        #expect(throws: SCError.self) { try RuntimeNeeds.from(["SC_RUNTIME_BUILD": "everything"]) }
+        #expect(throws: SCError.self) { try RuntimeNeeds.from(["SC_RUNTIME_ENV": "sentry"]) }
+    }
+
+    @Test(".slot.env hides the test host's windows, and carries the Big Fish account only when asked")
+    func runtimeEnv() throws {
+        let dotEnv = ["BIG_FISH_EMAIL": "a@example.com", "BIG_FISH_PASSWORD": "p", "SENTRY_DSN": "https://x"]
+        let plain = try RuntimeNeeds.runtimeEnv(RuntimeNeeds(), dotEnv: dotEnv)
+        #expect(DotEnv.parse(plain) == ["SECOND_CHANCE_HIDE_TEST_UI": "1"])
+        var bigFish = RuntimeNeeds()
+        bigFish.bigFishAccount = true
+        let withAccount = DotEnv.parse(try RuntimeNeeds.runtimeEnv(bigFish, dotEnv: dotEnv))
+        #expect(withAccount["BIG_FISH_EMAIL"] == "a@example.com" && withAccount["BIG_FISH_PASSWORD"] == "p")
+        #expect(withAccount["SENTRY_DSN"] == nil)
+        #expect(throws: SCError.self) { try RuntimeNeeds.runtimeEnv(bigFish, dotEnv: [:]) }
+    }
+
+    @Test("A copy that's arrived is checked for what its run needs")
+    func check() {
+        var needs = RuntimeNeeds()
+        #expect(RuntimeCheckCommand.problems(needs: needs, appExists: true, testsExist: true, steamSignedIn: false, dotEnv: [:]).isEmpty)
+        #expect(RuntimeCheckCommand.problems(needs: needs, appExists: true, testsExist: false, steamSignedIn: false, dotEnv: [:]).count == 1)
+        needs.build = .app
+        #expect(RuntimeCheckCommand.problems(needs: needs, appExists: true, testsExist: false, steamSignedIn: false, dotEnv: [:]).isEmpty)
+        needs.steamSignIn = true
+        needs.bigFishAccount = true
+        #expect(RuntimeCheckCommand.problems(needs: needs, appExists: false, testsExist: false, steamSignedIn: false, dotEnv: [:]).count == 3)
+    }
+
+    @Test(".slot.env goes over .env, key by key")
+    func dotEnvLayers() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-runtime-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "A=1\nB=2\n".write(to: root.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        #expect(DotEnv.load(Repo(root: root)) == ["A": "1", "B": "2"])
+        try "B=3\nC=4\n".write(to: root.appendingPathComponent(".slot.env"), atomically: true, encoding: .utf8)
+        #expect(DotEnv.load(Repo(root: root)) == ["A": "1", "B": "3", "C": "4"])
+    }
+
+    @Test("A folder without Tools/sc is a runtime copy; a checkout stays one even with .sc/ staged")
+    func runtimeCopyRule() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-runtime-copy-\(UUID().uuidString)")
+        let fm = FileManager.default
+        try fm.createDirectory(at: root.appendingPathComponent(".sc"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        #expect(Repo(root: root).isRuntimeCopy)
+        try fm.createDirectory(at: root.appendingPathComponent("Tools/sc"), withIntermediateDirectories: true)
+        try "// swift-tools-version:6.0\n".write(to: root.appendingPathComponent("Tools/sc/Package.swift"), atomically: true, encoding: .utf8)
+        #expect(!Repo(root: root).isRuntimeCopy)
+        try "".write(to: root.appendingPathComponent(Repo.runtimeMarker), atomically: true, encoding: .utf8)
+        #expect(Repo(root: root).isRuntimeCopy)
+    }
+}

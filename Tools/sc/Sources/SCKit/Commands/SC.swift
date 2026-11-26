@@ -28,6 +28,7 @@ public struct SC: AsyncParsableCommand {
             SetupCommand.self,
             WorktreeCommand.self,
             CleanCommand.self,
+            RuntimeCommand.self,
             InGUISessionCommand.self,
             AttachCommand.self,
             LeaseCommand.self,
