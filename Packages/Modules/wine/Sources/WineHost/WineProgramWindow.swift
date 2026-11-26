@@ -54,6 +54,8 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     private var frameBeforeFullScreen: wmh_rect?
     /// In a fullscreen Space, the move there finished.
     private(set) var settledInSpace = false
+    /// Taking the driver's frame (`setDriverFrame`): not one to send back.
+    private var applyingDriverFrame = false
     /// Moving into or out of a fullscreen Space, whose animation AppKit
     /// runs as a live resize that isn't the person's.
     private var changingSpace = false
@@ -129,13 +131,25 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     /// Moves the window where the driver says, remembering it so the move
-    /// isn't sent back.
+    /// isn't sent back. Nothing that happens to the frame meanwhile is sent
+    /// back either: hiding the menu bar and the Dock for a window that has
+    /// just grown to cover the screen (`updatePresentation`) put it back at
+    /// its old origin. White Wolf from Big Fish, whose window grows from
+    /// 800x600 as its mode is emulated, was sent back 840 points up, so it
+    /// covered nothing and never went into its Space. So the frame is set
+    /// again if it didn't stay.
     func setDriverFrame(_ rect: wmh_rect) {
         driverFrame = rect
         frameChangedAt = Date()
-        let content = WineHostGeometry.cocoaRect(rect, primaryHeight: host.primaryHeight)
-        setFrame(frameRect(forContentRect: content), display: false)
+        let wanted = frameRect(forContentRect: WineHostGeometry.cocoaRect(rect, primaryHeight: host.primaryHeight))
+        applyingDriverFrame = true
+        defer { applyingDriverFrame = false }
+        setFrame(wanted, display: false)
         keepPictureShape()
+        host.windowLayoutChanged(self)
+        guard frame != wanted, !styleMask.contains(.fullScreen) else { return }
+        logger.debug("[WineHost] \(connection.exeName) window \(id) moved to \(frame) as it was laid out: put back where the driver says")
+        setFrame(wanted, display: false)
         host.windowLayoutChanged(self)
     }
 
@@ -178,6 +192,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The window's frame, when the person or the host moved it (never an
     /// echo of the driver's own).
     private func frameChanged(flags: UInt32 = 0) {
+        guard !applyingDriverFrame else { return }
         let frame = protocolContentFrame
         guard !WineHostGeometry.same(frame, driverFrame) || flags != 0 else { return }
         driverFrame = frame
