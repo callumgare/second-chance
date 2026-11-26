@@ -49,12 +49,27 @@ nonisolated enum WineHostGeometry {
     }
 
     /// The Cocoa style for a window's features (macdrv_window_features).
+    /// A window with a title bar always has the traffic lights, as every
+    /// Mac window does, the buttons the program lacks greyed: Wine's driver
+    /// shows none for a caption without a system menu (Iji's). Close only
+    /// asks the program, which decides, as Alt+F4 does for such a window.
     static func styleMask(features: UInt32) -> NSWindow.StyleMask {
-        var style: NSWindow.StyleMask = features & WMH_WF_TITLE_BAR != 0 ? .titled : .borderless
-        if features & WMH_WF_CLOSE_BUTTON != 0 { style.insert(.closable) }
+        var style: NSWindow.StyleMask = features & WMH_WF_TITLE_BAR != 0 ? [.titled, .closable] : .borderless
         if features & WMH_WF_MINIMIZE_BUTTON != 0 { style.insert(.miniaturizable) }
         if features & WMH_WF_RESIZABLE != 0 { style.insert(.resizable) }
         return style
+    }
+
+    /// Whether `point` (Cocoa's) is on `screen` within `band` points of its
+    /// top, where a Space shows the menu bar and the window's title bar.
+    static func inRevealBand(_ point: NSPoint, screen: NSRect, band: CGFloat) -> Bool {
+        point.x >= screen.minX && point.x < screen.maxX && point.y <= screen.maxY && point.y >= screen.maxY - band
+    }
+
+    /// Whether two sizes are the same shape, to within a point's rounding.
+    static func sameShape(_ a: NSSize, _ b: NSSize) -> Bool {
+        guard a.width > 0, a.height > 0, b.width > 0, b.height > 0 else { return false }
+        return abs(a.width / a.height - b.width / b.height) < 0.01
     }
 
     static func same(_ a: wmh_rect, _ b: wmh_rect) -> Bool {

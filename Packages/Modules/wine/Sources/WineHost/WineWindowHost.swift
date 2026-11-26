@@ -22,6 +22,16 @@ public final class WineWindowHost {
     public var onWindowShown: (NSWindow) -> Void = { _ in }
     /// Every connected process answered a quit request: whether all agreed.
     public var onQuitAnswered: (Bool) -> Void = { _ in }
+    /// A window the person can resize keeps the shape the program gave it,
+    /// for a program that fits its picture to its window, black around it
+    /// (cnc-ddraw's `maintas`): any other shape only adds black.
+    public var keepsPictureShape = false
+    /// A window without a title bar that covers its screen is held back
+    /// until it stops covering it, something draws in it through a view, or
+    /// the game asks for fullscreen: cnc-ddraw's window starts so for a
+    /// second or more, blank, before it takes its size and title bar, and
+    /// shown, it flashed over the menu bar and the Dock.
+    public var holdsCoveringWindows = false
 
     private var programs: [mach_port_t: Program] = [:]
     /// Surfaces replaced on screen, released once the compositor is done.
@@ -52,6 +62,9 @@ public final class WineWindowHost {
         var windows: [wmh_window_id: WineProgramWindow] = [:]
         var surfaces: [wmh_surface_id: (surface: IOSurfaceRef, width: UInt32, height: UInt32)] = [:]
         var views: [UInt32: View] = [:]
+        /// Windows the program showed that are held back
+        /// (`holdsCoveringWindows`), with the order that would have shown them.
+        var held: [wmh_window_id: wmh_window_order] = [:]
         /// Whether it has asked for the displays, so is told when they change.
         var askedForDisplays = false
         init(connection: WineHostConnection) { self.connection = connection }
@@ -271,10 +284,12 @@ public final class WineWindowHost {
             window.parent?.removeChildWindow(window)
             window.orderOut(nil)
             program.windows[ref.window] = nil
+            program.held[ref.window] = nil
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
             updatePresentation()
         case WMH_KIND_WINDOW_FEATURES:
             if let flags = message.read(wmh_window_flags.self) { window.setFeatures(flags.flags) }
+            releaseIfHeld(window, program)
         case WMH_KIND_WINDOW_STATE:
             if let flags = message.read(wmh_window_flags.self) {
                 logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) state \(String(flags.flags, radix: 16))")
@@ -286,14 +301,18 @@ public final class WineWindowHost {
             if let order = message.read(wmh_window_order.self) { self.order(window, order, program) }
         case WMH_KIND_WINDOW_HIDE:
             logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) hidden")
+            program.held[ref.window] = nil
             window.parent?.removeChildWindow(window)
             window.orderOut(nil)
             updatePresentation()
         case WMH_KIND_WINDOW_FRAME:
             if let frame = message.read(wmh_window_frame.self) { window.setDriverFrame(frame.frame) }
+            releaseIfHeld(window, program)
         case WMH_KIND_WINDOW_FOCUS:
             // The app comes forward only when the plain driver would bring it
             // (WMH_FOCUS_ACTIVATE); otherwise the window just takes key.
+            // A window held back takes focus when it's shown.
+            guard program.held[ref.window] == nil else { break }
             if ref.reserved & WMH_FOCUS_ACTIVATE != 0 { NSApp.activate() }
             window.focusForProgram()
         case WMH_KIND_WINDOW_FRAME_READY:
@@ -321,6 +340,13 @@ public final class WineWindowHost {
         let position = order.position == WMH_ORDER_BELOW ? "below" : "above"
         let activating = order.activate != 0 ? ", activating" : ""
         logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) ordered \(position) \(order.relative)\(activating); app active \(NSApp.isActive)")
+        if !window.isVisible, holdsBack(window, program) {
+            if program.held.updateValue(order, forKey: window.id) == nil {
+                logger.notice("[WineHost] \(program.connection.exeName) window \(window.id) covers the screen without a title bar: held back until it's sized or drawn in")
+            }
+            return
+        }
+        program.held[window.id] = nil
         let wasVisible = window.isVisible
         let relative = order.relative != 0 ? program.windows[order.relative] : nil
         // Relative to a hidden window means nothing to AppKit: then in front.
@@ -342,6 +368,23 @@ public final class WineWindowHost {
         }
         if window.state & WMH_WS_FLOATING == 0 { keepTopmostInFront() }
         updatePresentation()
+    }
+
+    /// Whether a window about to be shown is held back: one without a title
+    /// bar covering a screen, with no view shown in it, while the host holds
+    /// such windows and the game hasn't asked for fullscreen.
+    private func holdsBack(_ window: WineProgramWindow, _ program: Program) -> Bool {
+        guard holdsCoveringWindows, !gameWantsFullScreen, !window.styleMask.contains(.titled) else { return false }
+        let drawnIn = program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
+        return !drawnIn && NSScreen.screens.contains { window.frame.contains($0.frame) }
+    }
+
+    /// A held-back window shown, as the program asked, once it no longer is.
+    private func releaseIfHeld(_ window: WineProgramWindow, _ program: Program) {
+        guard let order = program.held[window.id], !holdsBack(window, program) else { return }
+        program.held[window.id] = nil
+        logger.notice("[WineHost] \(program.connection.exeName) window \(window.id) shown, no longer held back")
+        self.order(window, order, program)
     }
 
     /// An owned window (a dialog, a tool window) kept above its owner and
@@ -405,6 +448,11 @@ public final class WineWindowHost {
         // two ways) isn't a second toggle while the first is under way.
         guard wanted != gameWantsFullScreen else { return }
         gameWantsFullScreen = wanted
+        if wanted {
+            for program in programs.values {
+                for id in program.held.keys { if let window = program.windows[id] { releaseIfHeld(window, program) } }
+            }
+        }
         followGameFullScreen()
     }
 
@@ -532,7 +580,10 @@ public final class WineWindowHost {
         case WMH_KIND_VIEW_HIDDEN:
             guard let hidden = message.read(wmh_view_hidden.self) else { return }
             view.layer.isHidden = hidden.hidden != 0
-            if let window { windowLayoutChanged(window) }
+            if let window {
+                windowLayoutChanged(window)
+                releaseIfHeld(window, program)
+            }
         case WMH_KIND_VIEW_FRAME_READY:
             guard let ready = message.read(wmh_view_frame_ready.self) else { return }
             guard let entry = program.surfaces[ready.surface], entry.width == ready.width, entry.height == ready.height else {
@@ -635,8 +686,12 @@ public final class WineWindowHost {
         window.connection.event(event)
     }
 
-    /// Confines the real pointer to `rect` while the app is active, as the
-    /// plain driver does: a move that leaves it is put back at its edge.
+    /// Confines the real pointer to `rect` while the app is active and the
+    /// program's window is fullscreen: a move that leaves it is put back at
+    /// its edge. In a window the pointer stays free, to leave it as it would
+    /// any Mac window (the program is still told it's inside, `reportedPoint`).
+    /// At the top of the screen it's free too, to reach the menu bar and a
+    /// Space's title bar, which show there.
     private func setClip(_ rect: wmh_rect?) {
         clip = rect
         if rect == nil {
@@ -654,12 +709,28 @@ public final class WineWindowHost {
     }
 
     private func confine() {
-        guard let clip, NSApp.isActive, (NSApp.keyWindow as? WineProgramWindow)?.scaledFullScreen != true else { return }
-        let point = WineHostGeometry.protocolPoint(NSEvent.mouseLocation, primaryHeight: primaryHeight)
+        guard let clip, NSApp.isActive, let window = NSApp.keyWindow as? WineProgramWindow, !window.scaledFullScreen,
+              let screen = window.screen, isFullScreen(window, on: screen) else { return }
+        let location = NSEvent.mouseLocation
+        guard !WineHostGeometry.inRevealBand(location, screen: screen.frame, band: Self.revealBand(on: screen)) else { return }
+        let point = WineHostGeometry.protocolPoint(location, primaryHeight: primaryHeight)
         guard !WineHostGeometry.contains(clip, point) else { return }
         let inside = WineHostGeometry.clamp(point, to: clip)
         CGWarpMouseCursorPosition(CGPoint(x: inside.x, y: inside.y + WineHostDisplays.strip))   // Quartz counts from the top of the strip
         CGAssociateMouseAndMouseCursorPosition(1)
+    }
+
+    /// In a Space, or covering its screen without a title bar.
+    private func isFullScreen(_ window: WineProgramWindow, on screen: NSScreen) -> Bool {
+        window.styleMask.contains(.fullScreen) || (!window.styleMask.contains(.titled) && window.frame.contains(screen.frame))
+    }
+
+    /// How far down from the top of `screen` the menu bar (below a notch,
+    /// on a MacBook's) and a Space's title bar reach.
+    private static func revealBand(on screen: NSScreen) -> CGFloat {
+        let menuBar = max(screen.safeAreaInsets.top, NSStatusBar.system.thickness)
+        let titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height
+        return menuBar + titleBar
     }
 
     private static let hiddenCursor = NSCursor(image: NSImage(size: NSSize(width: 1, height: 1)), hotSpot: .zero)

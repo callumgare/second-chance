@@ -113,8 +113,20 @@ The rules a host must keep, each learnt the hard way:
 - After the person restores a minimised window, its frame goes to Wine
   even unchanged: Wine restores the window's rect from the minimised one's,
   which has no title bar.
-- While the program confines the pointer, the real one is kept inside, not
-  only the positions the program is told.
+- While the program confines the pointer and its window is fullscreen (in
+  a Space, or covering its screen without a title bar), the real one is
+  kept inside, not only the positions the program is told; but for the band
+  at the top of the screen as tall as the menu bar and a title bar, where it
+  goes free to reach them. In a window it's free, to leave it as any Mac
+  window, as the plain driver's is
+  ([in-process helpers](wine-in-process-helpers.md#where-the-pointer-is-held)).
+- A window with a title bar has the traffic lights, whatever buttons the
+  program gave it, the ones it lacks greyed: Iji's caption has no system
+  menu, which left it with none. Close asks the program, as Alt+F4 does.
+- A window the program owns is never offered a Space, as Wine's driver
+  offers it none: Iji's game window, owned by GameMaker's hidden 1×1
+  window, went into one that its owner, ordered front on the desktop again
+  and again, kept switching away from.
 - The protocol's y = 0 is where the driver puts it. A wrapp hides the strip
   above a notch from Wine (the display below the notch helper), so the
   host's space starts below the notch too (`WineHostDisplays.strip`, found
@@ -135,6 +147,20 @@ The rules a host must keep, each learnt the hard way:
 - A drag waits on the program's answer as the plain driver does (0.1 s, 3 s,
   180 s for the drop), running the main loop meanwhile, since the answer
   comes through it.
+
+Two things the wrapp turns on for a game that draws through cnc-ddraw
+(`--wine.graphics=direct-draw`):
+
+- `keepsPictureShape`: a window the player resizes keeps the shape the
+  game gave it. cnc-ddraw fits its picture to the window, black around it
+  (`maintas`), so any other shape only adds black.
+- `holdsCoveringWindows`: a window without a title bar covering its screen
+  is held back until it stops covering it, a view is shown in it, or the
+  game asks for fullscreen. cnc-ddraw's window starts that way, blank, for a
+  second or more before it takes its size and title bar; shown, a white
+  screen covered the menu bar and the Dock before the game's window came and
+  went into its Space. The loading window stays up meanwhile, and the host
+  logs `covers the screen without a title bar: held back`.
 
 The player's Quit reaches a hosted game as its own Quit would have: the
 wrapp presses the launch's quit keys into its window (`--wine.quit-key`,

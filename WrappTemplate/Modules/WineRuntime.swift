@@ -170,6 +170,12 @@ final class WineRuntime: GameStarting {
             return
         }
         let host = WineWindowHost(service: service)
+        // A DirectDraw game draws through cnc-ddraw, which fits its picture
+        // to the window (maintas) and starts its window covering the screen.
+        if config.launch.graphics == .directDraw {
+            host.keepsPictureShape = true
+            host.holdsCoveringWindows = true
+        }
         installWindowMenu()
         // The game's first window brings the wrapp forward; the driver's
         // own orders say which later ones take focus.

@@ -25,7 +25,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     var features: UInt32
     /// The window that owns it (0: none), the driver's; followed while both
     /// are shown (`WineWindowHost.followOwner`).
-    var ownerID: wmh_window_id = 0
+    var ownerID: wmh_window_id = 0 {
+        didSet { updateFullScreenOffer() }
+    }
     /// `WMH_WS_*`, as the driver last said.
     var state: UInt32 = 0 {
         didSet { updateFullScreenOffer() }
@@ -82,6 +84,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         layer.addSublayer(pictureLayer)
         pictureLayer.insertSublayer(surfaceLayer, at: 0)
         state = create.state
+        keepPictureShape()
     }
 
     /// As Wine's own windows: a disabled one, or one the program keeps out
@@ -115,7 +118,20 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         driverFrame = rect
         let content = WineHostGeometry.cocoaRect(rect, primaryHeight: host.primaryHeight)
         setFrame(frameRect(forContentRect: content), display: false)
+        keepPictureShape()
         host.windowLayoutChanged(self)
+    }
+
+    /// While the host keeps pictures' shape (`WineWindowHost.keepsPictureShape`),
+    /// a window the person can resize keeps the shape the program last gave
+    /// it. `again` after a change of style, which forgets it.
+    func keepPictureShape(again: Bool = false) {
+        guard host.keepsPictureShape, styleMask.contains(.resizable), !styleMask.contains(.fullScreen),
+              driverFrame.width > 0, driverFrame.height > 0 else { return }
+        let size = NSSize(width: driverFrame.width, height: driverFrame.height)
+        guard again || !WineHostGeometry.sameShape(contentAspectRatio, size) else { return }
+        contentAspectRatio = size
+        logger.debug("[WineHost] \(connection.exeName) window \(id) keeps the shape \(Int(size.width))x\(Int(size.height))")
     }
 
     func setFeatures(_ flags: UInt32) {
@@ -126,6 +142,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         let content = contentRect(forFrameRect: frame)
         styleMask = styleMask.contains(.fullScreen) ? style.union(.fullScreen) : style
         setFrame(frameRect(forContentRect: content), display: false)
+        keepPictureShape(again: true)
         updateFullScreenOffer()
     }
 
@@ -334,11 +351,16 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     /// Fullscreen in a Space is offered to a window with a title bar or one
-    /// the program lets resize, that isn't maximised or disabled: resizable,
-    /// the program is given the screen's frame; not, its picture is scaled
-    /// to it. A program that covers the screen itself just gets that frame.
+    /// the program lets resize, that isn't maximised or disabled and has no
+    /// owner: resizable, the program is given the screen's frame; not, its
+    /// picture is scaled to it. A program that covers the screen itself just
+    /// gets that frame. An owned window stays out, as Wine's driver keeps
+    /// it: Iji's game window, owned by GameMaker's hidden 1×1 window, went
+    /// into a Space that its owner, ordered front on the desktop again and
+    /// again, kept switching away from.
     private func updateFullScreenOffer() {
         let offered = features & (WMH_WF_RESIZABLE | WMH_WF_TITLE_BAR) != 0 && state & (WMH_WS_MAXIMIZED | WMH_WS_DISABLED) == 0
+            && ownerID == 0
         collectionBehavior = offered || styleMask.contains(.fullScreen) ? [.fullScreenPrimary] : [.fullScreenNone]
     }
 
@@ -364,6 +386,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
+        defer { keepPictureShape(again: true) }
         if scaledFullScreen {
             scaledFullScreen = false
             frameBeforeFullScreen = nil
