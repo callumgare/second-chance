@@ -336,7 +336,8 @@ private struct Release {
         }
 
         // 6. Build and package
-        try await Xcode(session: session).buildApp(configuration: "Release")
+        // Never ad hoc: a release signed ad hoc would lose its users' permissions at every update.
+        try await Xcode(session: session, sign: .identity).buildApp(configuration: "Release")
         let app = repo.releaseProducts.appendingPathComponent("Second Chance.app")
         guard FileManager.default.fileExists(atPath: app.path) else {
             throw SCError("The build reported success but \(repo.display(app)) is missing.")

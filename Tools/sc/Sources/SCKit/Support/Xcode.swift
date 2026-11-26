@@ -9,6 +9,8 @@ import Foundation
 /// — which surfaces as a failing *test* run when it is really a build failure.
 struct Xcode {
     let session: Session
+    /// `--sign`: nil goes by `SC_SIGN`, else the identity when it can be used.
+    var sign: Signing.Mode?
     var repo: Repo { session.repo }
     var ui: UI { session.ui }
 
@@ -25,34 +27,22 @@ struct Xcode {
         #endif
     }
 
-    private func arguments(configuration: String) -> [String] {
+    private func arguments(configuration: String, signing: Signing.Choice) -> [String] {
         [
             "-project", repo.project.path,
             "-scheme", Self.scheme,
             "-configuration", configuration,
             "-derivedDataPath", repo.derivedData.path,
             "ONLY_ACTIVE_ARCH=NO",
-        ] + Self.signingOverrides
+        ] + signing.overrides
     }
 
-    /// Sign ad hoc where there's no Apple Development certificate to sign
-    /// with ("No signing certificate 'Mac Development' found"): on CI
-    /// (`CI=true`, which GitHub Actions sets), and for a user without one, as
-    /// a test user is until `sc session add` gives it the console user's.
-    /// Better than no build, but an ad-hoc signature changes with every
-    /// build, and macOS forgets the permissions it gave the last.
-    static let signingOverrides: [String] = {
-        let adHoc = ["CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM="]
-        if ProcessInfo.processInfo.environment["CI"] == "true" { return adHoc }
-        let listing = SessionPool.quickly("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"])
-        guard let listing, listing.status == 0 else { return [] }
-        return SigningIdentity.hasDevelopment(findIdentityOutput: String(decoding: listing.output, as: UTF8.self)) ? [] : adHoc
-    }()
-
-    private func noteAdHocSigning() {
-        guard !Self.signingOverrides.isEmpty, ProcessInfo.processInfo.environment["CI"] != "true" else { return }
-        ui.detail("You have no Apple Development certificate, so this build is signed ad hoc"
-                  + " (in a test user, sc session add gives it the console user's).")
+    /// How this build signs (`Signing`), saying so when it's ad hoc for a
+    /// reason someone may not expect.
+    private func signing() throws -> Signing.Choice {
+        let choice = try Signing.choose(sign)
+        if let note = choice.note { ui.detail(note) }
+        return choice
     }
 
     private static let environment: [String: String?] = ["NSUnbufferedIO": "YES"]
@@ -70,8 +60,7 @@ struct Xcode {
     func buildApp(configuration: String = "Debug") async throws {
         try refuseInRuntimeCopy("build the app")
         try Proc.require("xcbeautify", brew: "xcbeautify")
-        noteAdHocSigning()
-        let args = arguments(configuration: configuration) + ["build"]
+        let args = arguments(configuration: configuration, signing: try signing()) + ["build"]
         try await ui.logStep(
             configuration == "Debug" ? "Build Second Chance" : "Build Second Chance (\(configuration))",
             log: "build-\(configuration.lowercased())", formatting: .xcbeautify,
@@ -125,8 +114,7 @@ struct Xcode {
     func buildForTesting() async throws {
         try refuseInRuntimeCopy("build for testing")
         try Proc.require("xcbeautify", brew: "xcbeautify")
-        noteAdHocSigning()
-        let args = ["build-for-testing"] + testArguments + ["ONLY_ACTIVE_ARCH=NO"] + Self.signingOverrides
+        let args = ["build-for-testing"] + testArguments + ["ONLY_ACTIVE_ARCH=NO"] + (try signing()).overrides
         try await ui.logStep("Build for testing", log: "build-for-testing", formatting: .xcbeautify, success: "Built for testing") { sink in
             try await Proc.stream("xcodebuild", args, env: Self.environment, cwd: repo.root) { await sink.line($0) }
         }

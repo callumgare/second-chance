@@ -213,3 +213,6 @@ and not notarized** (only a Developer ID certificate can be) — on macOS 15+
 users have to approve it under System Settings → Privacy & Security, as the
 Control-click bypass no longer works. That approval is needed only once:
 updates installed through the app skip it ([updates.md](updates.md)).
+sc builds it with `--sign identity`, so a release from a shell that can't
+use the certificate (an agent's, or SSH) stops before building rather than
+signing ad hoc ([dev-cli.md](dev-cli.md#signing)).

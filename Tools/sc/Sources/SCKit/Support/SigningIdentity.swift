@@ -35,12 +35,6 @@ enum SigningIdentity {
         }
     }
 
-    /// Whether this user can sign as the project asks, from `security
-    /// find-identity`'s listing.
-    static func hasDevelopment(findIdentityOutput: String) -> Bool {
-        findIdentityOutput.split(whereSeparator: \.isNewline).contains { $0.contains("\"\(prefix)") }
-    }
-
     /// The identities as one PKCS #12 file. macOS may ask on the screen to
     /// allow the private keys' export; over SSH it can't, and this throws.
     static func export(_ found: [Found], passphrase: String) throws -> Data {

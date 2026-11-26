@@ -1,0 +1,152 @@
+import ArgumentParser
+import Foundation
+import Synchronization
+
+/// How xcodebuild signs: with this user's Apple Development identity when it
+/// can be used, else ad hoc.
+///
+/// An identity can be listed and still unusable. A process outside the
+/// user's own GUI session (an agent's shell, SSH, a background login) sees
+/// the identity, but its key is in the login keychain, which only that
+/// session can open, so codesign fails with `errSecInternalComponent` ("User
+/// interaction is not allowed") part way through the build. So the identity
+/// is tried on a scratch file first, once per run of sc.
+enum Signing {
+    /// What `--sign` (or `SC_SIGN`) asks for.
+    enum Mode: String, CaseIterable, ExpressibleByArgument {
+        /// The Apple Development identity, or fail.
+        case identity
+        /// Ad hoc, whatever identities there are.
+        case adhoc
+    }
+
+    /// What signing a build will use, and why when it isn't the identity.
+    struct Choice: Equatable {
+        /// Build settings that override the project's signing: none to sign
+        /// with the identity.
+        let overrides: [String]
+        /// Why it's ad hoc, for a note before the build. Nil when it says
+        /// nothing (the identity, or CI).
+        let note: String?
+
+        static let identity = Choice(overrides: [], note: nil)
+        static func adHoc(_ note: String?) -> Choice { Choice(overrides: Signing.adHocOverrides, note: note) }
+    }
+
+    static let adHocOverrides = ["CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM="]
+
+    /// What the project's `CODE_SIGN_IDENTITY = "Apple Development"` picks among.
+    static let identityPrefix = "Apple Development:"
+
+    /// What `requested` (else `SC_SIGN`) comes to here. Tries the identity at
+    /// most once per run.
+    static func choose(_ requested: Mode?, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Choice {
+        let mode = try requested ?? environment["SC_SIGN"].flatMap { value -> Mode? in
+            guard !value.isEmpty else { return nil }
+            guard let mode = Mode(rawValue: value) else {
+                throw SCError("SC_SIGN is \(value), which isn't identity or adhoc.")
+            }
+            return mode
+        }
+        switch mode {
+        case .adhoc:
+            return .adHoc(nil)
+        case .identity:
+            switch probed() {
+            case .usable: return .identity
+            case .none: throw SCError("--sign identity: you have no Apple Development certificate to sign with.")
+            case .unusable(let why):
+                throw SCError("--sign identity: your Apple Development certificate can't be used here (\(why)).",
+                              hints: [unusableHint])
+            }
+        case nil:
+            // GitHub Actions sets CI: it has no identity, and says nothing about it.
+            if environment["CI"] == "true" { return .adHoc(nil) }
+            return choice(for: probed())
+        }
+    }
+
+    /// The choice when nothing was asked for.
+    static func choice(for probe: Probe) -> Choice {
+        switch probe {
+        case .usable: return .identity
+        case .none: return .adHoc("You have no Apple Development certificate, so this build is signed ad hoc.")
+        case .unusable(let why):
+            return .adHoc("Your Apple Development certificate can't be used here (\(why)), so this build is signed ad hoc. \(unusableHint)")
+        }
+    }
+
+    static let unusableHint = "Its key is in your login keychain, which only your own GUI session can open: "
+        + "for a build signed with it, run sc in a terminal on that Mac's screen."
+
+    /// What trying the identity found.
+    enum Probe: Equatable {
+        case usable
+        /// No Apple Development identity is listed.
+        case none
+        /// One is listed, but signing with it failed; why, in a few words.
+        case unusable(String)
+    }
+
+    private static let cache = Mutex<Probe?>(nil)
+
+    /// Try the identity, once per run of sc.
+    static func probed() -> Probe {
+        if let known = cache.withLock({ $0 }) { return known }
+        let found = probe()
+        cache.withLock { $0 = found }
+        return found
+    }
+
+    /// List the identities, then sign a scratch file with the first.
+    static func probe() -> Probe {
+        guard let listing = run("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]), listing.status == 0,
+              let hash = developmentIdentity(findIdentityOutput: listing.output) else { return .none }
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("sc-signing-probe-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        do {
+            try Data("sc checks it can sign\n".utf8).write(to: scratch)
+        } catch {
+            return .unusable("couldn't write a file to try it on: \(error.localizedDescription)")
+        }
+        guard let signed = run("/usr/bin/codesign", ["--force", "--sign", hash, scratch.path]) else {
+            return .unusable("codesign couldn't be run")
+        }
+        return signed.status == 0 ? .usable : .unusable(reason(fromCodesignOutput: signed.output))
+    }
+
+    /// The first Apple Development identity's SHA-1 in `security
+    /// find-identity`'s listing (`  1) 0123ABCD… "Apple Development: …"`).
+    static func developmentIdentity(findIdentityOutput: String) -> String? {
+        for line in findIdentityOutput.split(whereSeparator: \.isNewline) where line.contains("\"\(identityPrefix)") {
+            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
+            if fields.count >= 3, fields[0].hasSuffix(")"), fields[1].allSatisfy(\.isHexDigit) { return String(fields[1]) }
+        }
+        return nil
+    }
+
+    /// A few words from codesign's complaint.
+    static func reason(fromCodesignOutput output: String) -> String {
+        if output.contains("errSecInternalComponent") || output.contains("User interaction is not allowed") {
+            return "errSecInternalComponent: the login keychain is locked to this session"
+        }
+        let line = output.split(whereSeparator: \.isNewline).last.map(String.init)?
+            .trimmingCharacters(in: .whitespaces) ?? ""
+        return line.isEmpty ? "codesign failed" : line
+    }
+
+    /// Run a tool, keeping stdout and stderr together. Nil when it couldn't be started.
+    private static func run(_ path: String, _ arguments: [String]) -> (status: Int32, output: String)? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        let output = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(decoding: output, as: UTF8.self))
+    }
+}

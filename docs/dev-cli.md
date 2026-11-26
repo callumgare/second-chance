@@ -19,6 +19,7 @@ nearest command's help.
 ./sc wrapp run stay-tuned              # Launch it (building it first if there's none)
 ./sc wrapp update stay-tuned           # Put the latest WrappTemplate into it
 ./sc wrapp wine stay-tuned -- regedit  # Run Wine inside its prefix
+./sc wine stop-all                     # End every Wine session this user has, any wrapp's or build's
 ./sc test unit                         # Unit tests (seconds) + sc's own tests
 ./sc test unit DocsTableTests          # Just that suite, wherever it's declared
 ./sc test integration stay-tuned       # Install, launch and quit one game for real
@@ -515,6 +516,27 @@ what `du` says: it reads each file's APFS private size and clone family
 (`DiskUsage`), so a clone counts only once its whole family goes, and not at
 all while a file outside what's deleted still holds its blocks.
 
+## Signing
+
+The project signs with an Apple Development identity, which lives in the
+developer's login keychain. **sc signs with it when it can be used here, and
+ad hoc when it can't, saying why** (`Signing`). A process outside the user's
+own GUI session (an agent's shell, SSH, a background login) still sees the
+identity listed, but its key is in the login keychain, which only that session
+can open, so codesign would fail part way through the build with
+`errSecInternalComponent`. So before a build sc signs a scratch file with the
+identity, once per run, and signs the build ad hoc if that fails, as it does
+when there's no identity at all. CI (`CI=true`) is signed ad hoc without a word.
+
+`sc app build --sign identity` signs with the identity or fails before
+building; `--sign adhoc` signs ad hoc without trying it. `SC_SIGN` (`identity`
+or `adhoc`) does the same for every build sc makes. `sc release` always asks for
+the identity: a release signed ad hoc would lose its users' permissions at
+every update. An ad-hoc signature changes with every build, so macOS forgets
+the permissions it gave the last one; nothing an agent builds needs them, but a
+build you'll give permissions to should be made from a terminal on the Mac's
+own screen.
+
 ## GUI session and remote Macs
 
 **Over SSH, commands that open windows re-run themselves in the GUI session.**
@@ -961,8 +983,8 @@ again).
 
 **A test user signs its builds with the console user's certificate.** The
 project signs with an Apple Development identity, which lives in the
-developer's login keychain. Without one, sc signs ad hoc (as it does on CI),
-and says so in the build's output. That builds, but an ad-hoc signature changes
+developer's login keychain. Without one it can use, sc signs ad hoc
+([Signing](#signing)), and says so in the build's output. That builds, but an ad-hoc signature changes
 with every build, so macOS forgets each build's permissions at the next.
 
 So `sc session setup` (which `session add` runs last) copies the console
@@ -977,8 +999,8 @@ answered over SSH alone. Then it imports them over SSH as each test user
 (`<user>@localhost`) and lets `codesign` use the keys without asking. It skips
 a user that already has every identity, exporting nothing. A login keychain is
 unlocked in the user's GUI session, where test runs build (`GUISession.ensure`
-comes first), but not over plain SSH: a build there fails with
-`errSecInternalComponent`, so build through `in-gui-session` there. A user that has never logged in has no
+comes first), but not over plain SSH, where sc signs the build ad hoc
+([Signing](#signing)); build through `in-gui-session` there for a signed one. A user that has never logged in has no
 login keychain yet: run `session setup` again once it has. A failure here is a
 warning, and the rest of the set-up goes ahead. A renewed certificate reaches
 the test users the next time `session setup` runs.

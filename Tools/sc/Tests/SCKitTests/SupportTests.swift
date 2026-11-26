@@ -1076,18 +1076,49 @@ struct LeakedHelpersTests {
     }
 }
 
-@Suite("Test users' signing certificate")
-struct SigningIdentityTests {
-    @Test("Only an Apple Development identity counts as one the project can sign with")
-    func hasDevelopment() {
+@Suite("Signing builds")
+struct SigningTests {
+    @Test("Only an Apple Development identity is one the project can sign with, named by its hash")
+    func developmentIdentity() {
         let mine = """
           1) 35E94C0D29115DD25A212BCD3F7039311005129F "Apple Development: someone@example.com (ABCDE12345)"
              1 valid identities found
         """
-        #expect(SigningIdentity.hasDevelopment(findIdentityOutput: mine))
-        #expect(!SigningIdentity.hasDevelopment(findIdentityOutput: "     0 valid identities found\n"))
-        #expect(!SigningIdentity.hasDevelopment(findIdentityOutput: "  1) 00AA \"Developer ID Application: Someone (ABCDE12345)\"\n"))
+        #expect(Signing.developmentIdentity(findIdentityOutput: mine) == "35E94C0D29115DD25A212BCD3F7039311005129F")
+        #expect(Signing.developmentIdentity(findIdentityOutput: "     0 valid identities found\n") == nil)
+        #expect(Signing.developmentIdentity(findIdentityOutput: "  1) 00AA \"Developer ID Application: Someone (ABCDE12345)\"\n") == nil)
     }
+
+    @Test("An identity that can't be used signs ad hoc and says why; one that can signs with it")
+    func choiceByProbe() {
+        #expect(Signing.choice(for: .usable) == .identity)
+        let none = Signing.choice(for: .none)
+        #expect(none.overrides == Signing.adHocOverrides)
+        #expect(none.note?.contains("no Apple Development certificate") == true)
+        let locked = Signing.choice(for: .unusable(Signing.reason(fromCodesignOutput: "x: errSecInternalComponent")))
+        #expect(locked.overrides == Signing.adHocOverrides)
+        #expect(locked.note?.contains("login keychain") == true)
+    }
+
+    @Test("adhoc asks nothing of the keychain, CI is ad hoc without a word, and SC_SIGN is checked")
+    func requested() throws {
+        #expect(try Signing.choose(.adhoc, environment: [:]) == .adHoc(nil))
+        #expect(try Signing.choose(nil, environment: ["SC_SIGN": "adhoc"]) == .adHoc(nil))
+        #expect(try Signing.choose(nil, environment: ["CI": "true"]) == .adHoc(nil))
+        #expect(throws: SCError.self) { try Signing.choose(nil, environment: ["SC_SIGN": "maybe"]) }
+    }
+
+    @Test("codesign's keychain complaint becomes a few plain words")
+    func reasons() {
+        #expect(Signing.reason(fromCodesignOutput: "/tmp/x: errSecInternalComponent\n").contains("login keychain"))
+        #expect(Signing.reason(fromCodesignOutput: "error: The specified item could not be found in the keychain.\n")
+            == "error: The specified item could not be found in the keychain.")
+        #expect(Signing.reason(fromCodesignOutput: "") == "codesign failed")
+    }
+}
+
+@Suite("Test users' signing certificate")
+struct SigningIdentityTests {
 
     /// Runs a script as `ssh … bash -s` would, with `home` as its HOME.
     private func run(_ script: String, home: URL, syntaxOnly: Bool = false) throws -> Int32 {
