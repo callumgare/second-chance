@@ -1183,16 +1183,30 @@ didn't.
 
 ### Pointer checks
 
-`Tools/pointer-checks/pointer-checks.sh` checks a hosted cnc-ddraw game's
-pointer, its Space, its start and quit, and its close button end to end
-([wine.md](wine.md#the-pointer)): Old Clock, in a Screen Slots slot the
-caller has claimed, with a [runtime copy](dev-cli.md#runtime-copies) and the
-wrapp built there:
+`Tools/pointer-checks/pointer-checks.sh` checks a hosted Wine game's
+pointer, its Space, its window out of it, its start and quit, and its close
+button end to end ([wine.md](wine.md#the-pointer)), one kind of game per
+profile, in a Screen Slots slot the caller has claimed, with a
+[runtime copy](dev-cli.md#runtime-copies) and the wrapps built there:
 
 ```sh
-Tools/pointer-checks/pointer-checks.sh <slot> <runtime copy, from the slot's home> \
-    "built-apps/Nancy Drew - Secret of the Old Clock.app"
+Tools/pointer-checks/pointer-checks.sh <slot> <runtime copy, from the slot's home> <profile>|all [<wrapp>]
 ```
+
+Each profile, `Tools/pointer-checks/profiles/<name>.sh`, names its wrapp,
+how the game reaches its Space, a line of text OCR finds in its picture,
+where the picture is in the Space and how it quits from its own menu
+(`old-clock.sh` explains each). There is one for each kind of game:
+
+| Profile | Kind |
+| --- | --- |
+| `old-clock` | DirectDraw through cnc-ddraw, which holds the pointer where the game confines it; a title bar of its own |
+| `phantom-of-venice` | Her Interactive's Direct3D, a window covering the screen with its picture in the middle (`--wine.picture`) |
+| `white-wolf-big-fish` | the same started through Big Fish's DRM, whose Armadillo parent owns the game's window |
+| `iji` | GameMaker, fullscreen only once Return is pressed at its prompt |
+| `webmaster` | Director drawing with GDI in an emulated 640x480 mode at 256 colours, with no way out of its own |
+| `lure-of-the-temptress` | ScummVM, its pointer its own |
+| `tyrian-2000` | DOSBox, its pointer its own |
 
 It moves the slot's real pointer from outside (`screen-slots act`), the
 only way to: WrappPuppeteer's moves go through the game's socket, and the
@@ -1201,19 +1215,34 @@ host's rules follow the real pointer. It reads what the host decided from
 under the pointer) and the order of the host's log lines, and drives the
 game with `sc puppet`. It checks, with the spec's names:
 
-- the game holds the pointer before any click (N1), and is in a Space (N2);
-- the window waited for the game's picture, then went into its Space (N3);
+- the game holds the pointer before any click (N1, cnc-ddraw), and is in a
+  Space (N2);
+- the window waited for the game's picture, then went into its Space (N3,
+  cnc-ddraw);
 - in its Space: held over the picture and the bars beside it (S2), free
-  with the arrow over the menu bar and title bar (S3), still free back over
-  a bar, held again over the picture (S5);
+  with the arrow over the menu bar, and the title bar where the window has
+  one (S3), still free along the menu bar and down over a bar, held again
+  over the picture (S5);
+- where the profile's text falls in the Space (F0), which the rest is
+  measured from;
 - out of its Space and back with ⌃⌘F, three times (S6): in a window, the
-  picture scaled into it (W1, read by OCR from where the menu's "Exit Game"
-  falls), free with the game's cursor over it and the arrow off it (S1);
-  back in its Space, the picture filling the screen again (F1) and the
+  picture scaled into it (W1, the text where scaling the picture to the
+  window's size puts it), free with the game's cursor over it and the arrow
+  off it (S1); back in its Space, the text where it was (F1) and the
   pointer held again;
-- quitting from the game's menu, the window closes in its Space (N4);
-- the close button asks; Escape carries on, Quit ends the game (N5);
+- quitting from the game's menu, it ends in its Space (N4);
+- the close button asks; Escape carries on, Quit ends the game (N5), or,
+  for a window with no title bar in its Space, the app's Quit ends it;
 - quitting from the game's menu in a window ends it cleanly (W2).
+
+A game with no way out of its own skips N4 and W2. ScummVM and DOSBox
+keep their own pointer, so their profiles skip the host's pointer checks,
+and ⌃⌘F (or their own ⌥Return) pressed from a slot leaves them in their
+Space, so their window isn't checked either: for them it's the Space, their
+own quit and the app's. Iji's window, a child of GameMaker's hidden owner,
+can't be pictured alone, and the picture of it taken on its display comes
+out offset while it's in a window, so where its text falls there isn't
+measured.
 
 What a slot's pointer can't show, so it isn't checked:
 
