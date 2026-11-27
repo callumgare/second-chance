@@ -367,11 +367,14 @@ So `fullscreen_cursor_clip.m` replaces Wine's
 `-[WineApplicationController startClippingCursor:]` and
 `-stopClippingCursor`: Wine holds the pointer only while the key window is
 fullscreen (in a Space, or covering its screen without a title bar) and the
-pointer is below the band at the top of that screen as tall as the menu bar
-(below a notch, on a MacBook's) and a title bar. It keeps the clip the game
+pointer is over that window: not over another window AppKit finds under it
+(the menu bar, the Space's title bar, the Dock, a notification, once each
+shows) and not at the window's top edge, the way to the menu bar (below a
+notch, on a MacBook's, the window ends where the menu bar is). No bar's
+height is assumed, as macOS can change them. It keeps the clip the game
 asked for and decides again at each pointer move and each window entering
 or leaving a Space or becoming key: reaching the top lets the pointer go
-along the menu bar, and moving back down holds it again. The game is still
+along the menu bar, and moving back down onto the game holds it again. The game is still
 told the pointer is inside its rect. [Cursor lock](#cursor-lock) counts a
 clip held off this way as cnc-ddraw's hold (`fullscreenCursorClipHeldOff`),
 or it would click for a lock it already has. It is armed with native

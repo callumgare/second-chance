@@ -15,13 +15,16 @@
 //
 //  So the two methods are replaced. Wine clips only while the key window
 //  is fullscreen (in a Space, or covering its screen without a title bar)
-//  and the pointer isn't in the band at the top of that screen as tall as
-//  the menu bar and a title bar. The clip the game asked for is kept, and
-//  each pointer move, and each window entering or leaving a Space or
+//  and the pointer is over it: not over another window (the menu bar, the
+//  Space's title bar, the Dock, a notification), which AppKit finds under
+//  the pointer once it shows, and not at the window's top edge, the way to
+//  the menu bar (below a notch the window ends where the menu bar is).
+//  Their heights are never assumed. The clip the game asked for is kept,
+//  and each pointer move, and each window entering or leaving a Space or
 //  becoming key, decides again: the pointer reaching the top lets it go, so
-//  it can move along the menu bar, and moving back down below the band
-//  holds it again. The game is still told the pointer is inside its clip
-//  rect, as Windows tells it.
+//  it can move along the menu bar, and moving back down onto the game's
+//  window holds it again. The game is still told the pointer is inside its
+//  clip rect, as Windows tells it.
 //
 //  Cursor lock asks whether cnc-ddraw holds the cursor by Wine's clipping,
 //  which this leaves off in a window: fullscreenCursorClipHeldOff() says when
@@ -64,17 +67,8 @@ static BOOL wineClipping(id wine) {
     }
 }
 
-/// How far down from the top of `screen` the menu bar (below a notch, on a
-/// MacBook's) and a Space's title bar reach.
-static CGFloat revealBand(NSScreen *screen) {
-    CGFloat menuBar = [NSStatusBar systemStatusBar].thickness;
-    if (@available(macOS 12.0, *)) menuBar = MAX(screen.safeAreaInsets.top, menuBar);
-    CGFloat titleBar = [NSWindow frameRectForContentRect:NSZeroRect styleMask:NSWindowStyleMaskTitled].size.height;
-    return menuBar + titleBar;
-}
-
 /// Whether Wine should hold the pointer now: the key window fullscreen, and
-/// the pointer below the band at the top of its screen.
+/// the pointer over it, below its top edge.
 static BOOL clipNow(void) {
     NSWindow *window = NSApp.keyWindow;
     NSScreen *screen = window.screen;
@@ -83,10 +77,8 @@ static BOOL clipNow(void) {
         (!(window.styleMask & NSWindowStyleMaskTitled) && NSContainsRect(window.frame, screen.frame));
     if (!fullscreen) return NO;
     NSPoint point = [NSEvent mouseLocation];
-    NSRect frame = screen.frame;
-    BOOL inBand = point.x >= NSMinX(frame) && point.x < NSMaxX(frame) && point.y <= NSMaxY(frame) &&
-        point.y >= NSMaxY(frame) - revealBand(screen);
-    return !inBand;
+    if ([NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0] != window.windowNumber) return NO;
+    return point.y < NSMaxY(window.frame) - 1;
 }
 
 static BOOL passStart(id wine, CGRect rect) {
