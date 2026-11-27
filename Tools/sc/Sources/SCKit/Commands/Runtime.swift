@@ -133,7 +133,7 @@ struct RuntimeCheckCommand: AsyncParsableCommand {
         abstract: "Check a runtime copy that's arrived has what its run needs, failing early if not.",
         discussion: """
         Run in the copy before the command it's for: the app build is there (and the tests, \
-        unless SC_RUNTIME_BUILD=app), and with SC_RUNTIME_ENV=steam this user has a Steam sign-in, \
+        unless SC_RUNTIME_BUILD=app, built by the Xcode this Mac has), and with SC_RUNTIME_ENV=steam this user has a Steam sign-in, \
         with big-fish the Big Fish test account came along. Quick when all is well. In a checkout \
         rather than a copy it checks nothing.
         """
@@ -146,22 +146,42 @@ struct RuntimeCheckCommand: AsyncParsableCommand {
         let repo = session.repo
         guard repo.isRuntimeCopy else { return }
         let needs = try RuntimeNeeds.from(ProcessInfo.processInfo.environment)
+        let testsExist = FileManager.default.fileExists(atPath: repo.testBundle.path)
+        let xcode = needs.build == .tests && testsExist
+            ? (built: Self.builtWith(repo.app), here: await Self.xcodeHere()) : (built: nil, here: nil)
         let problems = RuntimeCheckCommand.problems(
-            needs: needs, appExists: FileManager.default.fileExists(atPath: repo.app.path),
-            testsExist: FileManager.default.fileExists(atPath: repo.testBundle.path),
+            needs: needs, appExists: FileManager.default.fileExists(atPath: repo.app.path), testsExist: testsExist,
             steamSignedIn: Repo.steamSession.contains { FileManager.default.fileExists(atPath: $0.path) },
-            dotEnv: DotEnv.load(repo))
+            dotEnv: DotEnv.load(repo), xcode: xcode)
         guard problems.isEmpty else {
             throw SCError("This copy can't run that yet: " + problems.joined(separator: "; ") + ".")
         }
     }
 
+    /// The Xcode build a built app came from (`DTXcodeBuild`, `27B52`).
+    static func builtWith(_ app: URL) -> String? {
+        NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["DTXcodeBuild"] as? String
+    }
+
+    /// This Mac's Xcode build, from `xcodebuild -version`'s "Build version 27B52".
+    static func xcodeHere() async -> String? {
+        guard let result = try? await Proc.collect("/usr/bin/xcodebuild", ["-version"]), result.status == 0 else { return nil }
+        return result.output.split(separator: "\n").first { $0.hasPrefix("Build version ") }
+            .map { String($0.dropFirst("Build version ".count)).trimmingCharacters(in: .whitespaces) }
+    }
+
     static func problems(needs: RuntimeNeeds, appExists: Bool, testsExist: Bool, steamSignedIn: Bool,
-                         dotEnv: [String: String]) -> [String] {
+                         dotEnv: [String: String], xcode: (built: String?, here: String?) = (nil, nil)) -> [String] {
         var problems: [String] = []
         if needs.build != .none, !appExists { problems.append("it has no app build (run sc runtime prepare in the checkout)") }
         if needs.build == .tests, !testsExist {
             problems.append("its build has no tests (SC_RUNTIME_BUILD=tests, the default, builds them)")
+        }
+        // A test bundle loads only under the Xcode it was built with: under
+        // another, Swift Testing's symbols don't match and no test runs.
+        if let built = xcode.built, let here = xcode.here, built != here {
+            problems.append("its tests were built with Xcode build \(built) and this Mac has \(here), and tests only load under "
+                            + "the Xcode that built them (make the two Xcodes match, or run them where they do)")
         }
         if needs.steamSignIn, !steamSignedIn {
             problems.append("this user has no Steam sign-in (sc steam copy-sign-in --from gives it one)")

@@ -1,6 +1,6 @@
 #!/bin/bash
-# run-in — runs sc's commands with what they launch somewhere else (a tart VM,
-# for now). `./run-in --help`, or see docs/testing.md#testing-in-a-vm.
+# run-in — runs sc's commands somewhere else: a Screen Slots slot, the person's
+# own screen, a tart VM. `./run-in --help`, or see docs/dev-cli.md#run-in.
 #
 # This only builds Tools/run-in (quietly unless it fails) and runs it.
 set -euo pipefail

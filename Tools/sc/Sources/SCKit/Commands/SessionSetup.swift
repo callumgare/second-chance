@@ -4,13 +4,12 @@ import WrappBuilder
 
 /// Everything a test session needs beyond its login, done or put right:
 /// its screen saver off (`ScreenSaverSetup`), the console user's signing
-/// certificate in its keychain, Peekaboo with its grants, and SC Audio Tap
-/// with its permission. `session add` runs it last, naming the users it
+/// certificate in its keychain, and Peekaboo with its grants. `session add` runs it last, naming the users it
 /// made or checked (`Remote.followUp`).
 struct SessionSetupCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "setup",
-        abstract: "Set test sessions up: the screen saver off, your signing certificate, Peekaboo and SC Audio Tap with their grants (or only the --task ones).",
+        abstract: "Set test sessions up: the screen saver off, your signing certificate, Peekaboo with its grants (or only the --task ones).",
         discussion: """
         Run it on the Mac you're at. With --on it sets up that Mac's test \
         sessions; without, this Mac's. Each task skips what's done already. \
@@ -21,15 +20,12 @@ struct SessionSetupCommand: AsyncParsableCommand {
         keychain there; macOS may ask on its screen to allow the export). \
         peekaboo: installs Peekaboo if missing, starts it in each session, and \
         for a grant it lacks opens that pane there and Screen Sharing here, for \
-        you to turn it on. audio: installs SC Audio Tap, which sc puppet audio \
-        listens through, built and signed here, and for its system-audio \
-        permission asks in that session, with Screen Sharing here, for you to \
-        allow it.
+        you to turn it on.
         """
     )
 
     enum Task: String, CaseIterable, ExpressibleByArgument {
-        case screensaver, signing, peekaboo, audio
+        case screensaver, signing, peekaboo
     }
 
     @OptionGroup var global: GlobalOptions
@@ -37,7 +33,7 @@ struct SessionSetupCommand: AsyncParsableCommand {
     @Argument(help: "Test users. Default: every one in that Mac's pool.")
     var users: [String] = []
 
-    @Option(name: .customLong("task"), help: "A task to do, screensaver, signing, peekaboo or audio; give it again for more. Default: every one.")
+    @Option(name: .customLong("task"), help: "A task to do, screensaver, signing or peekaboo; give it again for more. Default: every one.")
     var only: [Task] = []
 
     func run() async throws {
@@ -60,7 +56,7 @@ struct SessionSetupCommand: AsyncParsableCommand {
             }
             try await Self.waitForLogins(users, on: mac, session: session)
         }
-        // Only Peekaboo and the audio tap open Screen Sharing into a session
+        // Only Peekaboo opens Screen Sharing into a session
         // and put prompts on its screen; the screen saver's setting and the
         // certificate in the keychain show nothing there, so they go ahead
         // under someone else's lease.
@@ -96,14 +92,6 @@ struct SessionSetupCommand: AsyncParsableCommand {
                 session.ui.warning("Peekaboo's set-up stopped: \(error)")
             }
         }
-        if tasks.contains(.audio) {
-            do {
-                try await AudioTapSetup.run(users: users.isEmpty ? nil : users, on: mac, session: session)
-            } catch {
-                failed.append("audio")
-                session.ui.warning("SC Audio Tap's set-up stopped: \(error)")
-            }
-        }
         if !failed.isEmpty {
             throw SCError("Set-up didn't finish: \(failed.joined(separator: ", ")).",
                           hints: ["Run what's left again: sc session setup" + failed.map { " --task \($0)" }.joined()
@@ -114,7 +102,7 @@ struct SessionSetupCommand: AsyncParsableCommand {
     /// Whether a task opens Screen Sharing into a session or puts prompts on
     /// its screen, so a run there could be disturbed.
     static func disturbsSession(_ task: Task) -> Bool {
-        task == .peekaboo || task == .audio
+        task == .peekaboo
     }
 
     /// The users named that aren't in the Mac's pool, in the order named.

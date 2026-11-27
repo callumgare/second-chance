@@ -5,18 +5,6 @@ import ImageIO
 import Testing
 
 @Suite struct PuppetSensesTests {
-    @Test func findsTheProcessesUnderTheWrapp() {
-        let listing = """
-            1     0
-          100     1
-          101   100
-          102   101
-          200     1
-          103   100
-        """
-        #expect(ProcessTree.descendants(of: 100, in: ProcessTree.parse(listing)) == [100, 101, 103, 102])
-    }
-
     // MARK: Recording and the sheet
 
     @Test func chaptersRunFromEachActionToTheNext() {

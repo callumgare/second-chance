@@ -8,7 +8,6 @@ included:
   - WrappPuppeteer
   - SecondChanceTests
   - Tools/sc/Sources
-  - Tools/sc/AudioTap
   - Tools/sc/Tests
   - Tools/run-in/Sources
   - Tools/run-in/Tests

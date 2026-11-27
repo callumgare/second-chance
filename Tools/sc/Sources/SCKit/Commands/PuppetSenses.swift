@@ -68,7 +68,6 @@ struct PuppetRecordCommand: AsyncParsableCommand {
                         + "\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)), "
                         + (actions.isEmpty ? "no actions" : "\(actions.count) action\(actions.count == 1 ? "" : "s") as chapters"))
         session.ui.line("see it in one picture: sc puppet sheet \(name)")
-        session.ui.line("fetch: " + PuppetShotCommand.fetchLine(movie))
     }
 
     /// Frames until `deadline`, two requests in flight so the helper's
@@ -190,7 +189,6 @@ struct PuppetSheetCommand: AsyncParsableCommand {
         session.ui.line("\(path.path)  \(sheet.width)x\(sheet.height), ~\(Frames.tokens(width: sheet.width, height: sheet.height)) tokens to look at")
         session.ui.line("\(tiles.count) of \(frames) frames since \(PuppetSheet.clock(from))"
                         + (changedCount > tiles.count ? ": \(changedCount) changed by over \(threshold)%, spread to --max \(max)" : ", each changed by over \(threshold)%"))
-        session.ui.line("fetch: " + PuppetShotCommand.fetchLine(path))
     }
 
     static func shrunk(_ image: CGImage, width: Int) -> CGImage? {
@@ -212,14 +210,11 @@ struct PuppetAudioCommand: AsyncParsableCommand {
         discussion: """
         Measures peak and RMS every 0.1 s: a stream left open playing silence \
         reads as silent. A Wine game is measured from inside its process, by \
-        its helper (no permission needed). Anything else, or with --tap, is \
-        tapped (a Core Audio process tap, macOS 14.2) by a small app of its \
-        own, SC Audio Tap, built on first use, which needs macOS's "System \
-        Audio Recording Only" permission for this user (exit 6 until it has it).
+        its helper (no permission needed). Anything else has no helper to \
+        measure it: listen to the screen it's on from outside, with whatever \
+        gave you that screen.
         """
     )
-
-    static let needsPermissionExitCode: Int32 = 6
 
     @OptionGroup var global: GlobalOptions
 
@@ -227,7 +222,6 @@ struct PuppetAudioCommand: AsyncParsableCommand {
 
     @Option(help: "How long to listen, in seconds (at most 120).") var seconds: Double = 5
     @Flag(help: "Every 0.1 s window, not a row a second.") var raw = false
-    @Flag(help: "Tap the session's sound even when the game's helper can measure it.") var tap = false
 
     func validate() throws {
         guard seconds > 0, seconds <= 120 else { throw ValidationError("--seconds is between 0 and 120.") }
@@ -236,74 +230,29 @@ struct PuppetAudioCommand: AsyncParsableCommand {
     func run() async throws {
         let session = try Session.start(global)
         let puppet = try PuppetSession.load(name)
-        guard puppet.isRunning, let root = puppet.wrappPID else { throw SCError("\(name) has stopped: \(puppet.stopReason ?? "?").", exitCode: 4) }
+        guard puppet.isRunning else { throw SCError("\(name) has stopped: \(puppet.stopReason ?? "?").", exitCode: 4) }
         puppet.touch()
-        if !tap, let measured = await helperMeasure(puppet, session: session) {
-            session.ui.line("audio: " + measured.summary)
-            show(measured.levels, session: session)
-            return
-        }
-        if puppet.debugEnvironment?["SECOND_CHANCE_MUTE"] == "1" {
-            throw SCError("\(name) is muted, so a tap would hear nothing, and its helper can't measure its sound.",
-                          hints: ["Start it again with --debug sound to listen to it: sc puppet stop \(name), then sc puppet start … --debug sound"])
-        }
-        let signer = try await AudioTapApp.ensure(repo: session.repo.root, ui: session.ui)
-        var permission = try await AudioTapApp.run(["check"]).lines.first ?? ""
-        if permission == "permission unknown" {
-            session.ui.detail("Asking macOS for \(AudioTapApp.name)'s permission (a prompt on this session's screen)…")
-            permission = try await AudioTapApp.run(["request"]).lines.last ?? ""
-        }
-        guard permission == "permission authorized" else { throw Self.needsPermission(permission, signer: signer) }
-
-        // The wrapp and what it started, and whichever process answers as
-        // the game (a Wine game's needn't be the wrapp's child).
-        let listing = try await Proc.collect("/bin/ps", ["-axo", "pid=,ppid="]).output
-        var pids = ProcessTree.descendants(of: root, in: ProcessTree.parse(listing))
-        let sockets = (try? FileManager.default.contentsOfDirectory(atPath: puppet.sockets.path)) ?? []
-        pids += sockets.compactMap { name in name.hasPrefix("game-") ? pid_t(name.dropFirst(5).dropLast(5)) : nil }.filter { !pids.contains($0) }
-
-        let tapped = try await session.ui.progressStep("Listening to \(name) for \(Int(seconds)) s", success: "Listened to \(name)") { _ in
-            try await AudioTapApp.run(["tap", pids.map(String.init).joined(separator: ","), String(seconds)])
-        }
-        if tapped.lines.contains(where: { $0.hasPrefix("permission ") }) {
-            throw Self.needsPermission(tapped.lines.first { $0.hasPrefix("permission ") } ?? "", signer: signer)
-        }
-        if tapped.status == 3 {
-            session.ui.line("audio: silent: none of \(name)'s \(pids.count) processes has opened sound output")
-            return
-        }
-        guard tapped.status == 0 else {
-            throw SCError("The audio tap failed: \(tapped.lines.last { $0.hasPrefix("error") } ?? "exit \(tapped.status)")")
-        }
-        let levels = tapped.lines.compactMap(AudioLevel.init(line:))
-        let processes = tapped.lines.filter { $0.hasPrefix("process ") }
-        let format = tapped.lines.first { $0.hasPrefix("format ") }?.replacingOccurrences(of: "format ", with: "") ?? "?"
-        let playing = processes.filter { $0.hasSuffix("output=1") }.count
-        session.ui.line("audio: " + AudioLevel.summary(levels))
-        session.ui.line("from \(processes.count) process\(processes.count == 1 ? "" : "es") with sound (\(playing) playing), \(format)")
-        show(levels, session: session)
+        let measured = try await helperMeasure(puppet, session: session)
+        session.ui.line("audio: " + measured.summary)
+        show(measured.levels, session: session)
     }
 
     /// The levels the game's helper measures inside its process (a Wine
-    /// game's, protocol 4); nil when it can't, and the tap is to listen.
-    private func helperMeasure(_ puppet: PuppetSession, session: Session) async -> PuppetAudio? {
-        guard let hello = try? puppet.ask(.hello), PuppetHello(hello).supports("audio"),
-              let socket = try? puppet.gameSocket() else { return nil }
-        let seconds = seconds
-        do {
-            let reply = try await session.ui.progressStep("Listening to \(name) for \(Int(seconds)) s, inside the game",
-                                                          success: "Listened to \(name)") { _ in
-                try HelperSocket.ask(socket, .audio(seconds: seconds), timeout: seconds + 20)
-            }
-            guard let measured = PuppetAudio(reply) else {
-                session.ui.detail("The game's helper can't measure its sound (\(reply.error ?? reply.text)); tapping it instead")
-                return nil
-            }
-            return measured
-        } catch {
-            session.ui.detail("The game's helper didn't measure its sound (\(error)); tapping it instead")
-            return nil
+    /// game's, protocol 4).
+    private func helperMeasure(_ puppet: PuppetSession, session: Session) async throws -> PuppetAudio {
+        let outside = "Listen to the screen it's on from outside, with whatever gave you that screen."
+        guard let hello = try? puppet.ask(.hello), PuppetHello(hello).supports("audio"), let socket = try? puppet.gameSocket() else {
+            throw SCError("\(name) has no helper inside the game that can measure its sound (only a Wine game's can).", hints: [outside])
         }
+        let seconds = seconds
+        let reply = try await session.ui.progressStep("Listening to \(name) for \(Int(seconds)) s, inside the game",
+                                                      success: "Listened to \(name)") { _ in
+            try HelperSocket.ask(socket, .audio(seconds: seconds), timeout: seconds + 20)
+        }
+        guard let measured = PuppetAudio(reply) else {
+            throw SCError("The game's helper couldn't measure \(name)'s sound: \(reply.error ?? reply.text)", hints: [outside])
+        }
+        return measured
     }
 
     private func show(_ levels: [AudioLevel], session: Session) {
@@ -314,22 +263,5 @@ struct PuppetAudioCommand: AsyncParsableCommand {
         } else {
             AudioLevel.rows(levels).forEach { session.ui.line($0) }
         }
-    }
-
-    static func needsPermission(_ state: String, signer: String) -> SCError {
-        let user = NSUserName(), host = HostName.short()
-        return SCError(
-            "\(AudioTapApp.name) hasn't been allowed to record system audio for \(user) on \(host) (\(state.isEmpty ? "no answer" : state)).",
-            hints: [
-                "For a test session, from the Mac you're at: sc session setup --task audio \(user) --on \(host)",
-                "Logged in as \(user) on \(host) (Screen Sharing for a test session): answer its prompt with Allow, or in System Settings › "
-                    + "Privacy & Security › Screen & System Audio Recording, under \"System Audio Recording Only\", turn \(AudioTapApp.name) on "
-                    + "(+ adds it: \(AudioTapApp.app.path)).",
-                signer == "ad hoc"
-                    ? "It's signed ad hoc, so the permission lasts only until it's rebuilt (when Tools/sc/AudioTap/main.swift changes)."
-                    : "It's signed as \(signer), so the permission outlasts rebuilds.",
-            ],
-            exitCode: needsPermissionExitCode
-        )
     }
 }

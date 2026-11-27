@@ -61,6 +61,27 @@ struct SlotsList: Decodable {
     /// This Mac, as Screen Slots names it.
     let host: String
     let slots: [Slot]
+    /// This Mac's load.
+    var load: HostLoad?
+    /// The other Macs it reaches.
+    var hosts: [Host]?
+
+    struct Host: Decodable {
+        let name: String
+        let load: HostLoad?
+    }
+
+    /// A Mac's load, by name: this one or another.
+    func load(of host: String) -> HostLoad? {
+        host == self.host ? load : hosts?.first { $0.name == host }?.load
+    }
+}
+
+/// How busy a Mac's cores are, as Screen Slots measures it.
+struct HostLoad: Decodable, Equatable {
+    let performanceCores: Int
+    /// How many performance cores' worth of work is running.
+    let performanceBusy: Double
 }
 
 struct Slot: Decodable, Equatable {

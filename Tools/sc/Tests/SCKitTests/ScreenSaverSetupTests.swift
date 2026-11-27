@@ -26,6 +26,6 @@ struct ScreenSaverSetupTests {
 
     @Test("Only the tasks that open a session's screen ask about someone else's lease")
     func tasksThatDisturbASession() {
-        #expect(SessionSetupCommand.Task.allCases.filter(SessionSetupCommand.disturbsSession) == [.peekaboo, .audio])
+        #expect(SessionSetupCommand.Task.allCases.filter(SessionSetupCommand.disturbsSession) == [.peekaboo])
     }
 }

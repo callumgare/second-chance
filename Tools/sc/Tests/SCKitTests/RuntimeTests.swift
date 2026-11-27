@@ -39,6 +39,18 @@ struct RuntimeTests {
         #expect(RuntimeCheckCommand.problems(needs: needs, appExists: false, testsExist: false, steamSignedIn: false, dotEnv: [:]).count == 3)
     }
 
+    @Test("Tests built by another Xcode than this Mac's are a problem: they wouldn't load")
+    func xcodeMismatch() {
+        let needs = RuntimeNeeds()
+        func problems(_ built: String?, _ here: String?) -> [String] {
+            RuntimeCheckCommand.problems(needs: needs, appExists: true, testsExist: true, steamSignedIn: false, dotEnv: [:],
+                                         xcode: (built, here))
+        }
+        #expect(problems("27B52", "27B52").isEmpty)
+        #expect(problems("27B52", "17C529").count == 1)
+        #expect(problems(nil, "17C529").isEmpty)
+    }
+
     @Test(".slot.env goes over .env, key by key")
     func dotEnvLayers() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-runtime-tests-\(UUID().uuidString)")
@@ -88,5 +100,25 @@ struct SteamCopySignInTests {
         #expect(fm.fileExists(atPath: other.appendingPathComponent("session/config/loginusers.vdf").path))
 
         #expect(throws: SCError.self) { try SteamSignInCopy.copy(from: base.appendingPathComponent("none"), to: other) }
+    }
+}
+
+@Suite struct RepoLocateTests {
+    @Test("A folder in no repo is said to be so, not walked above / for ever")
+    func outsideTheRepo() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sc-locate-\(UUID().uuidString)/a/b")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent().deletingLastPathComponent()) }
+        #expect(throws: SCError.self) { try Repo.locate(from: folder) }
+    }
+
+    @Test("A runtime copy is found by its marker from a folder inside it")
+    func copyByMarker() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-locate-\(UUID().uuidString)")
+        let inside = root.appendingPathComponent("built-apps")
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        FileManager.default.createFile(atPath: root.appendingPathComponent(Repo.runtimeMarker).path, contents: Data())
+        #expect(try Repo.locate(from: inside).root.resolvingSymlinksInPath() == root.resolvingSymlinksInPath())
     }
 }

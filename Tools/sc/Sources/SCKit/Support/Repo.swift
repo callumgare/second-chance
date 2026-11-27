@@ -27,14 +27,20 @@ struct Repo: Sendable {
         if let override = env["SC_REPO_ROOT"], !override.isEmpty {
             return Repo(root: URL(fileURLWithPath: override, isDirectory: true).standardizedFileURL)
         }
-        var dir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        return try locate(from: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true))
+    }
+
+    /// The repo `start` is in, or the folders above it.
+    static func locate(from start: URL) throws -> Repo {
+        var dir = start.standardizedFileURL
         while true {
             if FileManager.default.fileExists(atPath: dir.appendingPathComponent("SecondChance.xcodeproj").path)
                 || FileManager.default.fileExists(atPath: dir.appendingPathComponent(runtimeMarker).path) {
                 return Repo(root: dir.standardizedFileURL)
             }
-            let parent = dir.deletingLastPathComponent()
-            if parent.path == dir.path {
+            // `/`'s parent is `/..` to URL, never `/` again: stop at the top.
+            let parent = dir.deletingLastPathComponent().standardizedFileURL
+            if dir.path == "/" || parent.path == dir.path {
                 throw SCError("Not inside the Second Chance repo.",
                               hints: ["Run sc from the repo, or set SC_REPO_ROOT."])
             }

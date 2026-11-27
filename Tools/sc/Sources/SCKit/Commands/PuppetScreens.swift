@@ -121,7 +121,6 @@ struct PuppetNameCommand: AsyncParsableCommand {
         let check = PuppetScreens.identify(frame, needles: [needle])
         session.ui.line("matches this screen: " + (check.results.first.map { ($0.found ? "yes, " : "no, ") + $0.detail } ?? "?"))
         session.ui.line(yaml.path + (cut.image == nil ? "" : "  (and \(png.lastPathComponent))"))
-        session.ui.line("fetch: " + PuppetShotCommand.fetchLine(yaml) + (cut.image == nil ? "" : "; " + PuppetShotCommand.fetchLine(png)))
     }
 }
 
@@ -205,7 +204,6 @@ struct PuppetExpectCommand: AsyncParsableCommand {
             }
         }
         session.ui.line("kept: \(kept.path)")
-        session.ui.line("fetch: " + PuppetShotCommand.fetchLine(kept))
         throw ExitCode(3)
     }
 }

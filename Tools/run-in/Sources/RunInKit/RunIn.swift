@@ -10,7 +10,7 @@ public struct RunIn: ParsableCommand {
         abstract: "Run sc's commands somewhere other than here: a Screen Slots slot, the person's own screen, a tart VM.",
         discussion: "sc itself only runs where it's started. See docs/dev-cli.md#run-in.",
         subcommands: [SlotCommand.self, HostCommand.self, HereCommand.self, ClaimCommand.self, ReleaseCommand.self,
-                      StatusCommand.self, VMCommand.self, VMLaunchCommand.self],
+                      StatusCommand.self, ShardsCommand.self, PuppetCommand.self, VMCommand.self, VMLaunchCommand.self],
         defaultSubcommand: SlotCommand.self
     )
 

@@ -27,8 +27,7 @@ enum RuntimeSnapshot {
 
     /// What a snapshot clones from the copy: what a run reads and never
     /// writes.
-    static let clonedItems = [Repo.runtimeMarker, "sc", ".sc/sc", ".sc/SC Audio Tap.app", ".sc/SC Audio Tap.stamp",
-                              "Bundles", "Modules", "DerivedData/Build"]
+    static let clonedItems = [Repo.runtimeMarker, "sc", ".sc/sc", "Bundles", "Modules", "DerivedData/Build"]
     /// What a snapshot links to the copy's own: what a run writes or a
     /// later command reads (`attach` the jobs, `wrapp run` a built wrapp).
     static let linkedItems = [".local", "built-apps", "test-results", "DerivedData/sc-jobs", "DerivedData/sc-logs"]

@@ -152,9 +152,12 @@ struct PuppetStartCommand: AsyncParsableCommand {
             // through the server, which launchd starts with none of ours.
             // --debug's go too, and win: they travel over --on, as
             // arguments do, where a shell's variables don't.
+            // SC_REPO_ROOT too: a runtime copy another tool sent has neither
+            // the project nor --on's marker for the server to find it by.
             "EnvironmentVariables": ProcessInfo.processInfo.environment
                 .filter { $0.key.hasPrefix("SECOND_CHANCE_") && $0.key != "SECOND_CHANCE_PUPPET_DIR" }
-                .merging(debugEffect.environment) { _, debug in debug },
+                .merging(debugEffect.environment) { _, debug in debug }
+                .merging(["SC_REPO_ROOT": session.repo.root.path]) { _, root in root },
             "StandardOutPath": puppet.serverLog.path,
             "StandardErrorPath": puppet.serverLog.path,
             "RunAtLoad": true,
@@ -163,6 +166,13 @@ struct PuppetStartCommand: AsyncParsableCommand {
         try PropertyListSerialization.data(fromPropertyList: agent, format: .xml, options: 0).write(to: plist)
         let domain = "gui/\(getuid())"
         _ = try await Proc.collect("/bin/launchctl", ["bootout", "\(domain)/\(label)"])
+        // bootout returns before launchd has let the old job go, and a
+        // bootstrap of the same label meanwhile fails with "5: Input/output
+        // error": a second start of a session's name hit it every time.
+        let gone = Date().addingTimeInterval(15)
+        while Date() < gone, (try? await Proc.collect("/bin/launchctl", ["print", "\(domain)/\(label)"]))?.succeeded == true {
+            try await Task.sleep(for: .milliseconds(200))
+        }
         let result = try await Proc.collect("/bin/launchctl", ["bootstrap", domain, plist.path])
         guard result.succeeded else {
             throw SCError("Couldn't start the session's server: \(result.error.trimmingCharacters(in: .whitespacesAndNewlines))",
@@ -680,12 +690,10 @@ struct PuppetShotCommand: AsyncParsableCommand {
         let pixels = reply.size.map { [Int($0.width), Int($0.height)] } ?? []
         let tokens = pixels.count == 2 ? Frames.tokens(width: pixels[0], height: pixels[1]) : 0
         if json {
-            session.ui.line(PuppetJSON.line(["path": path.path, "pixels": pixels, "scale": chosen, "tokens": tokens,
-                                             "fetch": PuppetShotCommand.fetchLine(path)]))
+            session.ui.line(PuppetJSON.line(["path": path.path, "pixels": pixels, "scale": chosen, "tokens": tokens]))
             return
         }
         session.ui.line("\(path.path)  \(pixels.map(String.init).joined(separator: "x")) at \(String(format: "%.2f", chosen)) px/pt, ~\(tokens) tokens to look at")
-        session.ui.line("fetch: " + PuppetShotCommand.fetchLine(path))
     }
 
     static func windowSize(_ puppet: PuppetSession) -> (width: Double, height: Double, scale: Double) {
@@ -699,10 +707,6 @@ struct PuppetShotCommand: AsyncParsableCommand {
         return region
     }
 
-    /// How to copy a file here back to the Mac the agent works on.
-    static func fetchLine(_ file: URL) -> String {
-        "scp \(NSUserName())@\(HostName.short()):\(Remote.quote(file.path)) ."
-    }
 }
 
 struct PuppetTextCommand: AsyncParsableCommand {

@@ -623,10 +623,6 @@ of this checkout's gigabytes. It holds:
 - **The data sc reads there:** `Bundles/` and `Modules/` (manifests, needles),
   as the app carries them inside itself, and `TestFixtures/`, which the
   integration tests read from the repo.
-- **For `puppet` commands, the audio tap** (`SC Audio Tap.app`, below), built
-  and signed here, as `.sc/SC Audio Tap.app` with its stamp: `puppet audio`
-  there installs it into the user's own folder when its stamp differs,
-  rather than build it.
 - **Only the paths under `.local` the command names**, such as a porting
   workspace's installer in `puppet start --wine <wrapp> --
   .local/porting/<program>/inputs/setup.exe` (`Remote.localPaths`), each to
@@ -732,7 +728,7 @@ going in that copy, runs in a snapshot of the copy rather than waiting
 (`RuntimeSnapshot`, `Remote.SyncPlan.snapshot`):
 
 1. The copy's build, data and sc (`RuntimeSnapshot.clonedItems`: the
-   marker, `sc`, `.sc/sc`, the audio tap, `Bundles`, `Modules`,
+   marker, `sc`, `.sc/sc`, `Bundles`, `Modules`,
    `DerivedData/Build`) are cloned into `.sc/snapshots/<id>/` with
    `ditto --clone`. Being APFS clones, that takes about a second for a
    full Debug build and next to no disk.
@@ -803,6 +799,8 @@ sc) that uses sc only through its command line, and Screen Slots only through
 ./run-in claim --purpose "…" [slot]    # hold one across commands
 ./run-in status                        # what this session holds, what's free
 ./run-in release [--keep]              # release it, waiting for its clean
+./run-in shards 3 --host meeka --host kiya --purpose "…" -- test integration   # split across slots
+./run-in puppet --purpose "…" start lure --wrapp built-apps/…   # then: ./run-in puppet shot lure
 ./run-in vm sc-sequoia -- test integration ghost-dogs   # a tart VM (testing.md)
 ```
 
@@ -841,6 +839,27 @@ sc) that uses sc only through its command line, and Screen Slots only through
 - **Release** cleans the slot: the yaml's `on-release`, `./sc wine stop-all`,
   ends every Wine session its user has, and Screen Slots stops what else a run
   left behind.
+- **`shards <n>`** splits an integration run across slots
+  ([testing.md](testing.md#sharded-runs-in-slots)). How many a Mac takes is
+  run-in's: Wine slows sharply once every performance core is busy, and a
+  shard keeps about 4 busy, so a Mac takes one for each 4 performance cores
+  not busy, as `screen-slots slots list --json` measures them
+  (`--ignore-load` takes the number asked). It uses the slots this session
+  holds first and claims the rest; sends each the copy in turn, the
+  `sc runtime check` there telling it, with `SC_RUNTIME_ENV=steam`, whether
+  the slot has a Steam sign-in; asks sc for the plan (`--plan-shards`,
+  `:steam` on those that do); starts each shard's runs detached, one start
+  at a time, as each start builds here; follows them, each slot's output in
+  `test-results/shards/<time>/<slot>.log`; and merges their `--results-json`
+  with `sc test results merge`. The slots it claimed are released at the
+  end, and Ctrl-C stops the runs and releases them too.
+- **`puppet <verb> …`** is [`sc puppet`](#puppet-sessions) in a slot. `start`
+  is a project run, as above; the puppet's server is a LaunchAgent in the
+  slot's login, so it outlives the run. Every other verb runs with
+  `--no-sync`, in the copy as it is. A file the verb names under the slot
+  user's puppet folder (a shot, a recording, a sheet, a needle) is copied
+  here with `screen-slots get` into `.run/puppet/<slot>/`, and its path here
+  printed in its place.
 
 ## The screen lease
 
@@ -1120,7 +1139,7 @@ Peekaboo reads and drives Mac windows (system prompts, installers, Finder) where
 puppet helper only sees a game's window. Its Screen Recording and Accessibility grants
 are per user, and no script can give them: they live in the system's TCC database
 behind SIP, and even an MDM profile can't pre-approve Screen Recording. So
-`sc session setup [<user>…] [--task screensaver|signing|peekaboo|audio]… [--on <host>]`, run
+`sc session setup [<user>…] [--task screensaver|signing|peekaboo]… [--on <host>]`, run
 on the Mac you're at, does every set-up task a test session needs, or those each `--task` names, each
 skipping what's done. A user named who isn't logged in yet is waited for first, up
 to five minutes, as the keep-alive logs a new one in; one who isn't in that Mac's pool
@@ -1156,26 +1175,6 @@ unless given `--ignore-screen-lease`. For each test user (default: the pool) it:
 4. waits for you to turn Peekaboo on (macOS asks for an admin's password, as test
    users are standard users), restarts the bridge so the grant takes, opens the next
    pane, and moves on once `peekaboo permissions` shows both.
-
-`audio` does the same for SC Audio Tap, which `sc puppet audio` listens through
-([puppet sessions](#puppet-sessions)), and its one permission, "System Audio
-Recording Only" (`AudioTapSetup`). It builds and signs the tap here, as
-`puppet start --on` does for a runtime copy, copies it with its stamp into each
-test user's `~/Library/Application Support/SecondChance/sc-audio-tap` (unless the
-same build is there), so `puppet audio` keeps it and the permission given to it, and
-asks the tap whether it has the permission, in the user's GUI session, since TCC
-goes by the process responsible for the asker and over SSH that would be SSH's. If
-not, it opens Screen Sharing here and has the tap ask, which puts macOS's prompt on
-that session's screen: Allow gives it. Otherwise it opens Screen & System Audio
-Recording there, where you turn the tap on under "System Audio Recording Only"
-(with an admin's password), and waits up to 15 minutes. If macOS records a no
-meanwhile (the prompt answered Don't Allow, or closed, which bringing System Settings to
-the front does), it won't ask again, and the permission is per account, so a switch
-turned on in another session's window doesn't count: setup warns once, with the fix
-(that session's switch, or `tccutil reset AudioCapture` as the user and setup again), and
-waits on. Signed with your Apple
-Development identity, which `signing` gives the test users, the permission
-outlasts rebuilds; signed ad hoc, it says so, as a rebuild loses it.
 
 **Watching or using a test session by hand:** `sc session view [<user>] [--on <host>]`
 opens a Screen Sharing window here into that session, logged in with the password from
@@ -1278,8 +1277,7 @@ The other verbs are clients, and `--on` doesn't sync for them:
   every step as JSON (`steps`, and `error` if one failed), for scripts;
   `status`, `windows` and `shot` take `--json` too.
 - `shot` saves a picture, at most 1280 pixels across by default, or a part
-  (`--region`, in points) at any `--scale`, and says what it costs to look at
-  and how to fetch it.
+  (`--region`, in points) at any `--scale`, and says what it costs to look at.
 - `text` reads the window's text with Apple's OCR, each line with where it
   is in points, which a `do … click` can aim at.
 - `windows`, `status`, `log [--grep] [--count]` (identical lines counted, for
@@ -1300,33 +1298,14 @@ Beyond a single picture:
   than `--threshold` % of the change thumbnail, spread evenly when more than
   `--max` did, each with its time and the actions just before it. Like
   `shot`, it says what the picture costs to look at (16 tiles at the default
-  320 pixels: about 1,500 tokens) and how to fetch it.
-- `audio [--seconds 5] [--raw] [--tap]` says how loud the program is: peak and RMS
+  320 pixels: about 1,500 tokens).
+- `audio [--seconds 5] [--raw]` says how loud the program is: peak and RMS
   every 0.1 s, a row a second (`--raw`: every window), and one line: silent
   (every window under -60 dBFS), sound, or clipping (samples at full scale).
-  A Wine game is measured inside its process, by its helper's `audio`
+  It's measured inside the game's process, by its helper's `audio`
   ([audio levels](wine-in-process-helpers.md#audio-levels)), which needs no
-  permission. Anything else, or with `--tap`, is measured
-  from a Core Audio process tap on the session's
-  processes (macOS 14.2), because SDL and Wine keep their output open
-  playing silence, so "output running" says nothing. A tap needs macOS's
-  system-audio permission, which goes to apps, not command-line tools, so
-  the tap is a small app of its own: `SC Audio Tap`
-  (`Tools/sc/AudioTap/main.swift`), which `sc` builds with `swiftc` into
-  `~/Library/Application Support/SecondChance/sc-audio-tap/` on first use
-  (in a [runtime copy](#runtime-copies), which has no source, it installs
-  the one the copy brought)
-  and starts as its own responsible process. It's signed with the user's
-  Apple Development identity when there is one (test users get it from
-  `session setup`), so the permission outlasts a rebuild; signed ad hoc, a
-  rebuild (a change to its source) loses it. Denied, a tap hands over
-  silence rather than an error, so it checks first (TCC's private
-  preflight) and `audio` exits 6 until the permission is given: logged in
-  as that user, answer its prompt with Allow, or in System Settings ›
-  Privacy & Security › Screen & System Audio Recording, under "System Audio
-  Recording Only", turn SC Audio Tap on (+ adds it from that folder). For a
-  test session, `sc session setup --task audio <user> --on <host>` does it
-  with you ([below](#peekaboo-in-test-sessions)).
+  permission, so only a Wine game can be. Anything else is listened to from
+  outside: in a slot, with Screen Slots' `sound`.
 
 Run it in a [test session](#test-sessions), `sc --on <user>@<mac> puppet …`,
 to leave the Mac's screen free.

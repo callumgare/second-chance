@@ -521,6 +521,23 @@ fills each Mac's store), Steam games go only to slots marked `:steam`, and
 every game that signs in to an account goes to one slot. A slot with
 several runs in the plan takes its `--result` files in that order.
 
+#### Sharded runs in slots
+
+`./run-in shards` puts those pieces together on Screen Slots' slots
+([dev-cli.md](dev-cli.md#run-in)):
+
+```bash
+./run-in shards 3 --host meeka --host kiya --purpose "Full run" -- test integration --source disk,steam
+```
+
+It takes as many slots as each Mac has room for (one for each 4
+performance cores not busy), sends each the copy, plans with the slots that
+have a Steam sign-in marked, runs the shards at once and merges their
+results; each slot's output is in `test-results/shards/<time>/`. **A Mac
+whose Xcode differs from the one that built the tests can't run them**: a
+test bundle loads only under the Xcode that built it, so `sc runtime check`
+refuses the copy there before anything runs.
+
 ## Filtering games
 
 `TEST_RUNNER_TEST_GAMES` (the `TEST_RUNNER_` prefix is what makes xcodebuild

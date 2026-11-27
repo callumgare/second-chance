@@ -32,10 +32,13 @@ enum Shell {
         return Result(status: status, output: String(decoding: output, as: UTF8.self), error: String(decoding: error, as: UTF8.self))
     }
 
-    static func collectData(_ executable: String, _ arguments: [String], input: FileHandle? = nil) throws -> (Int32, Data, Data) {
+    static func collectData(_ executable: String, _ arguments: [String], input: FileHandle? = nil,
+                            environment: [String: String]? = nil, directory: URL? = nil) throws -> (Int32, Data, Data) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        if let environment { process.environment = environment }
+        if let directory { process.currentDirectoryURL = directory }
         let output = Pipe(), error = Pipe()
         process.standardOutput = output
         process.standardError = error
@@ -113,6 +116,25 @@ enum Shell {
         // Exited: its code. Killed by a signal: 128 + the signal, as a shell says.
         let signalled = status & 0x7f
         return signalled == 0 ? (status >> 8) & 0xff : 128 + signalled
+    }
+
+    /// Run a program with its output, both streams, going to `log`, and
+    /// return its exit status.
+    static func runLogged(_ arguments: [String], log: URL, environment: [String: String]? = nil) throws -> Int32 {
+        guard let program = arguments.first else { throw RunInError("Nothing to run.") }
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        let file = try FileHandle(forWritingTo: log)
+        defer { try? file.close() }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: program)
+        process.arguments = Array(arguments.dropFirst())
+        if let environment { process.environment = environment }
+        process.standardOutput = file
+        process.standardError = file
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
     }
 
     /// `text` quoted for a POSIX shell.
