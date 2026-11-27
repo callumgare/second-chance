@@ -561,7 +561,8 @@ public final class WineWindowHost {
         releaseIfHeld(window, program)
         if leavingSpace === window { leaveSpaceIfWaiting(window) }
         if previous == 0 {
-            logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) first frame, \(ready.width)x\(ready.height) at \(ready.rect.x),\(ready.rect.y), shown \(window.isVisible)")
+            let place = "\(ready.width)x\(ready.height) at \(ready.rect.x),\(ready.rect.y)"
+            logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) first frame, \(place), shown \(window.isVisible)")
             followCoveringWindows()
         }
         if previous != 0, previous != ready.surface { release(previous, of: program) }
@@ -798,7 +799,8 @@ public final class WineWindowHost {
             guard let frame = message.read(wmh_view_frame.self) else { return }
             view.window = frame.window
             view.frame = frame.frame
-            logger.debug("[WineHost] \(program.connection.exeName) view \(ref.view) in window \(frame.window): \(frame.frame.x),\(frame.frame.y) \(frame.frame.width)x\(frame.frame.height)")
+            let rect = frame.frame
+            logger.debug("[WineHost] \(program.connection.exeName) view \(ref.view) in window \(frame.window): \(rect.x),\(rect.y) \(rect.width)x\(rect.height)")
             place(view, program)
             if let window = program.windows[frame.window] { windowLayoutChanged(window) }
         case WMH_KIND_VIEW_HIDDEN:
