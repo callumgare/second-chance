@@ -24,7 +24,7 @@ COPY --from=${input.game} . ${const.install-dir}/ # the zip's files: the game, i
 # (11.0). Once a newer Wine runs Iji, move it there and drop this.
 WINE.PATCH skip-synth-playout
 LAUNCH --mount=type=store,source=saves,target=${const.install-dir}/,files="*.ini;*.sav;*.cfg" \
-    --wine.graphics=direct-3d --wine.quit-key=f12:hold=5s --wine.close-key=alt+f4:hold=1s "${const.install-dir}/iji.exe"
+    --wine.graphics=direct-3d --wine.picture=640x480 --wine.quit-key=f12:hold=5s --wine.close-key=alt+f4:hold=1s "${const.install-dir}/iji.exe"
 # Its icon, made in Icon Lab from the game's own art (assets/iji.icon,
 # compiled by `sc generate`); iji-2 and -3 are the other designs kept.
 COPY bundle:assets/iji.icns /Resources/iji.icns

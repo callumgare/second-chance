@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 38
+release: 39
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # Sikarugir's Wine 10.0, packaging 8, with the frameworks of its wrapper
@@ -141,8 +141,10 @@ build:
     # colors (256 or 65536), how many colours the screen shows the program
     # as having, for one that won't run on more, and clear, files or folders
     # on C: (split by ;) removed before every launch, for a program whose
-    # leftovers stop its next start.
-    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, quit-key: value, quit-confirm-key: value, close-key: value, fullscreen-setting: value, display-mode: value, colors: value, clear: value }
+    # leftovers stop its next start, and picture (800x600), the size of
+    # the picture a program draws centred in a window covering the screen:
+    # its pointer held to it in fullscreen, a window of its shape out of it.
+    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, quit-key: value, quit-confirm-key: value, close-key: value, fullscreen-setting: value, display-mode: value, colors: value, clear: value, picture: value }
     # A build step's program's session, as a launch's: display-mode and
     # colors, for an installer that checks the screen as its program does.
     RUN: { display-mode: value, colors: value }

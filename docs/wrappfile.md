@@ -479,6 +479,18 @@ app keeps no Wine.
   DirectDraw game setting a display mode) and stays a window otherwise. Any
   other value is refused when planning. ScummVM and DOSBox games are always
   fullscreen.
+- **`--wine.picture=<width>x<height>`** says the size of the picture a
+  program draws centred in a window that covers the screen: a game in
+  Wine's emulated display mode, or one that scales itself (`800x600` for
+  the Direct3D Nancy Drew games, `640x480` for Iji and Webmaster). With it,
+  the window host holds the pointer to the picture's sides in fullscreen
+  though the program confines it nowhere, and the person taking the window
+  out of fullscreen gets a titled window of the picture's shape, the
+  picture's size times the largest whole number that fits, the picture
+  scaled into it, while the program still covers its screen
+  ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)). Left out,
+  neither: such a window stays covering the screen out of its Space. Any
+  other value is refused when planning.
 - **`--wine.display-mode=<width>x<height>[x<depth>]`** has the app set that display
   mode in the program's Wine session before starting it (`800x600`), for a
   program made for that screen that never sets the mode itself: Wine emulates

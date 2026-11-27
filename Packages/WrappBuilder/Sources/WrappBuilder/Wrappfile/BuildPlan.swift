@@ -1276,6 +1276,11 @@ public nonisolated struct BuildPlanner {
                 throw PlanError(description: "\(origin): --wine.display-mode=\(mode): it's a width and height, each "
                                 + "\(sizes.lowerBound) to \(sizes.upperBound), and optionally a colour depth (\(depths)): 800x600 or 800x600x8")
             }
+            if let picture = options["wine.picture"], RecordedLaunch(program: "", options: ["wine.picture": picture]).picture == nil {
+                let sizes = RecordedLaunch.DisplayMode.sizes
+                throw PlanError(description: "\(origin): --wine.picture=\(picture): it's the picture's width and height, each "
+                                + "\(sizes.lowerBound) to \(sizes.upperBound): 800x600")
+            }
             if let colors = options["wine.colors"], RecordedLaunch.colorDepths[colors] == nil {
                 let counts = RecordedLaunch.colorDepths.sorted { $0.value < $1.value }.map(\.key).joined(separator: " or ")
                 throw PlanError(description: "\(origin): --wine.colors=\(colors): it's how many colours the screen has, \(counts)")

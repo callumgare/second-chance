@@ -207,6 +207,23 @@ struct BuildPlanTests {
         }
     }
 
+    @Test("--wine.picture is recorded as a width and height; a depth or anything else is refused when planning")
+    func picture() throws {
+        func plan(_ options: String) throws -> BuildPlan {
+            let (planner, _, bundle) = try planner("""
+            FROM --module=wine@10 prefix AS only
+            LAUNCH --wine.graphics=direct-3d \(options) C:/Game/Game.exe
+            """)
+            return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
+                                    conditions: BuildConditions(arch: "arm64", macos: 15))
+        }
+        #expect(try plan("--wine.picture=800x600").launch?.picture == RecordedLaunch.DisplayMode(width: 800, height: 600))
+        #expect(try plan("").launch?.picture == nil)
+        for bad in ["800", "800x", "100x100", "800x600x8", "wide"] {
+            #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.picture=\(bad)") }
+        }
+    }
+
     @Test("--wine.colors is recorded as a colour depth, and a count it can't show is refused when planning")
     func colors() throws {
         func plan(_ options: String) throws -> BuildPlan {

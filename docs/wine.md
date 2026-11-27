@@ -151,7 +151,17 @@ The rules a host must keep, each learnt the hard way:
   nor marks the frames it sends meanwhile as a resize's: Phantom of Venice,
   told so as it went into its Space, drew nothing until the pointer moved,
   and Old Clock, given its window's size back as part of a resize that never
-  ended, went on drawing for the whole screen in a small window. The window's own frame is what counts, so in its Space it stays the program's size and
+  ended, went on drawing for the whole screen in a small window. A
+  game that covers the screen itself and whose launch names its picture
+  (`--wine.picture`, [wrappfile.md](wrappfile.md#the-launch-volumes-and-app))
+  leaves its Space for a titled window of the picture's shape instead,
+  sized by whole multiples of the picture to fit 90% of the screen's
+  visible area, the picture's part of its window scaled into it and the
+  pointer mapped through the scaling (`WineProgramWindow.scaledWindow`); the
+  program still covers its screen and is told only that it's no longer
+  fullscreen, and back in its Space all is as before. In fullscreen its
+  pointer is held to the picture's sides as a program's clip would hold it
+  (`pictureOnScreen`). The window's own frame is what counts, so in its Space it stays the program's size and
   its picture is scaled. White Wolf (Direct3D), Webmaster (GDI in an
   emulated mode) and Iji's fullscreen once only covered the screen. With the
   switch off, such a window gets the menu bar and the Dock hidden while the

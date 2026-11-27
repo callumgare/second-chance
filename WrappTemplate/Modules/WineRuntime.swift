@@ -185,6 +185,9 @@ final class WineRuntime: GameStarting {
             host.holdsCoveringWindows = true
         }
         host.grabsPointerEarly = grabsPointerEarly
+        if let picture = config.launch.picture {
+            host.programPicture = CGSize(width: picture.width, height: picture.height)
+        }
         // A game that makes itself fullscreen gets a Space, as native
         // fullscreen gives Wine's own windows, unless its launch keeps it in
         // a window or the debug switch leaves native fullscreen off.

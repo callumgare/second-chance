@@ -47,6 +47,14 @@ public final class WineWindowHost {
     /// native fullscreen helper takes it for Wine's own windows. Off, such a
     /// window stays over the screen with the menu bar and Dock hidden.
     public var takesCoveringWindowsToSpaces = false
+    /// The size of the picture the program draws, centred in a window that
+    /// covers the screen (Wine's emulated display mode, or a game that
+    /// scales itself), as its launch names it (`--wine.picture`). With it,
+    /// such a window's pointer is held to the picture's sides in fullscreen
+    /// though the program confines it nowhere, and the person taking the
+    /// window out of its Space gets a window of the picture's shape
+    /// (`WineProgramWindow.scaledWindow`). Nil: neither.
+    public var programPicture: CGSize?
     /// Whether a covering window is asking now (`followCoveringWindows`).
     private var coveringAsks = false
     public var grabsPointerEarly = false {
@@ -661,6 +669,22 @@ public final class WineWindowHost {
     /// Clock's within 60 ms.
     static let leaveSpaceSeconds: TimeInterval = 0.5
 
+    /// Where the program's picture (`programPicture`) is in a window it
+    /// placed at `frame`: its shape fitted to the frame and centred, in the
+    /// protocol's space. Nil without a picture.
+    func pictureRect(in frame: wmh_rect) -> wmh_rect? {
+        guard let picture = programPicture, picture.width > 0, picture.height > 0, frame.width > 0, frame.height > 0 else { return nil }
+        let scale = min(frame.width / picture.width, frame.height / picture.height)
+        let width = picture.width * scale, height = picture.height * scale
+        return wmh_rect(x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - height) / 2, width: width, height: height)
+    }
+
+    /// Whether the program placed the window covering the screen, made
+    /// itself fullscreen (`coversScreen`), whatever the window shows as.
+    func coversScreenAsPlaced(_ window: WineProgramWindow) -> Bool {
+        programs[window.connection.port].map { coversScreen(window, $0) } ?? false
+    }
+
     /// Whether a program's window covers the main screen as the program
     /// placed it (below a notch's strip, the protocol's whole height) with no
     /// title bar, the program's own (not a dialog: Iji's fullscreen window
@@ -1032,7 +1056,8 @@ public final class WineWindowHost {
             return
         }
         let location = NSEvent.mouseLocation
-        let picture = clipOnScreen(of: window) ?? window.contentRect(forFrameRect: window.frame)
+        let held = clipOnScreen(of: window) ?? pictureOnScreen(of: window)
+        let picture = held ?? window.contentRect(forFrameRect: window.frame)
         let fullScreen = isFullScreen(window, on: screen)
         let under: PointerPolicy.Under
         if NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) != window.windowNumber {
@@ -1048,10 +1073,21 @@ public final class WineWindowHost {
         }
         let input = PointerPolicy.Input(
             active: NSApp.isActive && window.isKeyWindow, mode: fullScreen ? .fullScreen : .window,
-            clip: clipOnScreen(of: window), screen: screen.frame, under: under)
+            clip: held, screen: screen.frame, under: under)
         let decision = pointerPolicy.decide(input)
         lastPointerInput = input
         apply(decision, in: window, cursorAgain: cursorAgain)
+    }
+
+    /// The program's picture in screen points (Cocoa's), for a window that
+    /// covers the screen as the program placed it and is shown fullscreen,
+    /// whose launch names the picture: held to as the program's clip would
+    /// be, for a game that confines the pointer nowhere itself.
+    private func pictureOnScreen(of window: WineProgramWindow) -> CGRect? {
+        guard !window.scaledWindow, coversScreenAsPlaced(window), let rect = pictureRect(in: window.driverFrame) else { return nil }
+        let topLeft = window.screenPoint(forProgramPoint: (rect.x, rect.y))
+        let bottomRight = window.screenPoint(forProgramPoint: (rect.x + rect.width, rect.y + rect.height))
+        return CGRect(x: topLeft.x, y: bottomRight.y, width: bottomRight.x - topLeft.x, height: topLeft.y - bottomRight.y)
     }
 
     /// The program's clip in screen points (Cocoa's), through the scaling in

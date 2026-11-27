@@ -217,6 +217,17 @@ nonisolated public struct RecordedLaunch: Codable, Sendable, Equatable {
     /// without one, or with one that isn't a mode (planning refuses that).
     public var displayMode: DisplayMode? { Self.displayMode(options) }
 
+    /// `--wine.picture=<width>x<height>`: the size of the picture a Wine
+    /// program draws centred in a window that covers the screen (a game in
+    /// Wine's emulated display mode, or one that scales itself). The window
+    /// host holds the pointer to it in fullscreen when the program confines
+    /// it nowhere, and gives the person a window of its shape out of
+    /// fullscreen. Nil without one, or with one that isn't a size (planning
+    /// refuses that).
+    public var picture: DisplayMode? {
+        options["wine.picture"].flatMap(DisplayMode.init(parsing:)).flatMap { $0.depth == nil ? $0 : nil }
+    }
+
     /// `--wine.display-mode` from a step's options, which `RUN` takes too.
     public static func displayMode(_ options: [String: String]) -> DisplayMode? {
         options["wine.display-mode"].flatMap(DisplayMode.init(parsing:))

@@ -26,7 +26,7 @@ END
 FROM --module=wine@10 prefix AS prefix
 DO pre-install-setup
 # Her's later engine exits non-zero; its Debug.LOG says whether it quit cleanly
-LAUNCH --wine.graphics=direct-3d \
+LAUNCH --wine.graphics=direct-3d --wine.picture=800x600 \
     --wine.clean-exit-log="${nancy-drew.data.clean-exit-log.file}" \
     --wine.clean-exit-line="${nancy-drew.data.clean-exit-log.marker}" \
     ${const.program}
@@ -60,7 +60,7 @@ DO wine.builtin-direct3d
 DO steam.install --game=${input.game} --into=${const.install-dir}
 DO post-install-setup
 # Her's later engine exits non-zero; its Debug.LOG says whether it quit cleanly
-LAUNCH --wine.graphics=direct-3d \
+LAUNCH --wine.graphics=direct-3d --wine.picture=800x600 \
     --wine.clean-exit-log="${nancy-drew.data.clean-exit-log.file}" \
     --wine.clean-exit-line="${nancy-drew.data.clean-exit-log.marker}" \
     --steam.exe=${const.program} steam://rungameid/${input.game.app-id}
@@ -71,7 +71,7 @@ DO pre-install-setup
 DO big-fish.install --game=${input.game} --into=${const.install-dir}
 DO post-install-setup
 # Her's later engine exits non-zero; its Debug.LOG says whether it quit cleanly
-LAUNCH --wine.graphics=direct-3d \
+LAUNCH --wine.graphics=direct-3d --wine.picture=800x600 \
     --wine.clean-exit-log="${nancy-drew.data.clean-exit-log.file}" \
     --wine.clean-exit-line="${nancy-drew.data.clean-exit-log.marker}" \
     --big-fish.exe=${const.program} "big-fish:${const.install-dir}/LaunchGame.bfg"
