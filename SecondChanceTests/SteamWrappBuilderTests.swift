@@ -76,6 +76,9 @@ final class FakeSteamClient: SteamClientDriving, @unchecked Sendable {
     func lastLogWrite() -> Date? { lock.withLock { updatingChecks > 0 ? Date() : logWrite } }
     func isRunning() -> Bool { lock.withLock { starts > exitsBeforeSignIn && !(exitsWhileInstalling && installing) } }
     private var installing = false
+    private var downloadChecksSeen = 0
+    /// Whether the build has found Steam downloading yet.
+    var hasBeenDownloading: Bool { lock.withLock { downloadChecksSeen > 0 } }
     /// The player signs in once the sign-in window is in front of them.
     func bringSignInWindowForward() async {
         record("bringSignInWindowForward")
@@ -91,7 +94,10 @@ final class FakeSteamClient: SteamClientDriving, @unchecked Sendable {
             defer { downloadingChecks = max(downloadingChecks - 1, 0) }
             return downloadingChecks > 0
         }
-        if downloading { return .updating(phase: "Downloading", bytesToDownload: 1_000_000) }
+        if downloading {
+            lock.withLock { downloadChecksSeen += 1 }
+            return .updating(phase: "Downloading", bytesToDownload: 1_000_000)
+        }
         if install == .installed, let queued, let game = GameInfoProvider.shared.allGames().first(where: { $0.steamAppID == queued.appID }) {
             let exe = prefix.appendingPathComponent(SteamClient.steamDirInPrefix)
                 .appendingPathComponent("steamapps/common/\(queued.installDir)/\(game.steamExePath ?? "Game.exe")")
@@ -598,6 +604,49 @@ struct SteamWrappBuilderTests {
         let run = await build(game: "thornton-hall")
         #expect(throws: WrappBuildError.steamInUse(SteamLockHolder(pid: getpid(), bundleID: "au.example.game"))) { try run.result.get() }
         #expect(run.client == nil)
+    }
+
+    @Test("A build cancelled in Steam's download stops Steam and lets go of Steam, so the next build can take it")
+    func cancelledDownloadReleasesSteam() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = base.appendingPathComponent("store")
+        let clients = Clients()
+        // A download that never ends, and never counts as stalled.
+        let building = Task {
+            await build(game: "thornton-hall", stallNote: 3600, stallLimit: 3600) {
+                $0.downloadingChecks = .max
+                clients.add($0)
+            }
+        }
+        let deadline = Date().addingTimeInterval(30)
+        var downloading = false
+        while !downloading, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+            downloading = clients.all.contains { $0.hasBeenDownloading }
+        }
+        try #require(downloading, "Steam never started downloading")
+        if case .acquired(let taken) = try SteamActiveLock.acquire(root: store, bundleID: "au.example.game") {
+            taken.release()
+            Issue.record("The build downloading from Steam didn't hold Steam's lock")
+        }
+
+        building.cancel()
+        let run = await building.value
+        #expect(throws: (any Error).self) { try run.result.get() }
+        let downloader = try #require(clients.all.last)
+        #expect(downloader.calls.contains("shutdown"))
+        guard case .acquired(let next) = try SteamActiveLock.acquire(root: store, bundleID: "au.example.game") else {
+            Issue.record("The cancelled build still holds Steam's lock")
+            return
+        }
+        next.release()
+    }
+
+    final class Clients: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [FakeSteamClient] = []
+        func add(_ client: FakeSteamClient) { lock.withLock { list.append(client) } }
+        var all: [FakeSteamClient] { lock.withLock { list } }
     }
 
     @Test("Progress names Steam's phase, never a made-up percentage")

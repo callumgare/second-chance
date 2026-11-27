@@ -246,9 +246,9 @@ struct IntegrationGameRun {
             }
         }
         // The build takes the log context it starts in, so its entries carry
-        // this test's id.
-        LogContext.$build.withValue(buildLog) {
-            Task { await MainActor.run { Task { await build.start(viewModel) } } }
+        // this test's id. Kept, so a build that times out can be waited out.
+        let running = LogContext.$build.withValue(buildLog) {
+            Task { @MainActor in await build.start(viewModel) }
         }
 
         // How much disk the build takes at most, for `sc` to know how many
@@ -268,7 +268,7 @@ struct IntegrationGameRun {
         // which one, so this must not cut a slow but healthy build short.
         let succeeded = await recorder.waitForCompletion(timeout: 3000)
         if !succeeded && recorder.failedError == nil {
-            await Self.stopTimedOutBuild(recorder: recorder)
+            await Self.stopTimedOutBuild(viewModel: viewModel, running: running, recorder: recorder, outcome: outcome)
         }
         let finalUse = await Blocking.run { Self.diskUse(of: [outputDir]) }
         outcome.notePeak(bytes: finalUse)
@@ -298,19 +298,35 @@ struct IntegrationGameRun {
         return wrapp
     }
 
-    /// A build that times out is still running in this process — typically an
+    /// A build that times out is still running in this process — an
     /// installer that fell back to interactive mode and is waiting for a
-    /// person. Left alone it carries on into the next game's test, with its
-    /// windows over that game's and its Wine session competing for the
-    /// machine. Kill its Wine session so the installer returns, then give the
-    /// build a moment to fail and tear down (unmount, remove the temp wrapp).
-    private static func stopTimedOutBuild(recorder: RecordingEventSubscriber) async {
-        guard let installerPath = recorder.resolvedInstaller?.exePath,
-              let tempWrapp = WrappInfo.enclosingAppBundle(of: URL(fileURLWithPath: installerPath)) else {
-            return
+    /// person, or Steam stuck in its download. Left alone it carries on into
+    /// the next game's test, with its windows over that game's, its Wine
+    /// session competing for the machine, and Steam's one-at-a-time lock
+    /// still held, which fails every later Steam build at once with
+    /// `steamInUse`. So cancel it, as a person would: the builder stops its
+    /// Wine and Steam and lets go of the lock as it unwinds. An installer's
+    /// Wine session is ended too, so an installer waiting on a dialog
+    /// returns. The test goes on only once the build has ended.
+    private static func stopTimedOutBuild(viewModel: WrappBuildViewModel, running: Task<Void, Never>,
+                                          recorder: RecordingEventSubscriber, outcome: GameOutcome) async {
+        await MainActor.run { viewModel.cancelBuild() }
+        if let installerPath = recorder.resolvedInstaller?.exePath,
+           let tempWrapp = WrappInfo.enclosingAppBundle(of: URL(fileURLWithPath: installerPath)) {
+            await Wine(wrapp: tempWrapp).server.stop()
         }
-        await Wine(wrapp: tempWrapp).server.stop()
-        _ = await recorder.waitForCompletion(timeout: 60)
+        // Stopping Steam takes up to 90 s (`SteamWrappBuilder.stopSteam`).
+        let ended = await withTaskGroup(of: Bool.self) { group in
+            group.addTask { await running.value; return true }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(300))
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+        outcome.expect(ended, "The build that timed out didn't stop within 5 minutes of being cancelled")
     }
 
     /// What the folders hold on disk together, missing ones counting nothing.

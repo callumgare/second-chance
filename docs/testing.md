@@ -211,7 +211,13 @@ go on:
 - **Steam** games go one at a time, build and launch together
   (`IntegrationStages.steam`): a wrapp holds Steam's one-wrapp-at-a-time lock
   while it runs, and a build signing in to Steam meanwhile would fail with
-  `steamInUse`. Other sources' games build alongside.
+  `steamInUse`. Other sources' games build alongside. A build the test gives
+  up on (50 minutes with neither `.completed` nor `.failed`, a backstop behind
+  the build's own timeouts) is cancelled through its view model, as a person
+  would, and the test waits for it to end: the builder stops its Wine and
+  Steam and lets go of the lock as it unwinds, so a download stuck in one
+  game doesn't fail every Steam game after it with `steamInUse` from a build
+  still running in the test host.
 - **Owned Big Fish** games go one at a time too, build and launch together
   (`IntegrationStages.bigFish`): each build signs the one test account in and
   out. Big Fish trials sign in to nothing and build alongside the rest.

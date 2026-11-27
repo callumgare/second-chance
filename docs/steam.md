@@ -468,7 +468,13 @@ window (`BuildQuestion`):
   goes back to the welcome screen with nothing reported.
 
 A build holding the lock is never offered to be quit: the person can only
-wait for it, and try again.
+wait for it, and try again. Within one process the lock is held by the
+build's token, not the process, so a second build in the same process (the
+integration tests' host) finds it held, naming its own pid, for as long as
+the first is still running. A cancelled build stops its Steam
+(`SteamExecutor.finish`) and lets go of the lock as it unwinds, which is how
+the integration tests free it from a build they've given up on
+([testing.md](testing.md#building-games-side-by-side)).
 
 A build that still fails with `steamInUse(SteamLockHolder)`, because the game
 didn't quit, ends on the error screen. That screen keeps the same order: the
