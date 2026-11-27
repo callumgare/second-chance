@@ -28,6 +28,8 @@ env:
   - SC_RUNTIME_ENV
 stores:
   installers: /Users/Shared/second-chance/installers
+shared-caches:                                # each entry, a layer, is written once and never changed
+  layers: ~/Library/Caches/SecondChance/layers  # (LayerStore's bookkeeping is hidden, so it stays the slot's)
 on-release: ./sc wine stop-all                # every Wine session the slot's user has, at a clean release
 clear: ./sc clean layers -y
 id: second-chance

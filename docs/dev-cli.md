@@ -824,6 +824,13 @@ sc) that uses sc only through its command line, and Screen Slots only through
   workspace, sharing `built-apps/`, `test-results/` and `DerivedData/sc-logs/`
   (the yaml's `shared:`). `.slot.env` goes as a secret: only the slot's user can
   read it, and it's removed at release.
+- **Layers are shared between slots** (the yaml's `shared-caches`): before a
+  run, a slot gets every [layer](wrapp-build.md#the-layer-cache) another slot
+  on that Mac has made, as APFS clones, and after it, the layers it made are
+  shared. That works because a layer's folder is never written once made: its
+  last use is kept apart, in `.used/`, which, being hidden, isn't shared. The
+  person's own layers aren't: a prefix made in a login with fonts of its own
+  names them by path in its registry.
 - **A `--bundle` outside `Bundles/`** (a port in `.local/`, which isn't sent) is
   put in the slot's home first, in `run-in-bundles/`, and the argument points
   there.
