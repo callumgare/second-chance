@@ -1,7 +1,7 @@
 import Foundation
 
 /// The repo's `.env` (see `.env.example`): local settings that aren't
-/// committed, nor synced by `--on` — the Sentry DSN the build writes into the
+/// committed — the Sentry DSN the build writes into the
 /// app, the Sentry organisation and project `sc release` uploads debug
 /// symbols to, and whether tests hide their windows on this Mac.
 ///

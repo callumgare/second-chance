@@ -131,7 +131,7 @@ struct PuppetStartCommand: AsyncParsableCommand {
                 session.ui.detail("The player has no saves for \(app.lastPathComponent) yet: starting with none.")
             }
         }
-        var puppet = PuppetSession(name: name, app: app.path, command: program, helper: helperPath, purpose: global.purpose,
+        var puppet = PuppetSession(name: name, app: app.path, command: program, helper: helperPath,
                                    started: Date(), idleMinutes: (TimeText.parseDuration(idle) ?? 600) / 60,
                                    maxMinutes: (TimeText.parseDuration(max) ?? 7200) / 60)
         puppet.debugEnvironment = debugEffect.environment.isEmpty ? nil : debugEffect.environment
@@ -142,18 +142,17 @@ struct PuppetStartCommand: AsyncParsableCommand {
 
         let label = PuppetSession.label + name
         let plist = puppet.folder.appendingPathComponent("\(label).plist")
-        var arguments = [Bundle.main.executablePath ?? CommandLine.arguments[0], "puppet", "serve", name, "--logs", "raw"]
-        if let purpose = global.purpose { arguments += ["--purpose", purpose] }
+        let arguments = [Bundle.main.executablePath ?? CommandLine.arguments[0], "puppet", "serve", name, "--logs", "raw"]
         let agent: [String: Any] = [
             "Label": label,
             "ProgramArguments": arguments,
             "WorkingDirectory": session.repo.root.path,
             // The debug switches (SECOND_CHANCE_WINEDEBUG, …) reach the wrapp
             // through the server, which launchd starts with none of ours.
-            // --debug's go too, and win: they travel over --on, as
-            // arguments do, where a shell's variables don't.
-            // SC_REPO_ROOT too: a runtime copy another tool sent has neither
-            // the project nor --on's marker for the server to find it by.
+            // --debug's go too, and win: they travel wherever the
+            // command line does, where a shell's variables don't.
+            // SC_REPO_ROOT too: a runtime copy has no project for the
+            // server to find it by.
             "EnvironmentVariables": ProcessInfo.processInfo.environment
                 .filter { $0.key.hasPrefix("SECOND_CHANCE_") && $0.key != "SECOND_CHANCE_PUPPET_DIR" }
                 .merging(debugEffect.environment) { _, debug in debug }
@@ -176,7 +175,7 @@ struct PuppetStartCommand: AsyncParsableCommand {
         let result = try await Proc.collect("/bin/launchctl", ["bootstrap", domain, plist.path])
         guard result.succeeded else {
             throw SCError("Couldn't start the session's server: \(result.error.trimmingCharacters(in: .whitespacesAndNewlines))",
-                          hints: ["Someone must be logged in to this user's GUI session (a test session: sc session list)."])
+                          hints: ["Someone must be logged in to this user's GUI session."])
         }
 
         // Until the game's helper answers with a window, or the server gives up.

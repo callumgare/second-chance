@@ -8,8 +8,9 @@ public struct SC: AsyncParsableCommand {
         abstract: "Build, run, test and release Second Chance.",
         discussion: """
         Commands that need the app build it first (incrementally); --skip-app-build \
-        uses the existing build instead. Over SSH, commands that open windows re-run \
-        themselves in the logged-in user's GUI session. See docs/dev-cli.md.
+        uses the existing build instead. sc runs where it's started: commands that open \
+        windows need a GUI session, and refuse on a screen someone is using unless given \
+        --here. See docs/dev-cli.md.
         """,
         subcommands: [
             AppCommand.self,
@@ -30,10 +31,6 @@ public struct SC: AsyncParsableCommand {
             WorktreeCommand.self,
             CleanCommand.self,
             RuntimeCommand.self,
-            InGUISessionCommand.self,
-            AttachCommand.self,
-            LeaseCommand.self,
-            SessionCommand.self,
             PuppetCommand.self,
             IconLabCommand.self,
         ]

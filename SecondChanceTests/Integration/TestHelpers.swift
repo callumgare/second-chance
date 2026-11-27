@@ -36,7 +36,7 @@ enum SystemLogReader {
 
     /// WrappPuppeteer's log, from the file it was told to keep
     /// (`SECOND_CHANCE_LOG_FILE`), as compact lines. A file, not `log show`:
-    /// a standard user (a test session's) may not read the system log, and a
+    /// a standard user (a background login's) may not read the system log, and a
     /// file is this user's alone.
     static func puppeteerLog(file: URL) -> Data {
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
@@ -473,7 +473,7 @@ enum AppPuppetRunner {
         // WrappPuppeteer warns (a splash screen it no longer recognises is
         // only seen there), or always with `--keep-recordings`.
         // WrappPuppeteer's whole log, as a file: the system log isn't
-        // readable by a standard user, as a test session's is.
+        // readable by a standard user, as a background login's often is.
         let puppeteerLogFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("wrapp-puppeteer-log-\(UUID().uuidString).log")
         defer { try? FileManager.default.removeItem(at: puppeteerLogFile) }

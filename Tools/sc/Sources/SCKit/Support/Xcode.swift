@@ -52,7 +52,7 @@ struct Xcode {
     private func refuseInRuntimeCopy(_ what: String) throws {
         guard repo.isRuntimeCopy else { return }
         throw SCError("This is a copy made to run in, with no sources, so it can't \(what).",
-                      hints: ["Build in the checkout it came from (sc runtime prepare, or sc --on), which sends that build here."])
+                      hints: ["Build in the checkout it came from (sc runtime prepare), and send that build here."])
     }
 
     /// Build Second Chance.app (and WrappTemplate.app inside it, WrappPuppeteer
@@ -105,7 +105,7 @@ struct Xcode {
         guard repo.isRuntimeCopy else { return testArguments }
         guard let xctestrun = repo.xctestrun else {
             throw SCError("This copy has no test build to run (no .xctestrun in \(repo.display(repo.derivedData))/Build/Products).",
-                          hints: ["Run it with sc --on from the Mac with the checkout, which builds for testing there and sends it."])
+                          hints: ["Build for testing in the checkout it came from (sc runtime prepare), and send that build here."])
         }
         return ["-xctestrun", xctestrun.path, "-destination", Self.destination]
     }

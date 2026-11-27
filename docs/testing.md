@@ -25,13 +25,15 @@ why. Where the repo's `.env` sets `SECOND_CHANCE_HIDE_TEST_UI=1`,
 `sc test unit` and `sc test integration` pass it on and the host also opens no
 build windows and stays out of the Dock and the foreground — a log window a
 test opens is built but never put on screen — so a run doesn't take over a Mac
-someone is using. Leave it unset on a test Mac or in a test account: there the
-windows show, which helps explain a failure. `.env` isn't synced by `--on`, so
-each Mac (and each account) keeps its own. A game an integration test launches
-still comes to the front either way, so a long run belongs in a test account,
-a background login with a screen of its own
+someone is using. Leave it unset on a test Mac: there the windows show, which
+helps explain a failure. `.env` stays with its checkout, so each Mac (and each
+user) keeps its own; a [runtime copy](dev-cli.md#runtime-copies) gets
+`SECOND_CHANCE_HIDE_TEST_UI=1` in its `.slot.env`. A game an integration test
+launches still comes to the front either way, so a long run belongs in a
+background login with a screen of its own, a Screen Slots slot, through
+`./run-in`
 ([CONTRIBUTING](../CONTRIBUTING.md#running-integration-tests-without-losing-your-mac),
-[dev-cli.md](dev-cli.md#test-sessions)).
+[dev-cli.md](dev-cli.md#run-in)).
 
 For the repo-wide conventions see `AGENTS.md`; for the build flow these tests
 exercise, see [wrapp-build.md](wrapp-build.md).
@@ -86,8 +88,8 @@ build failure. AGENTS.md's *Build, Run, Test* section has the full story.
 # Build here, launch in a tart VM (another macOS version, say)
 ./run-in vm sc-sequoia -- test integration ghost-dogs
 
-# Split the run between other Macs' test sessions, as many shards on each as it takes
-./sc test integration --shard-on <host>:<path>,<host2>:<path>
+# Split the run between background logins (slots), on this Mac and another
+./run-in shards 3 --host <host> --host <host2> --purpose "Full run" -- test integration
 ```
 
 Other options: `--logs collapsed|full|raw` for how output is shown,
@@ -349,14 +351,14 @@ input is the file in its edition's folder named `<input>.<anything>`.
   beside it under any other name, which only matters to a person. Stay Tuned
   keeps its full disc and a cut-down copy that builds faster, and
   `disc-1.iso` links to whichever a run should use. A link that leads
-  nowhere counts as no file. `--on` sends links as links.
+  nowhere counts as no file.
 - **Extras**: what no build reads — guides, manuals, anything kept with a
   game — goes in `<bundle id>/extras/`, and what belongs to no bundle yet
   (a game with no bundle, a loose script) in `unbundled/`.
 - **Nothing per checkout**: a checkout has no `installers/` of its own, so
-  every checkout and test user on a Mac reads the one store. `sc session add`
-  makes it, writable by every user, and `--on` sends this Mac's store to the
-  other Mac's ([dev-cli.md](dev-cli.md#gui-session-and-remote-macs)).
+  every checkout and user on a Mac reads the one store, writable by every
+  user. A Screen Slots slot reads its Mac's store as a store of its project
+  (`screen-slots.yaml`'s `stores`), which Screen Slots fills on another Mac.
 - **`sc installers list`** shows which editions' installers are all there.
 
 Each game runs the **real** build flow — real Wine/ScummVM install, real file
@@ -401,110 +403,12 @@ copies — and asserts on the events the flow publishes:
 code between types, every `bus.publish` has to move with it, or the flow still
 succeeds while the test sees nothing.
 
-#### Sharding a run across Macs
-
-`--shard-on <host>[:<path>][,…]` splits a run into shards, as many on each Mac
-as it takes ([below](#how-many-shards-a-mac-runs)), each run in a
-[test session](dev-cli.md#test-sessions) there, and gathers their
-results into one table (`ShardCoordinator`, in `Tools/sc`). Nothing runs on
-the Mac it's typed on, which only coordinates:
-
-1. **It claims free test sessions on each Mac**, one per shard it runs
-   there (`sc --on <host>:<path> session claim --json`, one claim at a
-   time), never one you already hold for other work, and lists the installers
-   in that Mac's [installers store](#the-installers-store). A Mac
-   with no free session is left out, with a warning; one with fewer than it
-   takes runs what it got, with a warning.
-2. **It hands out the games** (`ShardPlan.assign`): the biggest builds first
-   (the sizes this Mac has recorded in `test-results/integration-sizes.json`,
-   else a disc's worth per disc), each to the least loaded Mac that can run
-   it, which with sizes alike goes round-robin. Each session is a slot of
-   its own, so a Mac running two shards gets two shares. A disc game, or a Her
-   download, goes to a Mac that has its installers, or else to one this Mac's
-   own will be copied to, as every `--on` sync sends them. A game no Mac can
-   run is a `no Mac` row, never dropped silently. Steam, Big Fish and download
-   games need no installers. A game's Steam and owned Big Fish tests are
-   handed out apart from its other sources' (`ShardPlan.split`), and all of
-   them go to one shard, the one the first went to (`Game.signsIn`): each
-   signs in to one shared account, which a run takes a game at a time, and
-   two sessions signing in to it at once would sign each other out. The
-   rest balance around them. That shard's session needs the Steam sign-in
-   and `.env`, which `--on` doesn't send. A shard handed more than one set
-   of sources makes a run for each, one after another (`ShardPlan.runs`),
-   each with its own results file.
-3. **Each shard is today's run**,
-   `sc --on <user>@<host>:<path> test integration <its games>`, with the
-   options given here (`--source`, `--refresh-wrapp`, `--build-concurrency`,
-   …) and always `--skip-app-build`: the coordinator builds the app for
-   testing here first (unless given `--skip-app-build` itself), and each
-   session's checkout gets that build by the sync, since a test user has no
-   signing certificate to build it with. Every shard runs side by side;
-   within one, games build side by side and launch one at a time, as ever,
-   except that a shard sharing its Mac builds one at a time
-   (`--build-concurrency 1`, unless given here). The terminal
-   shows each shard's `▸` lines, prefixed with its session (`<user>@<mac>`); each
-   shard's full output is kept in `DerivedData/sc-logs/`.
-4. **Each shard writes its rows** (`--results-json`, a `ShardResult`) into
-   its checkout's `test-results/`, and the coordinator reads them back over
-   SSH into one table whose first column names each row's session
-   (`ShardReport.merge`).
-   The run fails if any game failed, any shard failed, or any game couldn't
-   be run.
-5. **It releases every session it claimed**, whether the run passed, failed
-   or was stopped. After Ctrl-C it first stops each shard's run there
-   (`attach --stop`), which would otherwise carry on, as any GUI-session run
-   does when its connection goes.
-
-A shard that ends without writing its results (ssh failed, the session was
-lost, the app wouldn't build there) is an infrastructure failure: its games
-show as `infra failed`, with the reason and the end of its output. Nothing is
-retried, whether it failed that way or a test failed. The `.xcresult` and
-HTML report stay on the Mac that ran the shard, at the path the hints give.
-
-**Naming the sessions: `--shard <sessions>`** in place of `--shard-on`, a
-comma-separated list of test sessions, `<user>` for this Mac's and
-`<user>@<host>` for another's, either ending `:<path>` for its checkout there
-(default as `--on`'s):
-
-```sh
-./sc test integration --shard second-chance-testing-1,second-chance-testing-4@<host>,second-chance-testing-5@<host>
-```
-
-It claims exactly those, by name, and runs a shard in each; one that can't be
-claimed (someone else holds it, it isn't logged in) is left out with a
-warning. Shards that share a Mac build a game at a time, as below.
-
-**This Mac's sessions are handled here,** with or without `--shard`: claimed
-and released through `session claim`'s and `session release`'s own functions
-(`SessionClaimCommand.claim`, `ScreenLease.releaseTaken`), its installers
-read from its own store, and its cores counted here, so SSH to this Mac as
-yourself needn't work; only its test users are reached over SSH, as
-`<user>@localhost`. Another Mac's are claimed and released by those commands
-run there (`--on`), where its pool and leases are.
-
-##### How many shards a Mac runs
-
-**One per four performance cores** (`ShardCoordinator.shardCount`, read over
-SSH from `hw.perflevel0.physicalcpu`), or as many as `--shards-per-mac <n>`
-says, as far as the Mac has free test sessions. On an M1 Max (8 performance
-cores), launch-and-quit runs from up to four sessions at once each took as
-long as one alone, and from six on each took 1.5–3 times as long, every one
-still passing ([measured](historical-plans/2026-11-06-puppet-toolkit.md#outcome)):
-about one launch per two performance cores, a build counting as a launch. A
-shard sharing its Mac builds and launches a game at a time, two of that
-budget, so a Mac takes one shard per four cores: two on an 8-core Mac, one
-on a 6-core one. A Mac whose cores can't be read gets one.
-
-Shards on one Mac don't know of each other: each sizes its builds by the
-disk free when it starts, and each run's load check counts the other's Wine
-as load. Keep `--shards-per-mac` within the budget, and watch the disk when
-a Mac has little free.
-
 #### Planning shards for another tool
 
-The pieces `--shard` uses are commands of their own, for running shards
-with something other than sc's own test sessions (another tool that hands
-out background logins, by hand):
+sc doesn't run shards itself: where each runs is another tool's business
+(`./run-in shards`, [below](#sharded-runs-in-slots), or by hand). It gives
+the pieces, as commands of their own (`ShardPlanner`, `ShardReport`, in
+`Tools/sc`):
 
 ```bash
 # Which games each slot runs; :steam marks one with a Steam sign-in. Runs nothing.
@@ -515,11 +419,25 @@ out background logins, by hand):
 ./sc test results merge --plan plan.json --result slot-1=slot-1.json --result slot-2=slot-2.json
 ```
 
-The plan hands out games as `--shard` does, the biggest builds first, but
-every slot is taken to have this Mac's installers (whatever runs the shards
-fills each Mac's store), Steam games go only to slots marked `:steam`, and
-every game that signs in to an account goes to one slot. A slot with
-several runs in the plan takes its `--result` files in that order.
+The plan (`ShardPlan.assign`) hands out the biggest builds first (the sizes
+this Mac has recorded in `test-results/integration-sizes.json`, else a disc's
+worth per disc), each to the least loaded slot, which with sizes alike goes
+round-robin. Every slot is taken to have this Mac's installers (whatever runs
+the shards fills each Mac's store); a game none can run is a `no Mac` row,
+never dropped. Steam games go only to slots marked `:steam`. A game's Steam
+and owned Big Fish tests are handed out apart from its other sources'
+(`ShardPlan.split`), and all of them go to one slot (`Game.signsIn`): each
+signs in to one shared account, which a run takes a game at a time, and two
+slots signing in to it at once would sign each other out. A slot handed more
+than one set of sources makes a run for each, one after another
+(`ShardPlan.runs`), each with its own results file, and takes its `--result`
+files in that order.
+
+`sc test results merge` makes one table whose first column names each row's
+slot (`ShardReport.merge`). The run fails if any game failed, any run failed,
+or any game couldn't be run. A run with no results file (it never ran, or
+stopped before reporting) is an infrastructure failure: its games show as
+`infra failed`. Nothing is retried.
 
 #### Sharded runs in slots
 
@@ -527,7 +445,7 @@ several runs in the plan takes its `--result` files in that order.
 ([dev-cli.md](dev-cli.md#run-in)):
 
 ```bash
-./run-in shards 3 --host meeka --host kiya --purpose "Full run" -- test integration --source disk,steam
+./run-in shards 3 --host <host> --host <host2> --purpose "Full run" -- test integration --source disk,steam
 ```
 
 It takes as many slots as each Mac has room for (one for each 4
@@ -743,7 +661,7 @@ does it kill straight away.
 
 **It goes when the test that started it goes.** Started through
 LaunchServices, WrappPuppeteer's parent is launchd, not the test, so stopping
-a run (`sc attach --stop`, Ctrl-C) or a crashed test host used to leave it —
+a run (Ctrl-C) or a crashed test host used to leave it —
 and the wrapp it was driving, Steam and all — running. The test passes
 `--parent-pid <its own pid>`, and WrappPuppeteer kills what it launched and
 exits once that process has gone.
@@ -821,7 +739,7 @@ re-clicks on Exit are for a game too busy to see a click, not for this.
 To see the check catch it, switch the cursor lock off for the wrapps the test
 starts — they are launched through Launch Services, so it goes in the GUI
 session's launchd environment, `launchctl setenv SECOND_CHANCE_CURSOR_LOCK 0`
-(through `sc in-gui-session` over SSH), and `launchctl unsetenv` afterwards —
+(run in that login, not over SSH), and `launchctl unsetenv` afterwards —
 and test a DirectDraw game.
 
 Each click shows a blue ring where it landed (the click itself is the game's;
@@ -1315,7 +1233,7 @@ once and no close dialog, 7 of the 18 fail, each where it should
 
 ### Muted
 
-**Whatever a test runs is muted**, so a test session's games and installers
+**Whatever a test runs is muted**, so a background login's games and installers
 aren't heard over the Mac's speakers, which every login on a Mac shares.
 `sc test integration` gives the test host `SECOND_CHANCE_MUTE=1`, which the
 builds' Wine programs inherit and the test passes on to WrappPuppeteer;
@@ -1521,9 +1439,9 @@ launchd starts one again when it's next wanted; a reboot clears them too.
 of suites or games and the totals: tests for a unit run, games for an
 integration run (the result bundle counts test functions, and every game is
 an argument of one). Per-run logs and WrappPuppeteer output are
-attached to the test case inside the `.xcresult`. A sharded run's results and
-reports stay on the Macs that ran each shard
-([Sharding a run across Macs](#sharding-a-run-across-macs)).
+attached to the test case inside the `.xcresult`. A sharded run's result
+bundles and reports stay where each shard ran
+([Planning shards for another tool](#planning-shards-for-another-tool)).
 
 ## Test fixtures (`TestFixtures/`)
 

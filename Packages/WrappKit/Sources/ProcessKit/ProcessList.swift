@@ -44,7 +44,7 @@ nonisolated public struct ProcessList: Sendable {
         }
 
         /// Whether it runs as the same user as this process. A Mac can have
-        /// several users logged in at once (a test user in the background, say),
+        /// several users logged in at once (another user's background login, say),
         /// each running games of their own: those are never this process's
         /// game, its Wine, or a sign its launch is progressing.
         public var isMine: Bool { uid.map { $0 == getuid() } ?? true }

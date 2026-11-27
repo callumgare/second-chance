@@ -72,8 +72,6 @@ struct RuntimeTests {
         try fm.createDirectory(at: root.appendingPathComponent("Tools/sc"), withIntermediateDirectories: true)
         try "// swift-tools-version:6.0\n".write(to: root.appendingPathComponent("Tools/sc/Package.swift"), atomically: true, encoding: .utf8)
         #expect(!Repo(root: root).isRuntimeCopy)
-        try "".write(to: root.appendingPathComponent(Repo.runtimeMarker), atomically: true, encoding: .utf8)
-        #expect(Repo(root: root).isRuntimeCopy)
     }
 }
 
@@ -112,13 +110,14 @@ struct SteamCopySignInTests {
         #expect(throws: SCError.self) { try Repo.locate(from: folder) }
     }
 
-    @Test("A runtime copy is found by its marker from a folder inside it")
+    @Test("A runtime copy is found by its staged sc from a folder inside it")
     func copyByMarker() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-locate-\(UUID().uuidString)")
         let inside = root.appendingPathComponent("built-apps")
         try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        FileManager.default.createFile(atPath: root.appendingPathComponent(Repo.runtimeMarker).path, contents: Data())
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(".sc"), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: root.appendingPathComponent(Repo.stagedExecutable).path, contents: Data())
         #expect(try Repo.locate(from: inside).root.resolvingSymlinksInPath() == root.resolvingSymlinksInPath())
     }
 }

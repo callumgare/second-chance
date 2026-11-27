@@ -1,9 +1,11 @@
 # Keeping a screen you hold clean
 
-A screen you hold is a claimed test account's, or a console screen you agreed and
-leased (AGENTS.md, "Where to run what takes the screen"). A test account's screen
-is its own, so prompts there disturb nobody else, but they still break your
-captures and input.
+A screen you hold is a slot you claimed in Screen Slots, or a console screen you
+agreed and claimed (AGENTS.md, "Where to run what takes the screen"). A slot's
+screen is its own, so prompts there disturb nobody else, but they still break your
+captures and input. Screen Slots cleans a slot when it's released (its runs
+stopped, its apps quit), but not its home: saves and settings a previous holder
+left can still be there.
 
 **What clutters it, and what that breaks.** A port's checks and the integration
 tests capture the screen and send input to the program, so anything else on it
@@ -22,7 +24,7 @@ They take the focus, so input meant for the game goes astray. They cover the gam
 so a click or OCR hits them instead. And they end up in pictures: noise for the
 agent, and a tainted needle or recording for a test.
 
-**What the user allows** (2026-11-05): while you hold the screen (your lease, or a
+**What the user allows** (2026-11-05): while you hold the screen (your claim, or a
 run you started), you may:
 
 - dismiss or answer notifications, alerts and prompts;
@@ -36,8 +38,8 @@ Two conditions:
 1. **Put every change back when you finish.** Note each one in the porting log
    ("Screen changes") as you make it, so it gets undone even if the session ends
    early.
-2. **Leave everything alone during someone else's lease.** Message them instead:
-   they may be relying on the state you'd change.
+2. **Leave everything alone on a screen someone else holds.** Message them
+   instead: they may be relying on the state you'd change.
 
 **Answering permission prompts:**
 
@@ -50,52 +52,38 @@ Two conditions:
 
 ## Finding what's in the way
 
-Without a lease (it's only looking):
+Screen Slots' tools see a slot's whole screen, as macOS does, with no grant of
+your own (name the slot in each call). Looking needs no claim:
 
-- **A screenshot:** `./sc session screenshot [<user>] --on <host> --out <png>`, through
-  that account's Peekaboo, which needs its Screen Recording grant: `sc session setup
-  --task peekaboo <user> --on <host>` gives it, the person flipping the switch, once per
-  account. Shrink it before reading (`sips -Z 1200`). A program's own windows need no
-  grant: `sc puppet`'s captures see them.
-- **Every window, with its owner and layer.** `peekaboo window list --json` through
-  the bridge host, in an account where Peekaboo.app runs and is granted (which one, on this
-  setup: `.local/AGENTS.md`):
-
-  ```sh
-  ssh <host> 'PEEKABOO_BRIDGE_SOCKET="$HOME/Library/Application Support/Peekaboo/bridge.sock" peekaboo window list --json'
-  ```
-
-  Windows of `NotificationCenter`, `UserNotificationCenter`, `SecurityAgent` and
+- **A screenshot:** `screenshot`; `zoom` for a part of it at full size. A
+  program's own windows also show in `sc puppet`'s captures (`./run-in puppet
+  shot`).
+- **Every window, with its owner and layer:** `windows`. Windows of
+  `NotificationCenter`, `UserNotificationCenter`, `SecurityAgent` and
   `CoreServicesUIAgent` (the Gatekeeper panels) are the usual intruders.
-- **System alerts and permission prompts:** `peekaboo dialog list`. It's
-  background and read-only, and finds alerts owned by `UserNotificationCenter` and
-  `SecurityAgent`.
+- **System alerts and permission prompts, and their buttons:** `elements` or
+  `window_state` (named controls, once Accessibility is allowed for slots), or
+  `text` for the words on screen and where they are.
 
 ## Clearing it
 
 These need the screen to be yours.
 
-- **System alerts and permission prompts:**
-  `peekaboo dialog click --button "Don't Allow"` (or the button you mean). It
-  presses through Accessibility in the background, never taking the focus, and
-  checks the alert went.
-- **Notification banners:** their close button, through Peekaboo, with
-  `see --app NotificationCenter --json`, then `click --on <elem>` on the
-  "Close" or "Clear" element. *Not yet verified, 2026-11-05: verify on the next
-  clean screen, and correct this line.* The fallback is Do Not Disturb (below),
-  which stops new ones.
+- **System alerts and permission prompts:** `act_on_element` on the button you
+  mean ("Don't Allow"), or `act` with `at_text`. Check with `windows` that the
+  alert went.
+- **Notification banners:** their "Close" or "Clear" button, the same way. The
+  fallback is Do Not Disturb (below), which stops new ones.
 - **Do Not Disturb while you work.** It stops new banners covering the game.
-  - **Ways to switch it on:** Control Center's Focus menu, driven with Peekaboo
-    (`menubar`); or a Shortcuts shortcut run with `shortcuts run "<name>"`, if the
-    user makes one.
+  - **Ways to switch it on:** Control Center's Focus menu, driven with `act`; or
+    a Shortcuts shortcut run in the slot (`run`, `shortcuts run "<name>"`), if
+    the user makes one.
   - **Note in the log whether it was on before,** and put it back.
-  - *Not yet verified: write down the exact command that works on the test Mac's macOS 26
-    when it's first done.*
 - **An app's notifications.** In System Settings → Notifications, switch an app
   that keeps interrupting (a login item's "background activity" notice, say) to
   "None". Note it, and switch it back.
-- **Windows in the way.** Hide the app (`peekaboo app hide --app <name>`), or
-  minimise the window. Don't quit the user's apps; hide them.
+- **Windows in the way.** Hide the app, or minimise the window. Don't quit the
+  user's apps; hide them.
 - **The Dock and the menu bar.** Over a fullscreen game they're hidden already.
   For a windowed one, captures from the in-process helper are of the game window
   alone, so they don't matter there.
@@ -103,9 +91,9 @@ These need the screen to be yours.
 ## Checking it's clean, and putting it back
 
 - **Before a capture that matters** (a needle, a reference shot, a recording), look
-  once: `window list` shows only the program and the expected system windows.
+  once: `windows` shows only the program and the expected system windows.
 - **When you finish:**
   - undo every change in the log's "Screen changes", in reverse;
   - check with a screenshot that the screen is as you found it, apart from what you
     were asked to leave;
-  - release the lease.
+  - release the slot (`./run-in release`, or Screen Slots' `release`).

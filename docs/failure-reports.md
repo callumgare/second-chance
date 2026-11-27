@@ -446,8 +446,8 @@ handler VS Code started after that crashed within a second of starting, and
 from then on every crash in VS Code's process tree waited, a one-line C
 segfault included, until VS Code was quit. A steady stream of
 `chrome_crashpad_handler` reports in `~/Library/Logs/DiagnosticReports` is the
-sign. Run crash tests from Terminal, or with `launchctl submit` or
-`./sc in-gui-session`, which start the process outside VS Code. Players start
+sign. Run crash tests from Terminal, with `launchctl submit`, or in a
+background login (`./run-in`), which start the process outside VS Code. Players start
 wrapps from the Finder, so they never inherit VS Code's handler.
 
 `CrashMarker.install(in:)` comes later, once the process knows its log folder.

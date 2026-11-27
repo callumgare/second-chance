@@ -94,7 +94,7 @@ struct InstallersStoreTests {
 
 struct SharedFoldersTests {
     @Test func everySharedFolderIsUnderOneRoot() {
-        for folder in [SharedFolders.pool, SharedFolders.installers, SharedFolders.engines, SharedFolders.leases] {
+        for folder in [SharedFolders.installers, SharedFolders.engines] {
             #expect(folder.deletingLastPathComponent().path == SharedFolders.root.path)
         }
         #expect(InstallersStore.defaultRoot == SharedFolders.installers)

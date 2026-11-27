@@ -6,7 +6,7 @@ import Vision
 
 /// A program run for an agent to drive by hand (`sc puppet`): a wrapp started
 /// in this user's GUI session with the in-process helper armed, a server that
-/// holds the screen lease and stops it when it's idle, and files the commands
+/// stops it when it's idle, and files the commands
 /// share. See docs/dev-cli.md#puppet-sessions.
 struct PuppetSession: Codable {
     var name: String
@@ -17,7 +17,6 @@ struct PuppetSession: Codable {
     var command: [String]?
     /// The in-process helper inserted into `command`.
     var helper: String?
-    var purpose: String?
     var started: Date
     var idleMinutes: Double
     var maxMinutes: Double

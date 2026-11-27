@@ -253,30 +253,6 @@ struct TestIntegrationCommand: AsyncParsableCommand {
     ))
     var games: [String] = []
 
-    @Option(help: ArgumentHelp(
-        "Split the run into shards, one per Mac, each run in a test session claimed there: <host>[:<path>], comma-separated.",
-        discussion: "Each Mac gets the games whose installers it has, the biggest builds first; the results come back as one table "
-            + "naming each row's Mac and session, and the sessions are released at the end (docs/testing.md#sharding-a-run-across-macs).",
-        valueName: "hosts"
-    ))
-    var shardOn: String?
-
-    @Option(help: ArgumentHelp(
-        "Split the run into shards, one in each of these test sessions: <user> (this Mac's) or <user>@<host>, comma-separated.",
-        discussion: "A session may end :<path> for its checkout there (default as --on's). Each is claimed by name; shards "
-            + "sharing a Mac build a game at a time (docs/testing.md#sharding-a-run-across-macs).",
-        valueName: "sessions"
-    ))
-    var shard: String?
-
-    @Option(help: ArgumentHelp(
-        "With --shard-on, how many shards each Mac runs at once. Default: one per four of its performance cores.",
-        discussion: "A shard builds and launches one game at a time when its Mac runs several "
-            + "(docs/testing.md#sharding-a-run-across-macs).",
-        valueName: "n"
-    ))
-    var shardsPerMac: Int?
-
     @Flag(help: ArgumentHelp(
         "Print which games each --slot runs, as JSON, and run nothing.",
         discussion: "For running the shards with another tool: each slot's runs (games and sources, one sc test integration "
@@ -299,34 +275,14 @@ struct TestIntegrationCommand: AsyncParsableCommand {
     func validate() throws {
         if planShards {
             guard !slots.isEmpty else { throw ValidationError("--plan-shards needs at least one --slot.") }
-            guard shard == nil, shardOn == nil, resultsJSON == nil, integration.launcher == nil else {
-                throw ValidationError("--plan-shards runs nothing: it doesn't go with --shard, --shard-on, --results-json or --launcher.")
+            guard resultsJSON == nil, integration.launcher == nil else {
+                throw ValidationError("--plan-shards runs nothing: it doesn't go with --results-json or --launcher.")
             }
             let names = slots.map { Self.parseSlot($0).name }
             if Set(names).count != names.count { throw ValidationError("--slot names a slot twice.") }
             return
         }
         if !slots.isEmpty { throw ValidationError("--slot goes with --plan-shards.") }
-        if shard != nil, shardOn != nil {
-            throw ValidationError("--shard names the sessions and --shard-on the Macs: give one or the other.")
-        }
-        if let shardsPerMac {
-            guard shardOn != nil else { throw ValidationError("--shards-per-mac goes with --shard-on.") }
-            guard shardsPerMac >= 1 else { throw ValidationError("--shards-per-mac must be at least 1.") }
-        }
-        if let shard {
-            let sessions = ShardCoordinator.parseMacs(shard)
-            if sessions.isEmpty { throw ValidationError("--shard needs at least one test session.") }
-            if Set(sessions.map { $0.split(separator: ":").first.map(String.init) ?? $0 }).count != sessions.count {
-                throw ValidationError("--shard names a session twice.")
-            }
-        }
-        let sharding = shardOn ?? shard
-        guard let sharding else { return }
-        if shardOn != nil, ShardCoordinator.parseMacs(sharding).isEmpty { throw ValidationError("--shard-on needs at least one Mac.") }
-        let flag = shardOn != nil ? "--shard-on" : "--shard"
-        if integration.launcher != nil { throw ValidationError("\(flag) and --launcher can't be combined.") }
-        if resultsJSON != nil { throw ValidationError("\(flag) and --results-json can't be combined: a shard doesn't shard again.") }
     }
 
     /// `--slot`'s `name[:steam]`.
@@ -339,26 +295,13 @@ struct TestIntegrationCommand: AsyncParsableCommand {
         let games = try TestCommandSupport.resolve(self.games, ui: session.ui)
         if planShards {
             // Every slot reads this Mac's installers store, or one filled from it.
-            let installers = ShardCoordinator.installerKeys(in: session.repo)
+            let installers = ShardPlan.installerKeys(in: session.repo)
             let slots = self.slots.map(Self.parseSlot).map { ShardPlan.Slot(name: $0.name, has: installers, steam: $0.steam) }
             let plan = try ShardPlanner.plan(games: games.isEmpty ? Catalog.games : games, sources: integration.sources,
                                              slots: slots, sentFromHere: installers, repo: session.repo)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             session.ui.result(String(decoding: try encoder.encode(plan.file(slots: slots)), as: UTF8.self))
-            return
-        }
-        if shardOn != nil || shard != nil {
-            // Nothing runs here, so it needs no screen; but every shard runs
-            // this Mac's test build, which a test user couldn't sign.
-            try TestCommandSupport.requireTools()
-            try await TestRunner(session: session).xcode.ensureTestBuild(appBuild)
-            let coordinator = ShardCoordinator(session: session, sources: integration.sources,
-                                               forwarded: ShardCoordinator.forwardedOptions(integration),
-                                               macs: ShardCoordinator.parseMacs(shardOn ?? ""), shardsPerMac: shardsPerMac,
-                                               sessions: ShardCoordinator.parseMacs(shard ?? ""),
-                                               buildConcurrencyGiven: integration.buildConcurrency != nil)
-            try await coordinator.run(games: games, stamp: UI.timestamp())
             return
         }
         try await GUISession.ensure(session, need: integration.screenNeed)
@@ -407,7 +350,7 @@ enum TestCommandSupport {
         return game
     }
 
-    /// What a shard reports to the coordinator (`--results-json`).
+    /// What a shard reports to whoever runs it (`--results-json`).
     static func writeShardResult(_ run: TestRun, to path: String, repo: Repo) throws {
         let url = URL(fileURLWithPath: path, relativeTo: repo.root).standardizedFileURL
         let failures = (run.summary?.testFailures ?? []).map { "\($0.testName)\($0.failureText.map { ": \($0)" } ?? "")" }

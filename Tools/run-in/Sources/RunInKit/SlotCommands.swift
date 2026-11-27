@@ -245,7 +245,7 @@ struct SlotCommand: ParsableCommand {
 
     @OptionGroup var claim: ClaimOptions
 
-    @Argument(help: ArgumentHelp("The slot, as slot-1 or slot-1@kiya.", valueName: "slot"))
+    @Argument(help: ArgumentHelp("The slot, as slot-1 or slot-1@other-mac.", valueName: "slot"))
     var name: String?
 
     @Argument(parsing: .postTerminator, help: ArgumentHelp("The sc command, after --.", valueName: "sc-argument"))

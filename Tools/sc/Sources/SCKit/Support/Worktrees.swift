@@ -6,7 +6,7 @@ import Foundation
 enum Worktrees {
     /// Where `sc worktree add` makes them: inside the main checkout, under
     /// `.claude` (ignored), where Claude Code makes its own, so both kinds
-    /// are found, synced (left out of `--on`'s sync) and removed alike.
+    /// are found and removed alike.
     static let directory = ".claude/worktrees"
 
     /// Ignored files a worktree reads from the main checkout's, as links:
@@ -240,8 +240,7 @@ enum Worktrees {
         return path.hasSuffix("/") ? path : path + "/"
     }
 
-    /// The linked paths that are links in `root`: what `--on`'s sync must
-    /// leave out, as a link to this Mac's files means nothing on another.
+    /// The linked paths that are links in `root`.
     static func links(in root: URL) -> [(name: String, target: URL)] {
         linked.compactMap { name in
             let url = root.appendingPathComponent(name)

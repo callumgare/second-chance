@@ -203,3 +203,21 @@ enum Proc {
         }
     }
 }
+
+/// What the kernel says about a process.
+enum ProcessFacts {
+    static func info(_ pid: pid_t) -> kinfo_proc? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        return info
+    }
+
+    /// Seconds since 1970 when the process started.
+    static func startTime(of pid: pid_t) -> Double? {
+        guard let info = info(pid) else { return nil }
+        let start = info.kp_proc.p_un.__p_starttime
+        return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
+    }
+}

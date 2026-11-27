@@ -417,7 +417,7 @@ static BOOL installReplacements(void) {
     gWineWillResize = replaceOwnMethod(window, needed[11].selector, (IMP)willResizeKeepingSmaller);
     gWineWillStartLiveResize = replaceOwnMethod(window, needed[12].selector, (IMP)willStartLiveResizeKeepingSmaller);
     gWineDidEndLiveResize = replaceOwnMethod(window, needed[13].selector, (IMP)didEndLiveResizeKeepingSmaller);
-    // virtual_pointer.m, armed in a test session, already wraps the pointer
+    // virtual_pointer.m, armed in a background login, already wraps the pointer
     // Wine reads, and moves it through scaledPictureWindowMouseLocation.
     if (!virtualPointerWrapsMouseLocation()) {
         gMouseLocation = method_setImplementation(class_getClassMethod([NSEvent class], @selector(mouseLocation)),

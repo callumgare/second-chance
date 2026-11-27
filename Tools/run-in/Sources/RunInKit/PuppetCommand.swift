@@ -21,7 +21,7 @@ struct PuppetCommand: ParsableCommand {
 
     @OptionGroup var claim: ClaimOptions
 
-    @Option(help: ArgumentHelp("The slot, as slot-1 or slot-1@kiya.", valueName: "slot"))
+    @Option(help: ArgumentHelp("The slot, as slot-1 or slot-1@other-mac.", valueName: "slot"))
     var slot: String?
 
     @Argument(parsing: .captureForPassthrough, help: ArgumentHelp("The puppet verb and its arguments, as for sc puppet.", valueName: "verb"))

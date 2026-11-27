@@ -183,8 +183,8 @@ public enum UIStateShots {
         // for an app that hasn't finished launching through its own run
         // loop; this one is still honoured as an app starts up.
         NSApp.activate(ignoringOtherApps: true)
-        // A login that isn't on the console, as a test session isn't
-        // (docs/dev-cli.md#test-sessions), never calls a window visible,
+        // A login that isn't on the console, as a background login isn't
+        // (docs/dev-cli.md#run-in), never calls a window visible,
         // though it draws it and ScreenCaptureKit captures it: there, being
         // key is the sign it's up.
         let onConsole = isOnConsole()

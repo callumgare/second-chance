@@ -6,7 +6,14 @@ first case below is enough for the outbox alone). Nothing today is blocked
 without it: each case below has a workaround. But each workaround is a
 special case of its own, and they add up.
 
-It builds on `--on` as it is now ([dev-cli.md](../dev-cli.md#gui-session-and-remote-macs)):
+> **Post-implementation note (2026-11-27, Claude, while removing `--on`):**
+> `sc --on`, the GUI-session re-run, `sc attach`, test sessions and the screen
+> lease this plan builds on are gone from sc. Running sc elsewhere is now
+> `./run-in` with Screen Slots ([dev-cli.md](../dev-cli.md#run-in)), so what
+> follows describes a design for code that no longer exists; whoever takes it up
+> starts from `./run-in` and Screen Slots instead.
+
+It built on `--on` as it was then:
 the runtime copy synced to the other Mac, one `ssh` running `./sc` there with
 `SC_LEASE_HOLDER` (and `SC_AGENT_SESSIONS`) on its command line, the re-run in
 the GUI session as a LaunchAgent that outlives the connection, and

@@ -735,7 +735,7 @@ in-process helpers load into it, and the system disk as `SharedSupport/basilisk/
       The cover comes off at the frame after one that saw it, as the frame
       in hand may have been taken a moment before; or two seconds after its
       window came up, so a program that draws little isn't left black.
-      Measured with Ingenious in a test session: the Finder in front 2.4 s
+      Measured with Ingenious in a background login: the Finder in front 2.4 s
       after Basilisk II starts, Ingenious in front 3.1–3.6 s, its window
       marked visible 0.1 s before it paints its black screen, uncovered at
       3.5–4.1 s, 0.1–0.5 s after its window came up, on its first picture.
@@ -865,10 +865,11 @@ Only a version whose package names its `prepared` hash can be stored.
   prepared, and is left.
 
 **Where `/Users/Shared/second-chance/engines` is there**, the store is that folder,
-shared by every user, so a test account or a background login doesn't fetch and
-prepare every engine again (`EngineStore.standardRoot`). It's made by the first build
-on a Mac with test users (one with a pool file, `/Users/Shared/second-chance/pool`,
-from `sc session add`), and used from then on whatever made it. It's made with an inheriting ACL that lets every user
+shared by every user, so another user's background login (a Screen Slots slot)
+doesn't fetch and prepare every engine again (`EngineStore.standardRoot`). Nothing
+makes it on its own: `sc engine fetch --shared` makes it (or a host that wants one
+can, with `SharedFolders.make`), and it's used from then on whatever made it.
+It's made with an inheriting ACL that lets every user
 use and add to it, and the lock and the rename work across users as across builds.
 A user who can't write it uses their own store. Since any user could change a shared
 engine, and a wrapp signs and runs what it copies, an engine another user prepared is

@@ -9,8 +9,8 @@ struct ScreenshotCommand: AsyncParsableCommand {
         Each app draws the states in its UIStateCatalog. By default in windows it never shows, so nothing comes \\
         on screen and no permission is needed, into DerivedData/screenshots/ with an index.html to look through. \\
         --on-screen shows each in a real window and captures it with its title bar and shadow, as the README's \\
-        pictures are: sc screenshot app --on-screen --state welcome --out docs/. --in-session does the same in one \\
-        of this Mac's test sessions, off your screen, at the scale of the session's display rather than your monitor's.
+        pictures are: sc screenshot app --on-screen --state welcome --out docs/. They take the scale of the display \\
+        they're drawn on: run it in a login whose display is 2× for Retina pictures.
         """
     )
 
@@ -30,15 +30,6 @@ struct ScreenshotCommand: AsyncParsableCommand {
     @Flag(name: .customLong("on-screen"), help: "Show each in a real window and capture it with its title bar and shadow.")
     var onScreen = false
 
-    @Flag(name: .customLong("in-session"), help: ArgumentHelp(
-        "Picture them on screen in one of this Mac's test sessions, not on yours.",
-        discussion: "The first free one, or --session's. They take the scale of the session's own display (2×), not your monitor's."
-    ))
-    var inSession = false
-
-    @Option(name: .customLong("session"), help: ArgumentHelp("The test session to use (implies --in-session).", valueName: "user"))
-    var sessionUser: String?
-
     @Flag(name: .customLong("list"), help: "List the catalogued states' names, without picturing any.")
     var list = false
 
@@ -52,9 +43,7 @@ struct ScreenshotCommand: AsyncParsableCommand {
             }
             return
         }
-        let inTestSession = inSession || sessionUser != nil
-        // In a test session nothing comes up on this Mac's screen.
-        if !inTestSession { try await GUISession.ensure(session, need: .windows) }
+        try await GUISession.ensure(session, need: .windows)
         try await Xcode(session: session).ensureAppBuild(appBuild)
         let repo = session.repo
         let folder = out.map { URL(fileURLWithPath: $0, relativeTo: repo.root).standardizedFileURL }
@@ -66,9 +55,7 @@ struct ScreenshotCommand: AsyncParsableCommand {
         let screenshots = Screenshots(session: session, app: repo.app)
         let targets = target.map { [$0] } ?? Screenshots.Target.allCases
         let wanted = states.flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
-        let pictures = inTestSession
-            ? try await screenshots.takeInTestSession(sessionUser, targets: targets, states: wanted, into: folder)
-            : try await screenshots.take(targets: targets, states: wanted, onScreen: onScreen, into: folder)
+        let pictures = try await screenshots.take(targets: targets, states: wanted, onScreen: onScreen, into: folder)
         guard out == nil else {
             session.ui.success("\(pictures.count) pictures in \(repo.display(folder))")
             return

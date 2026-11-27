@@ -50,9 +50,8 @@ struct ParsingTests {
         ["release", "--pre", "beta.1"],
         ["release", "--pre", "beta", "--version", "1.2.0-beta.1"],
         ["test", "unit", "--logs", "pretty"],
-        ["in-gui-session"],
-        ["attach", "--list", "--stop"],
-        ["attach", "--list", "20260101"],
+        ["lease", "take"],
+        ["session", "list"],
     ])
     func invalidValues(arguments: [String]) {
         #expect(throws: (any Error).self) { try SC.parseAsRoot(arguments) }
@@ -75,9 +74,6 @@ struct ParsingTests {
 
         let wine = try #require(try SC.parseAsRoot(["wrapp", "wine", "stay-tuned", "--", "regedit"]) as? WrappWineCommand)
         #expect(wine.wineArguments == ["regedit"])
-
-        let gui = try #require(try SC.parseAsRoot(["in-gui-session", "--", "open", "-n", "x.app"]) as? InGUISessionCommand)
-        #expect(gui.command == ["open", "-n", "x.app"])
     }
 
     @Test("Shared options parse on every command that takes them")
@@ -113,7 +109,7 @@ struct ParsingTests {
         ["test", "unit", "DocsTableTests", "--help"],
         ["help", "wrapp", "build"],
         ["build", "wrapp"],
-        ["in-gui-session", "--", "x", "--help"],
+        ["wrapp", "run", "x", "--", "--help"],
     ])
     func helpForKnownCommand(arguments: [String]) throws {
         try HelpRequestCheck.validate(arguments)

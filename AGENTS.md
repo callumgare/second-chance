@@ -84,8 +84,8 @@ keeps the test host's windows hidden on a Mac someone is using
 ([docs/testing.md](docs/testing.md)), and the Big Fish test account
 (`BIG_FISH_EMAIL`, `BIG_FISH_PASSWORD`) that `sc` signs headless Big Fish
 builds and their integration suite in with
-([docs/big-fish.md](docs/big-fish.md#testing)). It is per-Mac: `sc --on` doesn't sync
-it. A clone without one builds fine and sends no failure reports
+([docs/big-fish.md](docs/big-fish.md#testing)). It is per-Mac: no runtime copy carries
+it (a copy gets what it needs in `.slot.env`). A clone without one builds fine and sends no failure reports
 ([docs/failure-reports.md](docs/failure-reports.md#the-dsn)).
 
 ## Documentation
@@ -96,7 +96,7 @@ touching — the rows say _when_ to read, not what is in them:
 | Doc | Read it when |
 | --- | --- |
 | [docs/wrapp-build.md](docs/wrapp-build.md) | You are touching how a wrapp gets built — the builders, the shared helper, `WrappBuildInput`, the bus events, headless mode, or the template and what a wrapp holds (`WrappLayout`, `WrappSettings`, its drive letters) — or how a Wine program is run (`Packages/Modules/wine/`: `Wine`, `WineCommand`, the registry, server and winetricks), or the runner that carries out a plan (`PlanRunner`, its core instructions and mounts, Second Chance's side in `AppRunner` and `BuildEventTranslator`, the steps builders hand over through `ModuleSteps`) and the step events it publishes, or how a game is recognised (`WindowsExecutable`, `MSISummary`), or the layer cache (`LayerStore`, `LayerKey`) and the Wine prefix it keeps, or updating a wrapp from itself (`UpdateWrappBuilder`, `UpdatePlanner`, `WrappLock`), or the hidden download source (`DownloadWrappBuilder`, `Downloader`) |
-| [docs/dev-cli.md](docs/dev-cli.md) | You are using or changing `./sc`, `./run-in` (running sc in a Screen Slots slot or on the person's own screen, `Tools/run-in/`) or `wrapp-builder` (`Packages/WrappBuilderCLI/`) — their commands, picturing the apps' screens for review or the README (`sc screenshot`, `UIStateCatalog`), `--logs` output modes, `--debug` values, the GUI-session re-run over SSH, `--on` for remote Macs, the screen lease that keeps two runs off one Mac's screen (`sc lease`), test sessions that run games in background logins (`sc session`, the keep-alive), driving a program by hand (`sc puppet`), recording a person's clicks and replaying them (`--debug record-input`, `sc puppet replay`), the progress stream it reads from the app, or worktrees (`sc worktree`, the post-checkout hook that links `.local` into a new one and clones its caches) |
+| [docs/dev-cli.md](docs/dev-cli.md) | You are using or changing `./sc`, `./run-in` (running sc in a Screen Slots slot or on the person's own screen, `Tools/run-in/`) or `wrapp-builder` (`Packages/WrappBuilderCLI/`) — their commands, picturing the apps' screens for review or the README (`sc screenshot`, `UIStateCatalog`), `--logs` output modes, `--debug` values, why sc refuses to open windows over SSH or on a screen someone is using (`--here`), runtime copies (`sc runtime prepare`/`check`, `screen-slots.yaml`), running sc in a slot, sharded across slots or in a tart VM (`./run-in`, `run-in shards`, `run-in puppet`), driving a program by hand (`sc puppet`), recording a person's clicks and replaying them (`--debug record-input`, `sc puppet replay`), the progress stream it reads from the app, or worktrees (`sc worktree`, the post-checkout hook that links `.local` into a new one and clones its caches) |
 | [docs/testing.md](docs/testing.md) | You are writing or running tests — the unit/integration split, the Rosetta requirement, which suites the unit run excludes, how WrappPuppeteer drives a game (and why it needs no permissions), how it clicks past each game's splash screens and how to record new ones, needles and scenarios (a bundle's `tests`), how the cursor and a fullscreen window's title bar affect what it captures, and its exit codes, launching games somewhere else (`--launcher`), in a tart VM with `./run-in vm`, and what a VM can't test, or reading a run's output |
 | [docs/logging.md](docs/logging.md) | You are adding or changing log lines, reading a log to find why a build or launch failed, or touching `Packages/WrappKit/Sources/WrappLogging/` — levels, where each log lives, the env vars that control them, and how subprocess output is classified |
 | [docs/releasing.md](docs/releasing.md) | You are cutting a release or changing `sc release` — what it writes, how `CHANGELOG.md` and the release notes are generated (Claude Code's rewrite for players, the pause to edit them) and why not to edit the changelog by hand, its rollback on failure, the commit, tag and publish prompt, and pre-releases (`--pre`), and the signing caveat |
@@ -499,7 +499,10 @@ direct assignment.
   kept in a `Mutex` as an optional gains a thunk each time it's read out
   and called, until calling it crawls and freeing it overflows the stack,
   so keep it in a struct or non-optional
-  ([docs/dev-cli.md](docs/dev-cli.md#lint)).
+  ([docs/dev-cli.md](docs/dev-cli.md#lint)). `sc_names_no_runner` keeps
+  `Tools/sc` and `SecondChanceTests` from naming Screen Slots, tart or
+  `./run-in`: sc runs where it's started, and what runs it elsewhere stays
+  apart ([docs/dev-cli.md](docs/dev-cli.md#run-in)).
 - **Every Wine program starts through the Wine library.** `Wine.run`,
   `output(of:)` and `start` (`Packages/Modules/wine/Sources/WineKit/WineProcess.swift`) take a
   `WineCommand`; `wine.registry`, `wine.server` and `Winetricks` cover the
@@ -513,7 +516,7 @@ direct assignment.
   processes are Wine's, so the build, the wrapp and WrappPuppeteer agree.
   Its lookups (`wine`, `named`, `isRunning`, WrappPuppeteer's
   `ProcessFinder`) see only this user's processes: a Mac can have several
-  users logged in at once, a test user's background login running a game of
+  users logged in at once, another user's background login running a game of
   the same name. Only the load (`SystemLoad`) counts every user's.
 - **Swift Testing**: Write tests with `@Test func`, `#expect`, `#require`. A test that can only run with something it may not have (real installers, a Steam sign-in) says so with a trait — `.enabled(if:)` / `.disabled(if:)` with a comment, as the integration suites do — rather than returning early; a fixture that is committed is `#require`d, so a missing one fails.
 
@@ -543,16 +546,15 @@ direct assignment.
   `isatty`, so piping or redirecting a headless run's output shows nothing —
   unless `SECOND_CHANCE_LOG_STDERR=1` forces it (`0` forces it off), which is
   what `sc wrapp build` does, since it reads the app's output through a pipe.
-- **Over SSH, Wine needs the GUI session.** An SSH shell is in launchd's
+- **Over SSH, Wine needs a GUI session.** An SSH shell is in launchd's
   `Background` session with no WindowServer, so Wine's graphics driver can't
   load (`nodrv_CreateWindow … no driver could be loaded`), installers exit 1,
   and the build fails with `Wine execution failed with exit code 1`, which looks
-  like a broken installer. `sc` commands that open windows re-run themselves in
-  the console user's `Aqua` session under a pty and stream the output back;
-  anything else can be wrapped in `./sc in-gui-session -- <command>`. Someone
-  must be logged in at that Mac's console. That run is a LaunchAgent, so it
-  outlives a dropped connection; `./sc attach` (or `./sc --on <host> attach`)
-  picks it up again.
+  like a broken installer. `sc` runs only where it's started: its commands that
+  open windows refuse outside an `Aqua` session, saying so, and never re-run
+  themselves elsewhere. Run them in a GUI login instead: a Screen Slots slot
+  through `./run-in` (`./run-in --purpose "…" -- <sc args>`, which is already
+  in one), or at the Mac ([docs/dev-cli.md](docs/dev-cli.md#over-ssh)).
 - - **Every step is a cached layer's key**, chained from the step before,
   with its text, the files it reads, its inputs and its executor's revision,
   so changing a stage makes what follows fresh by itself. The Swift that
@@ -732,7 +734,7 @@ direct assignment.
   that features work with bundled paths, not just system-installed equivalents.
 - **Engines aren't bundled.** Wine and ScummVM are fetched from their makers and prepared the first time a build
   on that Mac needs one, then kept in the engine store (one per user, or one shared by every user on a Mac
-  with test users), and each wrapp holds its own copy
+  where `sc engine fetch --shared` has made it), and each wrapp holds its own copy
   ([docs/modules.md](docs/modules.md#engine-packages)). Nothing fetches one ahead of a build. `sc engine fetch` fills
   the store, so a test needn't wait for it.
 
@@ -815,20 +817,26 @@ run, fails their tests and gets in the person's way. Other work loads a Mac
 heavily (several builds at once, a VM). Run both where they bother nobody, in
 this order of preference:
 
-1. **A test session**: a test user's GUI login, in the background, with a screen
-   of its own ([docs/dev-cli.md](docs/dev-cli.md#test-sessions)). Claim one with
-   `sc --on <host> session claim --purpose "…"` and run in it with
-   `sc --on <user>@<host>:<path> …`: it builds here and sends a [runtime
-   copy](docs/dev-cli.md#runtime-copies), so nothing compiles in the test
-   account. Prefer a Mac nobody is using to the one the
-   person is at. Test sessions are made with `sc session add`, which needs an
-   admin's password: if there are none, ask the person rather than taking a
+1. **A slot**: a Screen Slots login of your own, in the background, with a
+   screen of its own ([docs/dev-cli.md](docs/dev-cli.md#run-in)). Run sc there
+   with `./run-in --purpose "…" -- <sc args>` (`./run-in host <mac> …` for
+   another Mac's, `./run-in host any …` for whichever has the most room): it
+   claims a slot (or reuses the one this session holds), builds here and sends
+   a [runtime copy](docs/dev-cli.md#runtime-copies), so nothing compiles in
+   the slot. `./run-in puppet …` drives a program there by hand, `./run-in
+   shards <n> -- test integration …` splits a run across slots, and Screen
+   Slots' own MCP tools (`claim`, `screenshot`, `act`, `run`, …) operate
+   anything else there. `./run-in release` gives it back when you're done.
+   Prefer a Mac nobody is using to the one the person is at. If Screen Slots
+   has no slot free or isn't set up, ask the person rather than taking a
    screen.
 2. **The screen of a Mac nobody is sitting at**, after agreeing it with the
    other agents (next list).
 3. **The screen of the Mac the person is using**, only when they've said so for
-   this task. Keep its display awake meanwhile (`caffeinate -d -i -w <pid>`), as a
-   locked screen fails launches, and stop it when you finish.
+   this task: `./run-in here --purpose "…" -- <sc args>`, which claims their
+   screen in Screen Slots and passes sc's `--here`. Keep its display awake
+   meanwhile (`caffeinate -d -i -w <pid>`), as a locked screen fails launches,
+   and stop it when you finish.
 
 `.local/AGENTS.md`, where it exists, names this setup's Macs in that order.
 
@@ -838,25 +846,25 @@ pass it only when the person has said to use their screen for this task.
 
 Rules wherever it runs:
 
-- **The lease says who has a screen.** `sc` takes it for anything that opens
-  windows (pass `--purpose`); work without `sc` takes it by hand (`sc lease take
-  --for 30m --purpose "…"`, then `sc lease release`), and `sc lease expiring` in
-  the background warns before it runs out. A claimed test session is leased to you
-  in the same way. **Looking needs no lease**: a screenshot, a window list, logs.
-  Looking during someone else's lease leaves the screen alone.
+- **A claim says who has a screen.** Screen Slots records who holds each slot,
+  and the person's own screen, and for what (`--purpose`): `./run-in status`
+  shows what this session holds and what's free. Work without `./run-in` claims
+  through Screen Slots' own `claim`, and releases when done. **Looking needs no
+  claim**: a screenshot, a window list, logs. Looking at a screen someone else
+  holds leaves it alone.
 - **Agree a console screen with the other agents first**, every time: list them
   (`ListAgents`), message the ones working on Second Chance with the Mac, what
   you'll run and for how long, and wait for a yes. Tell them when you're done,
-  with when your windows were up. A claimed test session needs no agreeing, but
-  a game or a build there still loads the Mac: while another agent has a
-  timing-sensitive run (an integration run, a load experiment) anywhere on that
-  Mac, on its console or in any test session, tell them before you run anything
+  with when your windows were up. A slot needs no agreeing, but a game or a
+  build there still loads the Mac: while another agent has a timing-sensitive
+  run (an integration run, a load experiment) anywhere on that Mac, on its
+  console or in any slot, tell them before you run anything
   that could make a noticeable difference to the Mac's load (a game, a build,
   several of either), and work out the timing with them.
 - **Keep the screen you hold clean.** Prompts, notifications and stray windows
   steal focus and end up in captures. While you hold it you may dismiss or answer
   them, hide windows, and change settings (Do Not Disturb), putting every change
-  back when you finish. Never during someone else's lease.
+  back when you finish. Never on a screen someone else holds.
 - **Leave nothing running.** An engine started by hand outlives its shell and
   keeps a window up: stop it, and check, by pid, that it's gone.
 

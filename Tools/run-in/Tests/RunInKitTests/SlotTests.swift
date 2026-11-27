@@ -6,14 +6,14 @@ import Testing
 struct SlotTests {
     /// A list as `screen-slots slots list --json` gives it, cut down.
     static let listJSON = #"""
-    {"host": "meeka", "build": "x", "slots": [
-      {"name": "slot-1", "host": "meeka", "user": "slot-1", "state": "inUse",
-       "claim": {"purpose": "mine", "holder": {"pid": 4242, "host": "meeka", "agentName": "me"}, "runs": ["a", "b"]}},
-      {"name": "slot-2", "host": "meeka", "user": "slot-2", "state": "inUse",
-       "claim": {"purpose": "theirs", "holder": {"pid": 9999, "host": "meeka"}}},
-      {"name": "slot-3", "host": "meeka", "user": "slot-3", "state": "free"},
-      {"name": "slot-1@kiya", "host": "kiya", "user": "slot-1", "state": "asleep"},
-      {"name": "callumgare", "host": "meeka", "user": "callumgare", "state": "free", "console": true, "adopted": true}
+    {"host": "mac-a", "build": "x", "slots": [
+      {"name": "slot-1", "host": "mac-a", "user": "slot-1", "state": "inUse",
+       "claim": {"purpose": "mine", "holder": {"pid": 4242, "host": "mac-a", "agentName": "me"}, "runs": ["a", "b"]}},
+      {"name": "slot-2", "host": "mac-a", "user": "slot-2", "state": "inUse",
+       "claim": {"purpose": "theirs", "holder": {"pid": 9999, "host": "mac-a"}}},
+      {"name": "slot-3", "host": "mac-a", "user": "slot-3", "state": "free"},
+      {"name": "slot-1@mac-b", "host": "mac-b", "user": "slot-1", "state": "asleep"},
+      {"name": "person", "host": "mac-a", "user": "person", "state": "free", "console": true, "adopted": true}
     ]}
     """#
 
@@ -26,8 +26,8 @@ struct SlotTests {
         #expect(try SlotChoice.held(named: nil, in: list, ancestors: ancestors)?.name == "slot-1")
         #expect(try SlotChoice.held(named: "slot-2", in: list, ancestors: ancestors) == nil)
         #expect(try SlotChoice.held(named: nil, in: list, ancestors: [100]) == nil)
-        #expect(list.slots[3].address(from: list.host) == "slot-1@kiya")
-        #expect(SlotChoice.ownScreen(in: list, user: "callumgare")?.name == "callumgare")
+        #expect(list.slots[3].address(from: list.host) == "slot-1@mac-b")
+        #expect(SlotChoice.ownScreen(in: list, user: "person")?.name == "person")
         #expect(SlotChoice.ownScreen(in: list, user: "someone") == nil)
     }
 
@@ -35,10 +35,10 @@ struct SlotTests {
     func ownScreenHeld() throws {
         let json = Self.listJSON.replacingOccurrences(
             of: #""state": "free", "console": true"#,
-            with: #""state": "inUse", "claim": {"holder": {"pid": 7, "host": "meeka"}}, "console": true"#)
+            with: #""state": "inUse", "claim": {"holder": {"pid": 7, "host": "mac-a"}}, "console": true"#)
         let list = try JSONDecoder().decode(SlotsList.self, from: Data(json.utf8))
         #expect(try SlotChoice.held(named: nil, in: list, ancestors: [7]) == nil)
-        #expect(try SlotChoice.held(named: nil, in: list, ancestors: [7], includingOwnScreen: true)?.name == "callumgare")
+        #expect(try SlotChoice.held(named: nil, in: list, ancestors: [7], includingOwnScreen: true)?.name == "person")
     }
 
     @Test("A claim's slot is the one this session holds now and didn't before, named as the list names it")
@@ -51,7 +51,7 @@ struct SlotTests {
     @Test("Status names this session's slots and what's free")
     func status() throws {
         let lines = StatusCommand.lines(try Self.list(), ancestors: [4242])
-        #expect(lines == ["Yours: slot-1: mine (2 runs)", "Free: slot-3, slot-1@kiya"])
+        #expect(lines == ["Yours: slot-1: mine (2 runs)", "Free: slot-3, slot-1@mac-b"])
     }
 
     @Test("A refusal is read with what to do next")
@@ -88,8 +88,8 @@ struct SlotTests {
     func defaultsToSlot() throws {
         let bare = try #require(try RunIn.parseAsRoot(["--purpose", "x", "--", "test", "integration"]) as? SlotCommand)
         #expect(bare.claim.purpose == "x" && bare.name == nil && bare.scArguments == ["test", "integration"])
-        let named = try #require(try RunIn.parseAsRoot(["slot", "slot-1@kiya", "--", "test", "unit"]) as? SlotCommand)
-        #expect(named.name == "slot-1@kiya")
+        let named = try #require(try RunIn.parseAsRoot(["slot", "slot-1@mac-b", "--", "test", "unit"]) as? SlotCommand)
+        #expect(named.name == "slot-1@mac-b")
         let here = try #require(try RunIn.parseAsRoot(["here", "--", "app", "build", "--sign", "identity"]) as? HereCommand)
         #expect(here.scArguments == ["app", "build", "--sign", "identity"])
     }

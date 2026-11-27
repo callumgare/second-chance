@@ -108,7 +108,7 @@ struct Slot: Decodable, Equatable {
     }
 
     /// How Screen Slots' commands name it from here: `slot-1`, or
-    /// `slot-1@kiya` for another Mac's, which its list already calls so.
+    /// `slot-1@other-mac` for another Mac's, which its list already calls so.
     func address(from localHost: String) -> String {
         host == localHost || name.hasSuffix("@\(host)") ? name : "\(name)@\(host)"
     }

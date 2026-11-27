@@ -7,8 +7,8 @@ enum ToolPath {
 
     /// `path` with Homebrew's folders added at the end when they're missing.
     /// A command run over SSH gets only the login shell's bare PATH, without
-    /// what a profile adds, and a test user ([test sessions](docs/dev-cli.md#test-sessions))
-    /// has no profile that adds Homebrew, so its runs stopped at
+    /// what a profile adds, and another user's background login may have no
+    /// profile that adds Homebrew, so its runs stopped at
     /// "'xcbeautify' isn't installed".
     static func withHomebrew(_ path: String?) -> String {
         var parts = (path ?? "").split(separator: ":").map(String.init)

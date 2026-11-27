@@ -22,11 +22,11 @@ How to work:
   - committed files never mention this Mac's paths or the remote Macs by name.
 - **Checks:** `./sc bundle check`, `./sc generate`, `./sc test unit` and
   `./sc lint` must pass.
-- **The build and integration test run in a test account** (AGENTS.md's
-  "Where to run what takes the screen"; this setup's Macs are in
-  `.local/AGENTS.md`): the one the lead named, or claim one with
-  `sc --on <host> session claim --purpose "<bundle> integration test"`, run
-  `./sc --on <user>@<host>:<path> test integration …` there, and release it.
+- **The build and integration test run in a slot** (AGENTS.md's "Where to
+  run what takes the screen"; this setup's Macs are in `.local/AGENTS.md`):
+  the one the lead named (`./run-in slot <name> -- test integration …`), or
+  one `./run-in` claims, `./run-in --purpose "<bundle> integration test" --
+  test integration …`, released with `./run-in release` when you're done.
 - **Work in a worktree**, never the main checkout (the skill's ground rules):
   the one the lead named, or `./sc worktree add <program>-bundle`. Build,
   test and commit there.

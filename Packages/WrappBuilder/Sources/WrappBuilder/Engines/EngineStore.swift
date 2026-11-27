@@ -42,8 +42,8 @@ public nonisolated final class EngineStore: Sendable {
         self.prepare = prepare
     }
 
-    /// This user's store, `~/Library/Caches/SecondChance/engines`, or on a
-    /// Mac with test users (`sharedRoot`) the one they all share.
+    /// This user's store, `~/Library/Caches/SecondChance/engines`, or where
+    /// the Mac has one every user shares (`sharedRoot`), that one.
     public static func standardRoot() -> URL {
         sharedRootIfUsable() ?? userRoot()
     }
@@ -55,23 +55,21 @@ public nonisolated final class EngineStore: Sendable {
         return caches.appendingPathComponent("SecondChance/engines", isDirectory: true)
     }
 
-    /// One store for every user on a Mac, so each user that builds (a test
-    /// account, a background login) doesn't fetch and prepare every engine
+    /// One store for every user on a Mac, so each user that builds (another
+    /// user's background login) doesn't fetch and prepare every engine
     /// again. Every user can write it, through an inheriting ACL set when
     /// it's made, so an engine another user prepared is used only once its
     /// hash checks out (`engine`).
     public static let sharedRoot = SharedFolders.engines
-    static let poolFile = SharedFolders.pool
 
-    /// The shared store when it's there and this user can write it, or when
-    /// the Mac has test users (`sc session`'s pool file) and this user can
-    /// make it; nil means this user's own. Once made it's used whatever made
-    /// it, so it outlasts the test users.
-    static func sharedRootIfUsable(shared: URL = sharedRoot, pool: URL = poolFile) -> URL? {
+    /// The shared store when it's there and this user can write it; nil
+    /// means this user's own. It's there once something has made it
+    /// (`sc engine fetch --shared`, or a host that wants it), and used from
+    /// then on whatever made it.
+    static func sharedRootIfUsable(shared: URL = sharedRoot) -> URL? {
         let files = FileManager.default
-        if files.fileExists(atPath: shared.path) { return files.isWritableFile(atPath: shared.path) ? shared : nil }
-        guard files.fileExists(atPath: pool.path) else { return nil }
-        return files.isWritableFile(atPath: shared.deletingLastPathComponent().path) ? shared : nil
+        guard files.fileExists(atPath: shared.path) else { return nil }
+        return files.isWritableFile(atPath: shared.path) ? shared : nil
     }
 
     /// An engine in the store.

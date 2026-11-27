@@ -5,7 +5,7 @@
 //  The launch-and-quit somewhere other than this Mac's screen
 //  (`sc test integration --launcher <command>`): the game is built here as
 //  usual, then the launcher is handed the wrapp and WrappPuppeteer, runs the
-//  launch wherever it runs things (`run-in vm-launch`, a tart VM), and
+//  launch wherever it runs things (a VM, say), and
 //  brings back WrappPuppeteer's exit code and logs, which are judged exactly
 //  as a local run's are (`AppPuppetRunner.judge`).
 //  docs/testing.md#launching-somewhere-else has the protocol.

@@ -2,9 +2,9 @@
 //  SharedFolders.swift
 //  WrappBuilder
 //
-//  What every user on a Mac shares, in one place: a Mac with test users
-//  (docs/dev-cli.md#test-sessions) keeps one installers store, one engine
-//  store and every screen's lease for all of them.
+//  What every user on a Mac shares, in one place: a Mac whose builds run as
+//  several users (background logins beside the person's) keeps one
+//  installers store and one engine store for all of them.
 
 import Foundation
 import ProcessKit
@@ -13,15 +13,10 @@ import ProcessKit
 /// and how one is made so that every user can use and add to it.
 public nonisolated enum SharedFolders {
     public static let root = URL(fileURLWithPath: "/Users/Shared/second-chance", isDirectory: true)
-    /// The Mac's test users, one a line (`sc session add`): its presence says
-    /// the Mac has them.
-    public static let pool = root.appendingPathComponent("pool")
     /// Disc images and downloads, by bundle, edition and input (`InstallersStore`).
     public static let installers = root.appendingPathComponent("installers", isDirectory: true)
-    /// Prepared engines, on a Mac with test users (`EngineStore`).
+    /// Prepared engines, where the Mac shares them between users (`EngineStore`).
     public static let engines = root.appendingPathComponent("engines", isDirectory: true)
-    /// Each user's screen lease (`sc lease`).
-    public static let leases = root.appendingPathComponent("leases", isDirectory: true)
 
     /// What every user may do in a shared folder, inherited by everything made
     /// in it, so one user's sync or build can replace what another user left.

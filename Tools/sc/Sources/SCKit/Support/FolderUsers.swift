@@ -6,9 +6,9 @@ import Foundation
 /// Every build that writes to a checkout's DerivedData names it: `sc` passes
 /// xcodebuild `-derivedDataPath`, and the compilers xcodebuild starts are
 /// given paths inside it. So does what runs from it: the app `sc app run`
-/// launched, the test host, a GUI-session job's script in `sc-jobs`. Xcode's
+/// launched, the test host. Xcode's
 /// own window builds into ~/Library/Developer/Xcode/DerivedData, not here.
-/// Every user's processes are looked at, since a test user's login can run
+/// Every user's processes are looked at, since another user's login can run
 /// something from this checkout too.
 enum FolderUsers {
     struct User: Equatable {

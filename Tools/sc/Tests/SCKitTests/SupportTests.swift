@@ -177,47 +177,8 @@ struct ChangelogTests {
     }
 }
 
-@Suite("Remote and re-runs")
-struct RemoteTests {
-    @Test("--on is taken out, but not after --")
-    func extractsTarget() {
-        let (target, rest) = Remote.extractTarget(from: ["test", "--on", "mac", "unit"])
-        #expect(target == "mac")
-        #expect(rest == ["test", "unit"])
-        let (equals, _) = Remote.extractTarget(from: ["--on=mac:~/x", "app", "build"])
-        #expect(equals == "mac:~/x")
-        let (none, kept) = Remote.extractTarget(from: ["in-gui-session", "--", "tool", "--on", "x"])
-        #expect(none == nil)
-        #expect(kept == ["in-gui-session", "--", "tool", "--on", "x"])
-    }
-
-    @Test("The remote path defaults to the repo's path under home")
-    func defaultsPath() {
-        let root = URL(fileURLWithPath: "/Users/someone/code/second-chance")
-        #expect(Remote.parse("mac", localRoot: root, home: "/Users/someone") == .init(host: "mac", path: "~/code/second-chance"))
-        #expect(Remote.parse("mac:/srv/sc", localRoot: root, home: "/Users/someone") == .init(host: "mac", path: "/srv/sc"))
-        #expect(Remote.parse("mac", localRoot: URL(fileURLWithPath: "/opt/sc"), home: "/Users/someone").path == "/opt/sc")
-    }
-
-    @Test("The remote command quotes every word and leaves ~ to expand")
-    func quotes() {
-        let command = Remote.remoteCommand(path: "~/a dir", arguments: ["wrapp", "run", "x", "--", "it's"])
-        #expect(command == "cd ~/'a dir' && rm -f .sc/snapshot-pending && ./sc 'wrapp' 'run' 'x' '--' 'it'\\''s'")
-    }
-
-    @Test("Re-runs get an explicit --logs, placed before --")
-    func forwardsLogs() {
-        #expect(Invocation.forwarding(logs: .raw, ["wrapp", "run", "x", "--", "a"]) == ["wrapp", "run", "x", "--logs", "raw", "--", "a"])
-        #expect(Invocation.forwarding(logs: .raw, ["app", "build", "--logs", "full"]) == ["app", "build", "--logs", "full"])
-    }
-
-    @Test("A GUI login session is told from launchctl's print of the domain")
-    func loginSession() {
-        #expect(GUISession.isLoginSession(launchctlPrint: "gui/502 = {\n\ttype = login\n\thandle = 100539\n"))
-        #expect(!GUISession.isLoginSession(launchctlPrint: "gui/502 = {\n\ttype = user\n"))
-        #expect(!GUISession.isLoginSession(launchctlPrint: ""))
-    }
-
+@Suite("GUI session")
+struct GUISessionTests {
     @Test("Only this user's session being locked counts, not another's left in the background")
     func screenLockIsThisUsers() throws {
         let sessions: [[String: Any]] = [
@@ -228,117 +189,6 @@ struct RemoteTests {
         #expect(!GUISession.isScreenLocked(ioregPlist: plist, uid: 501))
         #expect(GUISession.isScreenLocked(ioregPlist: plist, uid: 502))
         #expect(!GUISession.isScreenLocked(ioregPlist: Data(), uid: 501))
-    }
-
-    @Test("attach follows a run already there, so it doesn't sync")
-    func attachDoesNotSync() {
-        #expect(!Remote.syncs(["attach", "--list"]))
-        #expect(Remote.syncs(["test", "integration"]))
-    }
-
-    @Test("A buildless command sends nothing when the copy's sc is this one, and its sc alone beside a run")
-    func syncPlan() {
-        let idle = Remote.Probe(stamp: "100 5", runningJobs: [])
-        let busy = Remote.Probe(stamp: "100 5", runningJobs: ["20261106-142527-35988"])
-        #expect(Remote.syncPlan(arguments: ["session", "list"], probe: idle, localStamp: "100 5") == .nothing)
-        #expect(Remote.syncPlan(arguments: ["session", "list"], probe: busy, localStamp: "100 5") == .nothing)
-        #expect(Remote.syncPlan(arguments: ["session", "list"], probe: idle, localStamp: "200 6") == .sync)
-        #expect(Remote.syncPlan(arguments: ["session", "list"], probe: busy, localStamp: "200 6") == .binaryBeside)
-        #expect(Remote.syncPlan(arguments: ["session", "list"], probe: Remote.Probe(stamp: nil, runningJobs: []), localStamp: "1 1") == .sync)
-        // A command that needs the build syncs it, into a snapshot beside a run.
-        #expect(Remote.syncPlan(arguments: ["wrapp", "run", "x"], probe: idle, localStamp: "100 5") == .sync)
-        #expect(Remote.syncPlan(arguments: ["wrapp", "run", "x"], probe: busy, localStamp: "100 5") == .snapshot)
-    }
-
-    @Test("The probe reads the copy's sc's stamp and its running jobs")
-    func probe() throws {
-        #expect(Remote.parseProbe("sc-binary 123 456\njob-1\n\njob-2\n") == Remote.Probe(stamp: "123 456", runningJobs: ["job-1", "job-2"]))
-        #expect(Remote.parseProbe("") == Remote.Probe(stamp: nil, runningJobs: []))
-
-        // Run against a copy whose sc is a known file, it prints that file's stamp.
-        let checkout = FileManager.default.temporaryDirectory.appendingPathComponent("sc probe \(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: checkout) }
-        let binary = checkout.appendingPathComponent(".sc/sc")
-        try FileManager.default.createDirectory(at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "not really sc".write(to: binary, atomically: true, encoding: .utf8)
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", Remote.probeCommand(path: checkout.path)]
-        let output = Pipe()
-        process.standardOutput = output
-        try process.run()
-        process.waitUntilExit()
-        let result = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        #expect(Remote.parseProbe(result) == Remote.Probe(stamp: try RuntimeCopy.stamp(of: binary), runningJobs: []))
-    }
-
-    @Test("A binary sent beside a run runs with the copy as its root")
-    func remoteCommandWithBinaryBeside() {
-        let path = RuntimeCopy.versionPath(stamp: "123 456")
-        #expect(path == ".sc/versions/123-456/sc")
-        #expect(Remote.remoteCommand(path: "~/sc", arguments: ["session", "list"], executable: path)
-            == "cd ~/'sc' && rm -f .sc/snapshot-pending && env SC_REPO_ROOT=\"$PWD\" '.sc/versions/123-456/sc' 'session' 'list'")
-        #expect(Remote.remoteCommand(path: "~/sc", arguments: ["session", "list"]) == "cd ~/'sc' && rm -f .sc/snapshot-pending && ./sc 'session' 'list'")
-    }
-
-    @Test("The running-jobs check is valid shell and skips jobs that aren't running")
-    func runningJobsCommand() throws {
-        let checkout = FileManager.default.temporaryDirectory.appendingPathComponent("sc remote \(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: checkout) }
-        let jobs = checkout.appendingPathComponent("DerivedData/sc-jobs")
-        // One finished, one never loaded in launchd: neither is running.
-        try FileManager.default.createDirectory(at: jobs.appendingPathComponent("20260101-000000-1"), withIntermediateDirectories: true)
-        try "0\n".write(to: jobs.appendingPathComponent("20260101-000000-1/exit-code"), atomically: true, encoding: .utf8)
-        try FileManager.default.createDirectory(at: jobs.appendingPathComponent("20260101-000001-2"), withIntermediateDirectories: true)
-
-        let command = Remote.runningJobsCommand(path: checkout.path)
-        #expect(Remote.runningJobsCommand(path: "~/a dir").hasPrefix("cd ~/'a dir' 2>/dev/null && bash -c '"))
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", command]
-        let output = Pipe()
-        let errors = Pipe()
-        process.standardOutput = output
-        process.standardError = errors
-        try process.run()
-        process.waitUntilExit()
-        #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "")
-        #expect(String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "")
-    }
-}
-
-@Suite("GUI-session jobs")
-struct GUISessionJobTests {
-    /// A jobs dir holding finished runs with these ids.
-    func jobsDir(finished ids: [String]) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sc-jobs-\(UUID().uuidString)")
-        for id in ids {
-            let job = dir.appendingPathComponent(id)
-            try FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
-            try "0\n".write(to: job.appendingPathComponent("exit-code"), atomically: true, encoding: .utf8)
-        }
-        return dir
-    }
-
-    @Test("With nothing running, attach picks the newest run")
-    func picksNewest() throws {
-        let dir = try jobsDir(finished: ["20260101-000000-1", "20260102-000000-2"])
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let jobs = LaunchAgentJob.all(in: dir)
-        #expect(try AttachCommand.pick(nil, from: jobs).id == "20260102-000000-2")
-        #expect(try AttachCommand.pick("20260101", from: jobs).id == "20260101-000000-1")
-        #expect(throws: SCError.self) { try AttachCommand.pick("2026", from: jobs) }
-        #expect(throws: SCError.self) { try AttachCommand.pick("1999", from: jobs) }
-        #expect(throws: SCError.self) { try AttachCommand.pick(nil, from: []) }
-    }
-
-    @Test("Pruning keeps the newest finished runs")
-    func prunes() throws {
-        let ids = (10..<22).map { "202601\($0)-000000-1" }
-        let dir = try jobsDir(finished: ids)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        LaunchAgentJob.prune(in: dir)
-        #expect(LaunchAgentJob.all(in: dir).map(\.id) == Array(ids.suffix(LaunchAgentJob.keptFinished)))
     }
 }
 
@@ -905,68 +755,6 @@ struct DotEnvTests {
         #expect(TestRunner.hostEnvironment(dotEnv: ["SECOND_CHANCE_HIDE_TEST_UI": ""]).isEmpty)
         #expect(TestRunner.hostEnvironment(dotEnv: [:]).isEmpty)
     }
-
-    @Test("--on sends the runtime copy's folders and nothing else of the checkout")
-    func syncFilters() throws {
-        let filters = Remote.syncFilters(for: ["test", "integration", "old-clock"])
-        #expect(filters.contains("/Bundles/") && filters.contains("/Modules/") && filters.contains("/TestFixtures/"))
-        // rsync takes the first rule that matches: Release's products are left
-        // out before the products are let in, and they before the catch-all.
-        let release = try #require(filters.firstIndex(of: "/DerivedData/Build/Products/Release/"))
-        let products = try #require(filters.firstIndex(of: "/DerivedData/Build/Products/"))
-        #expect(release < products)
-        #expect(filters.suffix(2) == ["--exclude", "/*"])
-        // A command that runs nothing there gets no build.
-        #expect(!Remote.syncFilters(for: ["session", "claim"]).contains("/DerivedData/Build/Products/"))
-    }
-
-    @Test("--on sends this Mac's installers store to the other Mac's, links as links, never deleting what's there")
-    func installersSync() {
-        let sync = Remote.installersSync(from: URL(fileURLWithPath: "/stores/installers"), host: "mac")
-        #expect(sync.suffix(2) == ["/stores/installers/", "mac:/Users/Shared/second-chance/installers/"])
-        #expect(!sync.contains("--delete"))
-        #expect(sync.first == "-rl")
-        // Another user's files in the shared store: no times or attributes to set, and no Finder litter.
-        #expect(!sync.contains("-aE") && sync.contains("--size-only"))
-        #expect(sync.contains(".DS_Store"))
-        // One at a time per Mac, behind a lock any user can take.
-        #expect(sync.contains("--rsync-path=/usr/bin/lockf -k /tmp/second-chance-installers-sync.lock /usr/bin/rsync"))
-    }
-
-    @Test("A command that would build first builds here, and runs there with --skip-app-build")
-    func buildsHere() {
-        #expect(Remote.localBuild(for: ["test", "integration", "old-clock"]) == .tests)
-        #expect(Remote.localBuild(for: ["wrapp", "build", "old-clock"]) == .app)
-        #expect(Remote.localBuild(for: ["test", "integration", "--skip-app-build"]) == nil)
-        #expect(Remote.localBuild(for: ["session", "claim"]) == nil)
-        #expect(Remote.skippingAppBuild(["wrapp", "run", "x", "--", "-a"]) == ["wrapp", "run", "x", "--skip-app-build", "--", "-a"])
-    }
-
-    @Test("Commands that work on the sources aren't sent to a runtime copy")
-    func needsSources() {
-        #expect(Remote.needsSources(["lint"]))
-        #expect(Remote.needsSources(["app", "build"]))
-        #expect(Remote.needsSources(["test", "unit"]))
-        #expect(!Remote.needsSources(["app", "run"]))
-        #expect(!Remote.needsSources(["test", "integration"]))
-        #expect(!Remote.needsSources(["puppet", "start", "x"]))
-    }
-
-    @Test("A sync that stops partway says so, keeping its status")
-    func syncFailure() {
-        let failure = Remote.syncFailure(host: "mac", rawTarget: "mac:~/sc", arguments: ["test", "--skip-app-build"], status: 23)
-        #expect(failure.exitCode == 23)
-        #expect(!failure.alreadyReported)
-    }
-
-    @Test("A sync that loses its connection says so, not that files changed")
-    func syncFailureByStatus() {
-        let hint = { (status: Int32) in Remote.syncFailure(host: "mac", rawTarget: "mac", arguments: [], status: status).hints.joined() }
-        #expect(hint(255).contains("connection to mac"))
-        #expect(hint(12).contains("connection to mac"))
-        #expect(hint(24).contains("vanished"))
-        #expect(!hint(255).contains("changed"))
-    }
 }
 
 @Suite("Integration progress board")
@@ -1092,48 +880,6 @@ struct SigningTests {
         #expect(Signing.reason(fromCodesignOutput: "error: The specified item could not be found in the keychain.\n")
             == "error: The specified item could not be found in the keychain.")
         #expect(Signing.reason(fromCodesignOutput: "") == "codesign failed")
-    }
-}
-
-@Suite("Test users' signing certificate")
-struct SigningIdentityTests {
-
-    /// Runs a script as `ssh … bash -s` would, with `home` as its HOME.
-    private func run(_ script: String, home: URL, syntaxOnly: Bool = false) throws -> Int32 {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = syntaxOnly ? ["-n", "-s"] : ["-s"]
-        process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
-        let input = Pipe()
-        process.standardInput = input
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        input.fileHandleForWriting.write(Data(script.utf8))
-        try input.fileHandleForWriting.close()
-        process.waitUntilExit()
-        return process.terminationStatus
-    }
-
-    @Test("The scripts are valid shell, wait for a first login's keychain, and see a missing identity")
-    func scripts() throws {
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent("sc signing \(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: home) }
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        let hashes = ["35E94C0D29115DD25A212BCD3F7039311005129F"]
-        let install = SigningIdentity.installScript(p12: Data(repeating: 7, count: 200), intermediates: [Data(repeating: 8, count: 100)], passphrase: "a'b c",
-                                                    keychainPassword: "p w", hashes: hashes)
-        #expect(install.contains("\nP12\n") && install.contains("\nCER\n"), "each heredoc's end is at the start of its line")
-        #expect(try run(install, home: home, syntaxOnly: true) == 0)
-        #expect(try run(SigningIdentity.checkScript(hashes: hashes), home: home, syntaxOnly: true) == 0)
-        #expect(try run(SigningIdentity.checkScript(hashes: hashes), home: home) == 3)
-        #expect(try run(install, home: home) == 3)
-
-        // A keychain without the identity: security can't read this one, which is as good as empty.
-        let keychains = home.appendingPathComponent("Library/Keychains")
-        try FileManager.default.createDirectory(at: keychains, withIntermediateDirectories: true)
-        try Data().write(to: keychains.appendingPathComponent("login.keychain-db"))
-        #expect(try run(SigningIdentity.checkScript(hashes: hashes), home: home) == 1)
     }
 }
 

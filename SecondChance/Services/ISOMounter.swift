@@ -79,7 +79,7 @@ nonisolated enum DiscImageError: LocalizedError, Equatable {
 ///
 /// Every mount is this mounter's own, never one already there: a plain
 /// `hdiutil attach` of an image that's attached hands back that attachment,
-/// so two builds of one disc at once (in two test users' sessions) shared it,
+/// so two builds of one disc at once (in two users' logins) shared it,
 /// and the first to finish detached it from under the other. With a shadow
 /// file the same image attaches again as a device of its own (writes, of
 /// which a read-only mount makes none, would go to the shadow), mounted in

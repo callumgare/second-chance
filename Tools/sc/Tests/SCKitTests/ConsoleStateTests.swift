@@ -5,8 +5,8 @@ import Testing
 @Suite("Someone using the screen")
 struct ConsoleStateTests {
     static let me: uid_t = 501
-    static let console = SessionPool.Login(user: "person", uid: me, onConsole: true, locked: false)
-    static let slot = SessionPool.Login(user: "slot-2", uid: 503, onConsole: false, locked: false)
+    static let console = ConsoleState.Login(user: "person", uid: me, onConsole: true, locked: false)
+    static let slot = ConsoleState.Login(user: "slot-2", uid: 503, onConsole: false, locked: false)
 
     @Test("Refused only as the console user, unlocked, with input in the last few minutes")
     func refusal() {

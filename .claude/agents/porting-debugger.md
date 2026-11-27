@@ -17,8 +17,8 @@ How to work:
   - the engine's source for the call the trace stops on;
   - bug trackers and forums.
 - **Prefer experiments that need no screen:** windowless ScummVM, Wine with a
-  scratch prefix, reading files. If you need a screen, use the test account
-  the lead named (or claim one: AGENTS.md's "Where to run what takes the
+  scratch prefix, reading files. If you need a screen, use the slot the
+  lead named (or claim one: AGENTS.md's "Where to run what takes the
   screen"), and stop everything you started.
 - **Change one thing at a time,** and note each change and its result.
 - **Downloaded engines** for experiments follow the skill's ground rule (official

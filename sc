@@ -18,14 +18,13 @@ fi
 built="$package/.build/release/sc"
 # sc runs from a copy, replaced by a rename once a build is done, so a rebuild
 # never changes the file a run still in progress was started from, or that it
-# copies or re-runs (the keep-alive, a GUI-session re-run, a puppet session).
+# starts again (a puppet session's server).
 run="$package/.run"
 binary="$run/sc"
 
 # Every run asks SwiftPM, whose incremental build knows what changed: about
-# half a second when nothing has. It sees a file synced from another Mac with
-# that Mac's older time (it doesn't go by times alone), and files added or
-# removed. Concurrent runs queue on SwiftPM's own lock on .build.
+# half a second when nothing has. It sees a file copied in with an older time
+# (it doesn't go by times alone), and files added or removed. Concurrent runs queue on SwiftPM's own lock on .build.
 #
 # The build's output is kept for a failure. Once it's taken 1.5 s (one with
 # nothing to do takes ~0.6 s), a spinner says so in a terminal, or a line piped.

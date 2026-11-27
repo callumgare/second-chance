@@ -9,8 +9,7 @@ enum ExtraBundleOptions {
     /// Checks each folder `given` names and makes its game known to this
     /// run: in sc's catalogue, and, through `SECOND_CHANCE_EXTRA_BUNDLES`
     /// in sc's environment, to every program sc starts (the app, a wrapp,
-    /// the test host and WrappPuppeteer), and to a re-run in the GUI
-    /// session. Unlike the app, which leaves out a bundle that doesn't
+    /// the test host and WrappPuppeteer). Unlike the app, which leaves out a bundle that doesn't
     /// load, sc stops on it: whoever named it wants to know.
     static func use(_ given: [String], repo: Repo) throws {
         guard !given.isEmpty else { return }

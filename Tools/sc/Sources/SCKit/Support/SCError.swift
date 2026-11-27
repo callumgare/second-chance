@@ -25,7 +25,7 @@ struct SCError: LocalizedError, CustomStringConvertible {
         ([message] + hints).joined(separator: "\n")
     }
 
-    /// The message, where an error is shown with `localizedDescription` (the
-    /// keep-alive's log), which otherwise says only "SCError error 1".
+    /// The message, where an error is shown with `localizedDescription`,
+    /// which otherwise says only "SCError error 1".
     var errorDescription: String? { message }
 }

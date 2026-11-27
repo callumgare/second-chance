@@ -126,13 +126,6 @@ struct ShardedRunTests {
         #expect(runs.map { $0.games.map(\.slug) } == [["a", "c"], ["b", "a"]])
     }
 
-    @Test("A shard's run names only its own sources")
-    func withSources() {
-        let options = ["--source", "all", "--refresh-wrapp", "full"]
-        #expect(ShardCoordinator.withSources([.steam, .bigFish], options) == ["--source", "steam,big-fish", "--refresh-wrapp", "full"])
-        #expect(ShardCoordinator.withSources([.disk], ["--skip-app-build"]) == ["--skip-app-build", "--source", "disk"])
-    }
-
     @Test("Steam and owned Big Fish games sign in; trials and other sources don't")
     func signsIn() {
         #expect(ShardPlan.signsIn([.disk, .steam]))
@@ -221,32 +214,6 @@ struct ShardedRunTests {
         #expect("\(table.rows[0][0])".contains("s@one"))
     }
 
-    @Test("--shard's sessions: <user> is this Mac's, <user>@<host> another's, either with :<path>")
-    func parseSessions() {
-        let root = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("repos/second-chance")
-        let here = ShardCoordinator.parseSession("second-chance-testing-4", localRoot: root)
-        #expect(here.wantedUser == "second-chance-testing-4" && here.host == "localhost" && here.isThisMac)
-        #expect(here.path == "~/repos/second-chance")
-        #expect(here.sessionTarget("second-chance-testing-4") == "second-chance-testing-4@localhost:~/repos/second-chance")
-        #expect(here.consoleArguments.isEmpty)
-        let there = ShardCoordinator.parseSession("second-chance-testing-5@another-mac:~/tmp/second-chance", localRoot: root)
-        #expect(there.wantedUser == "second-chance-testing-5" && there.host == "another-mac" && !there.isThisMac)
-        #expect(there.path == "~/tmp/second-chance")
-        #expect(there.consoleArguments == ["--on", "another-mac:~/tmp/second-chance"])
-        #expect(there.label("second-chance-testing-5") == "second-chance-testing-5@another-mac")
-        let plan = ShardCoordinator.plan(["a", "b@meeka", "c", "d@meeka"].map { ShardCoordinator.parseSession($0, localRoot: root) })
-        #expect(plan.macs.map(\.host) == ["localhost", "meeka"])
-        #expect(plan.users == ["localhost": ["a", "c"], "meeka": ["b", "d"]])
-    }
-
-    @Test("--shard and --shard-on are one or the other, and a session is named once")
-    func shardOption() {
-        #expect((try? SC.parseAsRoot(["test", "integration", "--shard", "a,b@meeka"])) != nil)
-        #expect(throws: (any Error).self) { _ = try SC.parseAsRoot(["test", "integration", "--shard", "a", "--shard-on", "meeka"]) }
-        #expect(throws: (any Error).self) { _ = try SC.parseAsRoot(["test", "integration", "--shard", "a,a"]) }
-        #expect(throws: (any Error).self) { _ = try SC.parseAsRoot(["test", "integration", "--shard", "a", "--shards-per-mac", "2"]) }
-    }
-
     @Test("A shard's result survives the trip as JSON")
     func resultRoundTrip() throws {
         var passed = row("a")
@@ -257,46 +224,9 @@ struct ShardedRunTests {
         #expect(decoded == result)
     }
 
-    @Test("The claim's JSON line is found among the run's other output")
-    func claimLine() {
-        #expect(ShardCoordinator.Claim.parse("Claimed host/sctest until 15:00.") == nil)
-        let claim = ShardCoordinator.Claim.parse(#"{"expires":"2026-11-05T05:00:00Z","host":"host","user":"sctest"}"# + "\r")
-        #expect(claim?.user == "sctest")
-        #expect(claim?.expires != nil)
-    }
-
-    @Test("--shard-on splits on commas and keeps each Mac's path")
-    func parseMacs() {
-        #expect(ShardCoordinator.parseMacs("one, two:~/tmp/x,") == ["one", "two:~/tmp/x"])
-    }
-
     @Test("Homebrew's folders join a bare PATH once, after what's there")
     func homebrewPath() {
         #expect(ToolPath.withHomebrew("/usr/bin:/bin") == "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin")
         #expect(ToolPath.withHomebrew("/opt/homebrew/bin:/usr/bin") == "/opt/homebrew/bin:/usr/bin:/usr/local/bin")
-    }
-
-    @Test("A Mac runs a shard per four performance cores, or as many as --shards-per-mac says")
-    func shardsPerMac() {
-        #expect(ShardCoordinator.shardCount(performanceCores: 8, requested: nil) == 2)
-        #expect(ShardCoordinator.shardCount(performanceCores: 6, requested: nil) == 1)
-        #expect(ShardCoordinator.shardCount(performanceCores: 2, requested: nil) == 1)
-        #expect(ShardCoordinator.shardCount(performanceCores: 12, requested: nil) == 3)
-        #expect(ShardCoordinator.shardCount(performanceCores: 8, requested: 4) == 4)
-    }
-
-    @Test("Shards sharing a Mac build a game at a time, unless --build-concurrency was given")
-    func shardOptions() {
-        let forwarded = ["--source", "disk", "--skip-app-build"]
-        #expect(ShardCoordinator.shardOptions(forwarded, shardsOnMac: 1, buildConcurrencyGiven: false) == forwarded)
-        #expect(ShardCoordinator.shardOptions(forwarded, shardsOnMac: 2, buildConcurrencyGiven: false) == forwarded + ["--build-concurrency", "1"])
-        #expect(ShardCoordinator.shardOptions(forwarded, shardsOnMac: 2, buildConcurrencyGiven: true) == forwarded)
-    }
-
-    @Test("--shards-per-mac goes with --shard-on, and is at least 1")
-    func shardsPerMacOption() {
-        #expect((try? SC.parseAsRoot(["test", "integration", "--shard-on", "a,b", "--shards-per-mac", "2"])) != nil)
-        #expect(throws: (any Error).self) { _ = try SC.parseAsRoot(["test", "integration", "--shards-per-mac", "2"]) }
-        #expect(throws: (any Error).self) { _ = try SC.parseAsRoot(["test", "integration", "--shard-on", "a", "--shards-per-mac", "0"]) }
     }
 }

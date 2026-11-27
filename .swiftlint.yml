@@ -102,3 +102,12 @@ custom_rules:
     excluded:
       - "Packages/WrappKit/Sources/WrappLogging/OSLogHandler.swift"
     severity: error
+  sc_names_no_runner:
+    name: "sc runs where it's started"
+    regex: '(?i)screen[ _-]?slots|\btart\b|run-in'
+    message: "sc (and the integration tests it runs) never names what runs it elsewhere (Screen Slots, tart, ./run-in): what it needs from its surroundings comes as its own env vars, files, flags and the --launcher hook (docs/dev-cli.md#run-in)."
+    included:
+      - "Tools/sc/Sources/"
+      - "Tools/sc/Tests/"
+      - "SecondChanceTests/"
+    severity: error

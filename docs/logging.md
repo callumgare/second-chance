@@ -61,7 +61,7 @@ logs from files (`SystemLogReader`): WrappPuppeteer's from the one the test
 names in its `SECOND_CHANCE_LOG_FILE` (bootstrap unsets it, so the wrapp
 WrappPuppeteer opens, which would inherit it, keeps its own launch log), and the game's from the wrapp's launch
 logs (`~/Library/Logs/SecondChance/<slug>/launch-*.log`) begun since the run
-started. Not `log show`: a standard user, as a test session's is, may not read
+started. Not `log show`: a standard user, as a background login's often is, may not read
 the system log ("Could not open local log store: Operation not permitted"),
 and a file holds this user's lines alone. Both are rendered in the compact
 format, with the process in front of the category. A run in a VM still reads

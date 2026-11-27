@@ -16,7 +16,7 @@ wrapp does not have:
 | Hidden windows | `Packages/Modules/wine/InProcessHelpers/hidden_windows.m` | Keeps Big Fish's Game Manager's windows and Dock icon off the screen, but while the person signs in, and a crashing Steam program's console | `HIDDEN_WINDOWS_EXE`, set on the Game Manager, or `conhost.exe` on Steam; `*` for everything it runs during a build ([below](#hidden-windows)) | — |
 | Puppet control | `Packages/Modules/wine/InProcessHelpers/puppet_control.m` | Lets the integration tests' WrappPuppeteer capture and click the game window | `PUPPET_CONTROL_EXE`, set only when `SECOND_CHANCE_PUPPET_DIR` is | — (never armed for players) |
 | Audio levels | `Packages/Modules/wine/InProcessHelpers/audio_levels.m` | Measures how loud the game is from the samples it hands Core Audio, for puppet control's `audio`, so a test can tell a game whose sound works from one playing silence; and, muted, silences them once measured | As puppet control is, in a Wine game only ([below](#audio-levels)); muting by `SECOND_CHANCE_MUTE=1`, in every Wine process ([muting](#muting)) | — (never armed for players) |
-| Virtual pointer | `Packages/Modules/wine/InProcessHelpers/virtual_pointer.m` | Shows the game (Wine, or ScummVM) a pointer that goes where it's put, in a login where the Mac's can't be moved (a test session), so puppet control's clicks land | As puppet control is, and only once a warp is seen not to move the pointer ([below](#virtual-pointer)) | — (never armed for players) |
+| Virtual pointer | `Packages/Modules/wine/InProcessHelpers/virtual_pointer.m` | Shows the game (Wine, or ScummVM) a pointer that goes where it's put, in a login where the Mac's can't be moved (a background login), so puppet control's clicks land | As puppet control is, and only once a warp is seen not to move the pointer ([below](#virtual-pointer)) | — (never armed for players) |
 | Wine host screen | `Packages/Modules/wine/InProcessHelpers/wine_host_screen.m` | Points puppet control at the wrapp's window when the wrapp shows the game's windows as its own, asking the wrapp for the picture and handing it the input ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)); gives puppet control back if Wine shows the window itself after all | `WINE_HOST_PUPPET` and `WINE_HOST_PUPPET_PID`, set only when WrappPuppeteer started a hosted wrapp | — (never armed for players) |
 
 ## How they get into the game process
@@ -735,7 +735,7 @@ blits it up; winemac has nothing like it.) In the game's process the helper:
   (2026-11-13), had its cursor held to the top-left 800×600 points of the
   screen for good, and switching away and back didn't help, since the game
   asks for the same rect again having never stopped clipping (above). On an
-  idle Mac, a test session included, the window grew first and nothing was
+  idle Mac, a background login included, the window grew first and nothing was
   wrong. So when a Wine window the pointer is held in moves or resizes, the
   helper has Wine's handler start clipping again with the rect it has
   (`-startClippingCursor:`), against the frame the window has now. The log
@@ -894,8 +894,8 @@ on Webmaster (2026-11-12, a test session): out of its Space it showed in a
 929x729 window on a 1920x1080 screen, its help mode's tips followed the
 pointer over the toolbar's buttons, a click on "easy" started the game, the
 window could be dragged with clicks still landing, and back into its Space
-the picture was placed as before. Later the same day, through `sc session
-do`: the window resized from its corner, the picture filling it, tips and
+the picture was placed as before. Later the same day, through the
+session's Screen Sharing viewer: the window resized from its corner, the picture filling it, tips and
 clicks still landing; Mission Control's button brought it out at the
 size it had been left; and it kept its size and shape through the save
 dialog opening and closing. The wrapp's log says
@@ -1540,7 +1540,7 @@ learned building it:
 
 Keys and mouse buttons are posted as clicks are, so they need nothing more. Posted
 keys reach a Wine game (SkiFree turns at the arrows and restarts at F2) and ScummVM
-(Ctrl-F5 opens its menu), in a test session too. A Direct3D Nancy Drew game
+(Ctrl-F5 opens its menu), in a background login too. A Direct3D Nancy Drew game
 ignored Escape at its desk and in its case file, which may only mean it doesn't
 use the key there.
 
@@ -1584,8 +1584,8 @@ seconds since the recorder armed, which is as the game's process starts:
 
 Puppet control's own events carry `kPuppetEventTag`, and the recorder leaves
 them out, so replaying in a game that is also recording doesn't record the
-replay over the person's route. Clicks made by the test session's own
-pointer (`sc session do … click`) aren't tagged, so they are recorded as a
+replay over the person's route. Clicks made by a background login's own
+pointer (a viewer's clicks) aren't tagged, so they are recorded as a
 person's would be, which is how the recorder was tested.
 
 ## Audio levels
@@ -1658,19 +1658,20 @@ would need the dylib inserted as ScummVM's is.
 
 ## Virtual pointer
 
-**In a test session the Mac's pointer can't be moved by a program.** A test
-session ([dev-cli.md](dev-cli.md#test-sessions)) is a login made through
-Screen Sharing, running in the background on a virtual display. There the
-pointer stays where Screen Sharing's viewer last put it — (10,10) when it
-never has, as with the keep-alive — and `CGWarpMouseCursorPosition`, though it
-reports success, puts it back there whatever it was asked for;
-`CGDisplayMoveCursorToPoint` and posted HID moves don't move it either. Only a
-pointer event over Screen Sharing does. On a console the same calls move it.
+**In a background login the Mac's pointer can't be moved by a program.** A
+background login — a Screen Slots slot ([dev-cli.md](dev-cli.md#run-in)), or
+one of the test sessions sc kept before them, a login made through Screen
+Sharing — runs on a virtual display with nobody at it. There the pointer stays
+where a viewer last put it — (10,10) when none has — and
+`CGWarpMouseCursorPosition`, though it reports success, puts it back there
+whatever it was asked for; `CGDisplayMoveCursorToPoint` and posted HID moves
+don't move it either. Only a viewer's pointer event does. On a console the
+same calls move it.
 
 Wine reads the real pointer for `GetCursorPos` (`+[NSEvent mouseLocation]`,
 in `macdrv_get_cursor_position`), and a game that holds the cursor —
 cnc-ddraw's [lock](#cursor-lock) — warps it to where the game's cursor should
-be and reads it straight back. So in a test session a click puppet control
+be and reads it straight back. So in a test session (2026-11) a click puppet control
 posted on old-clock's Exit button reached Wine at the button
 (`button 0 pressed at (1160,1272)` in a `WINEDEBUG=+cursor` trace), but the
 game, reading `pointer at (10,10)`, put its cursor in the picture's top-left
@@ -1696,11 +1697,11 @@ real pointer as before. In a Wine process:
   click puppet control posted, which puppet control marks with
   `kPuppetEventTag` in the event's user data — the one field
   `-[NSApplication postEvent:atStart:]` keeps (it renumbers events);
-- so does the real pointer when it moves: only a Screen Sharing viewer can
-  move it here, so an event carrying it anywhere other than where it was
-  last seen is the viewer's — `sc session do`'s clicks — and the pointer
-  follows (before 2026-11-12 these too were given its pointer, and `session
-  do` couldn't click in a game `sc puppet` started);
+- so does the real pointer when it moves: only a viewer can move it here,
+  so an event carrying it anywhere other than where it was last seen is the
+  viewer's — its clicks — and the pointer follows (before 2026-11-12 these
+  too were given its pointer, and a viewer couldn't click in a game
+  `sc puppet` started);
 - but not to where the real pointer is stuck (where it was on the first
   read): a warp puts it back there even after a viewer moved it, and
   cnc-ddraw warps every frame, so an event made just after a warp carries it

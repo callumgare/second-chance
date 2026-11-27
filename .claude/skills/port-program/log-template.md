@@ -38,7 +38,7 @@ Each way it could run (engine × platform build), and what's known of each.
 ## Decisions
 
 What you chose without asking (a route, a switch between routes, a change to a module,
-software fetched, a permission granted in a test account), why, and what else was possible.
+software fetched, a permission granted in a slot), why, and what else was possible.
 
 - <date>: <choice> — <why>; else <alternatives>
 

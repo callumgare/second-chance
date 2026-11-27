@@ -12,9 +12,7 @@ enum LogMode: String, CaseIterable, ExpressibleByArgument, Sendable {
 }
 
 /// What the terminal sc is attached to can do. Decided once, by the process
-/// the user invoked, and forwarded to re-runs (GUI session, `--on`) as an
-/// explicit `--logs` — both of those run under a pty and would otherwise look
-/// interactive even when the original caller was piping.
+/// the user invoked.
 struct TerminalEnvironment: Sendable {
     /// Live, redrawing output is allowed: stdout *and* stderr are terminals and
     /// `TERM` isn't `dumb`. stdout counts because results go there — capturing

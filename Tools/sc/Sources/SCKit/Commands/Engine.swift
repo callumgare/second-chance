@@ -50,10 +50,11 @@ struct EngineFetchCommand: AsyncParsableCommand {
         abstract: "Put engines in this Mac's engine store, as a build would.",
         discussion: """
         Prepares each engine module's newest version (or --version's) into \
-        the engine store (~/Library/Caches/SecondChance/engines, or on a Mac \
-        with test users the shared one) unless it is there already, so a \
+        the engine store (~/Library/Caches/SecondChance/engines, or the one \
+        every user on the Mac shares where it's set up) unless it is there already, so a \
         build or test that follows needn't wait for it. With no ids, every \
-        engine module.
+        engine module. --shared first makes the store every user on the Mac shares, \
+        /Users/Shared/second-chance/engines, which every build here uses from then on.
         """
     )
 
@@ -65,8 +66,14 @@ struct EngineFetchCommand: AsyncParsableCommand {
     @Option(help: "The version to fetch (default: the newest with a package).")
     var version: String?
 
+    @Flag(help: "Make the engine store every user on this Mac shares, if it isn't there, and fill that.")
+    var shared = false
+
     func run() async throws {
         let session = try Session.start(global)
+        if shared, try await SharedFolders.make(EngineStore.sharedRoot) {
+            session.ui.detail("Made \(EngineStore.sharedRoot.path), the engine store every user on this Mac shares.")
+        }
         try await runTool {
             try await EngineTool.fetch(root: session.repo.modules, ids: ids, version: version, downloader: Downloader.forSC(),
                                        output: session.toolOutput)

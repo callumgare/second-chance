@@ -14,7 +14,7 @@
 //  - **Its picture.** Basilisk II presents a frame only when the Mac's screen
 //    changes, and macOS drops what a window presents while it counts the
 //    window as occluded, which it does from the start for a window on a
-//    screen nobody is watching (a test user's background login, where the
+//    screen nobody is watching (a background login, where the
 //    window counted as occluded though it was frontmost and on screen). So
 //    the Mac boots to the Finder behind a stale "Welcome to Macintosh" until
 //    something both marks the window visible and makes Basilisk present

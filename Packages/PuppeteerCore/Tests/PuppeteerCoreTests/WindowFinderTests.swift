@@ -12,7 +12,7 @@ struct WindowFinderTests {
 
     @Test("The first ordinary window is in front, past the menu bar, Dock and Notification Centre above it")
     func firstOrdinaryWindow() {
-        // As a test session lists them, TextEdit having come in front of a game.
+        // As a background login lists them, TextEdit having come in front of a game.
         let windows = [
             window(503, "Window Server", layer: 24, size: CGSize(width: 1920, height: 30)),
             window(4650, "Notification Centre", layer: 21, size: CGSize(width: 1920, height: 1080)),

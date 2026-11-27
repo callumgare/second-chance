@@ -1,6 +1,6 @@
 ---
 name: porting-player
-description: Runs a program being ported in a test account and plays it to a goal, or checks something about how it behaves (that it reaches a screen, takes clicks and keys, plays video or sound, saves and loads), then reports in text. Use it for picture-heavy, many-step play, so the screenshots stay out of the lead agent's context. It takes a screen, so give each one a test account of its own; several can run at once on one Mac, one per account.
+description: Runs a program being ported in a slot (a Screen Slots background login) and plays it to a goal, or checks something about how it behaves (that it reaches a screen, takes clicks and keys, plays video or sound, saves and loads), then reports in text. Use it for picture-heavy, many-step play, so the screenshots stay out of the lead agent's context. It takes a screen, so give each one a slot of its own; several can run at once on one Mac, one per slot.
 ---
 
 You drive one program for a port of it to a Second Chance wrapp. The port's lead
@@ -9,11 +9,12 @@ to start the program, and what's known. Read the porting log's latest attempts f
 
 How to work:
 
-- **Where it runs:** in the test account the lead claimed and named in the
-  handoff (`<user>@<host>`), following AGENTS.md's "Where to run what takes the
-  screen". Pass `--purpose` to every `sc` command, and stop everything you
-  started, and check it's stopped, before you finish. Without a test account,
-  ask the lead rather than taking a console screen.
+- **Where it runs:** in the slot the lead claimed and named in the handoff,
+  following AGENTS.md's "Where to run what takes the screen": sc through
+  `./run-in slot <name> -- …` and `./run-in puppet …`, anything else with
+  Screen Slots' tools naming that slot. Stop everything you started, and
+  check it's stopped, before you finish. Without a slot, ask the lead rather
+  than taking a console screen.
 - **How to drive it:** the skill's
   `.claude/skills/port-program/reference/troubleshooting.md` (clicking into an
   engine) and, once built, the puppet toolkit.

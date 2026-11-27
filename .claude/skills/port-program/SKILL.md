@@ -91,9 +91,10 @@ and nothing more means they've left you to it.
 - **Committing** a change that passes its tests (`sc test unit`, `sc lint`,
   and the integration test of anything it affects) and has no other known
   problem, as `.local/AGENTS.md` allows. **Never push, tag or release.**
-- **Granting a permission in a test account, or on the test Mac's
-  console account**: Accessibility, Screen Recording, Automation, to a tool
-  the port needs (grants are per user). Record what was granted to what in
+- **Granting a permission in a slot, or on the test Mac's console
+  account**: Accessibility, Screen Recording, Automation, to a tool the port
+  needs (grants are per user; a command a slot runs inherits Screen Slots'
+  own, and Screen Slots asks the person for what it lacks). Record what was granted to what in
   the log and in `.local/AGENTS.md`. Permissions in the user's own account on
   their Mac are the user's.
 - **Third-party software that's reasonably part of porting**: a tool,
@@ -101,8 +102,8 @@ and nothing more means they've left you to it.
   program or the research calls for (beyond the standing permission on
   engines, below). Get it from its makers or the project's own release page,
   record the URL and sha256, check a signature where there is one, and run
-  it as an untrusted input: in its own folder in the workspace, in a test
-  account, with a scratch `HOME`, never installed system-wide. Remove it
+  it as an untrusted input: in its own folder in the workspace, in a slot,
+  with a scratch `HOME`, never installed system-wide. Remove it
   when it's done.
 - **Building an engine from source**, to test a fix or a patch against the
   program before it's in a release (the user's standing permission, given
@@ -116,7 +117,7 @@ and nothing more means they've left you to it.
 - **Changing what other programs get** (a module's settings or stages, the
   wrapp's template, a runtime helper) when the change is minor, or when
   tests show it harms nothing: the unit tests, plus the integration tests of
-  the shipped programs it reaches (in a test account). Anything bigger, prototype in
+  the shipped programs it reaches (in a slot). Anything bigger, prototype in
   the workspace, test the port with it, and propose it in the report.
 
 **Ask the user** (with `AskUserQuestion`) only for:
@@ -152,19 +153,17 @@ fills, and the porting log is your memory: keep it current and carry on.
   inside one, run Python with `-I`, and only run Windows programs inside
   Wine, never on the Mac directly. Record every input's sha256.
 - **Where screen-taking and heavy work runs** is AGENTS.md's "Where to run
-  what takes the screen" (the order, the lease, agreeing a screen with other
+  what takes the screen" (the order, claims, agreeing a screen with other
   agents, keeping it clean, leaving nothing running), with this setup's Macs
-  in that order in `.local/AGENTS.md`. Most of a port runs in a **test
-  account**: claim one and keep it for the port (`sc session claim --for
-  4h`, renewed by naming it: `sc session claim <user> --for 4h`). Run
-  everything there through `sc --on <user>@<host>:<path> …`, never a plain
-  `ssh` into the account: `--on` carries who you are, so your claim is
-  recognised as yours, where a plain `ssh` makes `sc` see your own claim as
-  someone else's (and tempts `--ignore-screen-lease`, which runs over
-  whoever does hold it). Give each subagent that takes a screen a session
-  claimed for it, by name: you and your subagents count as one holder. Only
-  the user's own screen needs asking about; when nobody's there to ask,
-  never use it.
+  in that order in `.local/AGENTS.md`. Most of a port runs in a **slot**, a
+  Screen Slots login of your own: claim one and keep it for the port
+  (`./run-in claim --purpose "<program> port" --for 4h`, or Screen Slots'
+  `claim`; `renew` keeps it). Run sc there with `./run-in -- <sc args>`
+  (`./run-in puppet …` for a puppet session), and anything else with Screen
+  Slots' `run`, `screenshot`, `act` and friends, naming the slot. Give each
+  subagent that takes a screen a slot claimed for it, by name. Only the
+  user's own screen needs asking about (`./run-in here`); when nobody's
+  there to ask, never use it.
   [reference/test-mac-screen.md](reference/test-mac-screen.md) has how to
   clear prompts and notifications from a screen you hold.
 - **ScummVM can run with no window** (`gfx_mode=surfacesdl`,
@@ -172,12 +171,13 @@ fills, and the porting log is your memory: keep it current and carry on.
   PNG per frame: reference/troubleshooting.md, ScummVM): no screen needed at
   all, so do that first and run with a window only for what needs input.
 - **Starting an engine by hand** (ScummVM, an emulator, a bare Wine)
-  needs a GUI session: `sc puppet` runs it under a puppet session
-  (`docs/dev-cli.md`), or `scripts/gui-run <user>@<host> start <name>
-  '<command>'`, then `gui-run … log <name>` and `gui-run … stop <name>`.
-  Copy inputs there with `rsync` to `~/tmp/porting/<name>/` in that
-  account. `stop` ends the job's whole process tree and says if anything
-  survived; never trust a stop you haven't checked.
+  needs a GUI session: `./run-in puppet start <name> -- <engine> …` runs it
+  under a puppet session in a slot (`docs/dev-cli.md#puppet-sessions`), or
+  Screen Slots' `run` (`screen-slots run <slot> --detach -- <command>`, then
+  `runs output` and `runs stop`) runs any command in the slot's login. Copy
+  inputs there with Screen Slots' `put` (`~/tmp/porting/<name>/` in the
+  slot's home) and results back with `get`. Releasing the slot stops what
+  its runs left; never trust a stop you haven't checked.
 - **Change Second Chance in a worktree of your own**, never in the main
   checkout. Other agents edit and build the same files there, so a change
   of yours left in it gets swept into their commits, breaks their builds
@@ -228,7 +228,7 @@ fills, and the porting log is your memory: keep it current and carry on.
   GitHub releases, run by hand to see whether it runs the program. Record
   the URL and sha256 in the porting log, and check a published checksum or
   signature where there is one (`codesign -dv`, `spctl -a -vv`). Run it in
-  its own folder in the porting workspace in a test account, with a scratch
+  its own folder in the porting workspace in a slot, with a scratch
   `HOME` or config, never installed or put on `PATH`, and remove it
   afterwards. A result worth keeping becomes an update to the engine's
   module, which pins it by hash: made and tested as any change to what
@@ -300,7 +300,7 @@ be reconstructed from memory.
 Self-contained work goes to a subagent, briefed with the porting log:
 
 - **`porting-researcher`:** lookups, walkthroughs and manuals.
-- **`porting-player`:** picture-heavy play, in a test account.
+- **`porting-player`:** picture-heavy play, in a slot.
 - **`porting-debugger`:** one failure's cause.
 - **`porting-bundler`:** step 8, once the Wrappfile reaches rung 3.
 
@@ -310,7 +310,7 @@ experiments ([step 6](#6-when-it-doesnt-work)), and the bundle at rung 3
 ([step 8](#8-the-program-bundle)).
 
 You stay the lead: you own the log, the decisions, the user, and the screen
-schedule (a test account of its own for each screen-taking subagent). Subagents report and you write.
+schedule (a slot of its own for each screen-taking subagent). Subagents report and you write.
 [reference/subagents.md](reference/subagents.md) has when to delegate, the brief and
 the patterns.
 
@@ -467,7 +467,7 @@ wrapp-builder build Wrappfile --target=<stage> --input game=<path> \
 - `--allow-path='*'` is for experiments only, so assets can be added
   without changing the build's arguments. The bundle later names its
   folders in `allow-paths`.
-- Launch the built app in a test account and **look**: `sc puppet`'s
+- Launch the built app in a slot and **look**: `sc puppet`'s
   captures (or the wrapp's puppet helper), and the
   app's log (`docs/logging.md` says where). Never judge a launch from the
   exit code alone: an old game that can't set its display mode quits
@@ -521,7 +521,7 @@ takes are often a `grep` away.
 
 **A failure that needs more than a few experiments goes to a
 `porting-debugger`**, briefed with the log's attempts and how to reproduce
-it, in a test account of its own, while you carry on with what doesn't
+it, in a slot of its own, while you carry on with what doesn't
 depend on it (the volumes, the research, another route).
 
 **Stuck, or out of ideas? Research before the next experiment.** Two
@@ -688,8 +688,8 @@ is a few lines on an existing one. The steps:
    title screen shows (`docs/testing.md#needles`).
 7. `./sc bundle check Bundles/<namespace>/<name>`, `./sc generate`,
    `./sc test unit` (the bundle tests), then a real build and
-   `./sc --on <user>@<host>:<path> test integration <slug> --source
-   <source>` in a claimed test account.
+   `./run-in --purpose "<slug> integration" -- test integration <slug>
+   --source <source>` in a slot.
 8. Commit, as `.local/AGENTS.md` allows: `feat(bundles): <program> runs`,
    with the bundle, the generated table and any reference changes in
    separate commits where they're separate changes. Commit in the
@@ -710,7 +710,7 @@ Do the work that makes the decision easy:
 2. **Prove it with a proof of concept, in the workspace**, not in
    `Modules/`: get the engine's Mac build, boot it with a config file you
    wrote, start the program without clicking, and screenshot it running (on
-   a test account). Time how long it takes to start, and see where the
+   a slot). Time how long it takes to start, and see where the
    program's saves end up. Each experiment and its result goes in the log.
 3. **Write the proposal** in `.local/porting/<…>/new-engine-proposal.md`:
    the engine, why it beats the others, what the PoC showed (with

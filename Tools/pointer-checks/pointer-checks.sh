@@ -111,7 +111,7 @@ line_number() {
 }
 
 start() {
-    in_slot "./sc puppet stop '$NAME' >/dev/null 2>&1; ./sc puppet start '$NAME' --wrapp '$WRAPP' --purpose 'pointer checks' | tail -1" >/dev/null
+    in_slot "./sc puppet stop '$NAME' >/dev/null 2>&1; ./sc puppet start '$NAME' --wrapp '$WRAPP' | tail -1" >/dev/null
     in_slot "./sc puppet wait '$NAME' --text 'Exit Game' --timeout 90" >/dev/null
 }
 

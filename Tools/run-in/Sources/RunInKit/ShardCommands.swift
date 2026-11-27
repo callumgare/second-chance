@@ -15,7 +15,7 @@ struct ShardsCommand: ParsableCommand {
         makes one table of them, failing if any game failed or a shard didn't report. The slots it \
         claimed are released at the end, or at Ctrl-C, which stops the runs.
 
-        Example: run-in shards 3 --host meeka --host kiya --purpose "Full run" -- test integration
+        Example: run-in shards 3 --host <mac> --host <mac2> --purpose "Full run" -- test integration
         """
     )
 
@@ -121,12 +121,11 @@ struct ShardArguments: Equatable {
     var rest: [String] = []
 
     /// sc's options that take a value, so a value isn't taken for a game.
-    static let valued: Set<String> = ["--logs", "--on", "--purpose", "--bundle", "--refresh-wrapp", "--build-concurrency",
-                                      "--disk-margin", "--source", "--launcher", "--wrapps-dir", "--open-report", "--shard-on",
-                                      "--shard", "--shards-per-mac", "--slot", "--results-json", "--debug"]
+    static let valued: Set<String> = ["--logs", "--bundle", "--refresh-wrapp", "--build-concurrency",
+                                      "--disk-margin", "--source", "--launcher", "--wrapps-dir", "--open-report",
+                                      "--slot", "--results-json", "--debug"]
     /// What run-in gives each shard itself, or what a shard doesn't do.
-    static let refused: Set<String> = ["--on", "--launcher", "--shard-on", "--shard", "--shards-per-mac", "--slot", "--results-json",
-                                       "--plan-shards"]
+    static let refused: Set<String> = ["--launcher", "--slot", "--results-json", "--plan-shards"]
 
     init(_ arguments: [String]) throws {
         var index = 0

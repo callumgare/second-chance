@@ -1,7 +1,7 @@
 # Working with subagents
 
 A port has a lead agent: the session the user asked. It owns the porting log, the
-decisions, the conversation with the user, and which test account each subagent uses. Work
+decisions, the conversation with the user, and which slot each subagent uses. Work
 that is self-contained, and can be handed over with a brief and the porting log,
 goes to a subagent. That spends fewer of the lead's tokens, keeps the pictures and
 long logs out of the lead's context, and lets research run while the lead works.
@@ -38,10 +38,11 @@ here.
   - editing the porting log, the skill or the Wrappfile. Subagents report; the
     lead writes, so there's one author and no conflicting edits.
 - **Screens:** each screen-taking subagent (player, bundler's integration test,
-  or a debugger's on-screen experiment) works in a test account of its own: the
-  lead claims one per subagent and names it in the handoff, and the lease
-  enforces it. With only one free, they take turns. A free account isn't free
-  CPU: every game running on a Mac, in any account and anyone's, slows the
+  or a debugger's on-screen experiment) works in a slot of its own: the lead
+  claims one per subagent (`./run-in claim`, or Screen Slots' `claim`) and
+  names it in the handoff, and Screen Slots keeps it theirs. With only one
+  free, they take turns. A free slot isn't free CPU: every game running on a
+  Mac, in any login and anyone's, slows the
   rest once together they pass about one per two performance cores (a build
   counts as one). So keep the subagents running games on one Mac within
   what's left of that; `.local/AGENTS.md` gives this setup's numbers.
@@ -58,7 +59,7 @@ A brief:
 Goal: <one sentence>. Done when: <observable result>.
 Workspace: .local/porting/<id>/ (read log.md: <sections>; files: <paths>).
 Known / ruled out: <bullets, or "see log.md, Attempts 5–8">.
-How to start it (player/debugger): <command or bundle id; the test account, `<user>@<host>`>.
+How to start it (player/debugger): <command or bundle id; the slot, as Screen Slots names it>.
 Limits: <time, screen window agreed with peers, budget hints>.
 Return: notes in <workspace>/notes/<date>-<topic>.md and a summary of at most 15–20 lines.
 ```

@@ -9,9 +9,10 @@ import WrappFormat
 /// up from the current directory to the one holding `SecondChance.xcodeproj`,
 /// so `sc` works from any directory inside the repo.
 ///
-/// It may instead be a runtime copy (`isRuntimeCopy`): what `--on` sends to
-/// another Mac or user, with sc's binary, the build products and the data
-/// they read, but no sources, so nothing is built there.
+/// It may instead be a runtime copy (`isRuntimeCopy`): what `sc runtime
+/// prepare` stages to be sent somewhere else to run, with sc's binary, the
+/// build products and the data they read, but no sources, so nothing is
+/// built there.
 struct Repo: Sendable {
     let root: URL
     /// The Mac's installers store (`$SECOND_CHANCE_INSTALLERS`, else
@@ -19,8 +20,9 @@ struct Repo: Sendable {
     /// checkout's own (docs/testing.md#the-installers-store).
     var installers: InstallersStore = .current()
 
-    /// The file that marks a runtime copy's root (`RuntimeCopy`).
-    static let runtimeMarker = ".sc-runtime"
+    /// sc's binary as a runtime copy holds it (`RuntimeCopy`), which marks
+    /// the copy's root for a run with no `SC_REPO_ROOT`.
+    static let stagedExecutable = ".sc/sc"
 
     static func locate() throws -> Repo {
         let env = ProcessInfo.processInfo.environment
@@ -35,7 +37,7 @@ struct Repo: Sendable {
         var dir = start.standardizedFileURL
         while true {
             if FileManager.default.fileExists(atPath: dir.appendingPathComponent("SecondChance.xcodeproj").path)
-                || FileManager.default.fileExists(atPath: dir.appendingPathComponent(runtimeMarker).path) {
+                || FileManager.default.fileExists(atPath: dir.appendingPathComponent(stagedExecutable).path) {
                 return Repo(root: dir.standardizedFileURL)
             }
             // `/`'s parent is `/..` to URL, never `/` again: stop at the top.
@@ -50,16 +52,11 @@ struct Repo: Sendable {
 
     /// A copy made to run in, with sc's binary, the build and the data it
     /// reads but no sources: sc refuses to build here, and runs tests from
-    /// the build's `.xctestrun` file. Either it has no `Tools/sc` (what `sc
-    /// runtime prepare` stages, sent by something else), or it has `--on`'s
-    /// marker, so a full checkout synced before runtime copies, whose
-    /// sources are still there but stale, is one too once `--on` has reached
-    /// it. A checkout with `Tools/sc` and no marker never is, even after
-    /// `sc runtime prepare` has staged its `.sc/` there.
+    /// the build's `.xctestrun` file. It has no `Tools/sc` (what `sc runtime
+    /// prepare` stages, sent by something else). A checkout never is, even
+    /// after `sc runtime prepare` has staged its `.sc/` there.
     var isRuntimeCopy: Bool {
-        let fm = FileManager.default
-        return fm.fileExists(atPath: root.appendingPathComponent(Self.runtimeMarker).path)
-            || !fm.fileExists(atPath: root.appendingPathComponent("Tools/sc/Package.swift").path)
+        !FileManager.default.fileExists(atPath: root.appendingPathComponent("Tools/sc/Package.swift").path)
     }
 
     /// What a test build writes for running its tests without the project:
@@ -88,8 +85,6 @@ struct Repo: Sendable {
     var builtTemplate: URL { debugProducts.appendingPathComponent("WrappTemplate.app") }
     var testResults: URL { root.appendingPathComponent("test-results") }
     var scLogs: URL { derivedData.appendingPathComponent("sc-logs") }
-    /// GUI-session jobs (`GUISession`), kept so `sc attach` can find them.
-    var scJobs: URL { derivedData.appendingPathComponent("sc-jobs") }
     var releaseDir: URL { root.appendingPathComponent("build/release") }
     var changelog: URL { root.appendingPathComponent("CHANGELOG.md") }
     var notesTemplate: URL { root.appendingPathComponent(".cog/release-notes.tera") }
@@ -149,7 +144,7 @@ struct Repo: Sendable {
     }
 
     /// The engine store: prepared engines (docs/modules.md#the-engine-store),
-    /// the one every user shares on a Mac with test users.
+    /// the one every user on a Mac shares where that store is set up.
     static var engineStore: URL { EngineStore.standardRoot() }
 
     /// What the build downloads into `~/Library/Caches/SecondChance` (AutoIt,

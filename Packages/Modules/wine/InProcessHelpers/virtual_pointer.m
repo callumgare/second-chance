@@ -1,13 +1,13 @@
 //
 //  virtual_pointer.m
 //  Shows a game a pointer that goes where it's put, in a login where the
-//  Mac's pointer can't be moved: so a test's clicks land in a test session.
+//  Mac's pointer can't be moved: so a test's clicks land in a background login.
 //  Wine's Mac driver reads the pointer; so does SDL in ScummVM 2026.4 after a
 //  warp (see armInScummVM below).
 //
-//  A test session (docs/dev-cli.md#test-sessions) is a user's login made
-//  through Screen Sharing, running in the background. There the pointer stays
-//  where Screen Sharing's viewer last put it (10,10 when it never has), and
+//  A background login (a Screen Slots slot, docs/dev-cli.md#run-in) is a
+//  user's login running in the background, watched only through a viewer.
+//  There the pointer stays where a viewer last put it (10,10 when none has), and
 //  CGWarpMouseCursorPosition, while it reports success, puts it back to
 //  (10,10) whatever it was asked for. Wine reads the pointer for
 //  GetCursorPos, and a game that holds the cursor -- cnc-ddraw's lock --
@@ -63,7 +63,7 @@ static os_unfair_lock gLock = OS_UNFAIR_LOCK_INIT;
 static CGPoint gPointer;
 static BOOL gHasPointer;
 // Where the real pointer was last seen. Nothing in this login can move it
-// but a Screen Sharing viewer (sc session do), so an event carrying it
+// but a viewer's (a person watching the login), so an event carrying it
 // anywhere else is the viewer's move, which the pointer here follows.
 static CGPoint gLastReal;
 // Where the real pointer is stuck: where it was on the first read, and where
@@ -140,7 +140,7 @@ static BOOL isMouseEvent(CGEventType type) {
 /// Where Wine is told an event happened. The pointer follows the moves and
 /// clicks puppet control posts, told by their mark (kPuppetEventTag, in the
 /// event's user data), and the real pointer when it moves, which only a
-/// Screen Sharing viewer can make it do (sc session do's clicks). Everything
+/// viewer can make it do (a person's clicks through it). Everything
 /// else here carries the stuck pointer where it was: the window server's
 /// events, the moves AppKit makes up itself when the app is activated (which
 /// a click does) -- those even carry this process's id -- and cursor_lock.m's

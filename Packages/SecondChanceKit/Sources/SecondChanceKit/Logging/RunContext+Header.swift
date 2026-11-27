@@ -19,7 +19,8 @@ nonisolated extension RunContext {
         let arch = processArchitecture
         let session = hasWindowServerSession
             ? "GUI session (\(launchdSession ?? "unknown"))"
-            : "no GUI session (\(launchdSession ?? "unknown")) — Wine can't open windows here (run through `sc in-gui-session`)"
+            : "no GUI session (\(launchdSession ?? "unknown")) — Wine can't open windows here "
+                + "(run it in a GUI login: at the Mac, or a background login such as a Screen Slots slot)"
         let wineDebug = ProcessInfo.processInfo.environment["SECOND_CHANCE_WINEDEBUG"]
             .flatMap { $0.isEmpty ? nil : $0 } ?? Wine.defaultWineDebug
 

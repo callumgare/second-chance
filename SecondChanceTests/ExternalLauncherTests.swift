@@ -4,7 +4,7 @@ import Testing
 
 /// The integration tests' side of the external launcher's protocol
 /// (docs/testing.md#launching-somewhere-else). A launch itself needs a
-/// launcher (`run-in vm`); these check what's asked and what's read back.
+/// launcher (one that launches in a VM); these check what's asked and what's read back.
 @Suite("External launcher")
 struct ExternalLauncherTests {
     @Test("What a launcher lacks is read from its JSON, and a VM's lack of OpenGL is seen")

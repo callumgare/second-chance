@@ -126,64 +126,26 @@ keeps bringing a full-screen game to the front, so name the games rather than ru
 ### Running integration tests without losing your Mac
 
 An integration test plays each game full-screen, so a long run takes over your screen, and anything you click can fail
-it. Run long tests in a **test account** instead: a second user on the Mac, logged in in the background with a screen
-of its own. The games play there at full quality while you keep using yours. It can be the Mac you're on, or another
-Mac you can reach over SSH.
+it. Run long tests in a **slot** instead: a background login on the Mac with a screen of its own, which the Screen
+Slots app keeps logged in, unlocked and drawing. The games play there at full quality while you keep using yours. It
+can be the Mac you're on, or another Mac Screen Slots reaches. Set Screen Slots up once per Mac from its own setup
+window; it puts its command line in `/Users/Shared/ScreenSlots/bin`.
 
-**Setting it up**, once per Mac, as an admin who uses that Mac's display:
-
-```bash
-./sc session add                    # on this Mac: one test account, second-chance-testing-1
-./sc session add --count 3          # or three: second-chance-testing-1, -2 and -3
-./sc --on <host> session add        # on another Mac, from a terminal here
-```
-
-It asks for your password twice: once for `sudo`, to make the account, and once (over SSH) to unlock your keychain,
-where it keeps the account's password. It also:
-
-- lets the account in over SSH and Screen Sharing with your SSH keys, so `sc` can reach it;
-- makes the installers store, `/Users/Shared/second-chance/installers`, if the Mac has none, where every account on
-  the Mac shares one copy;
-- starts the **keep-alive**.
-
-**Then finish each new account's first login.** A new account's first login stops in macOS's Setup Assistant, and
-nothing `sc` starts there runs until it's done, though `./sc session` already lists it as logged in. Connect to the
-account once with Screen Sharing (Finder → Go → Connect to Server → `vnc://<mac>`, then log in as the test user) and
-click through it: skip signing in to an Apple Account, and set up later anything else it offers. If an account
-finishes Setup Assistant but its screen stays black, with no menu bar, log it out (`sudo launchctl bootout
-gui/$(id -u <user>)`) and the keep-alive logs it in again. `./sc session logout` logs every test account out, so the
-Mac shuts down without asking about them; the keep-alive logs them in again at your next login.
-
-**Why the keep-alive.** macOS only keeps drawing a background account's screen while someone is watching it through
-Screen Sharing; with nobody watching, it locks the account within moments and games there stop drawing. So your own
-account, the one at the display, runs `sc session keep-alive`: a small background job that connects to each test
-account as Screen Sharing would, logs it in when it isn't, unlocks it when it locks, and draws nothing. It costs about
-20 MB and no noticeable CPU, and starts again at every login. Its log is
-`~/Library/Logs/SecondChance/session-keep-alive.log`; `./sc session keep-alive --uninstall` removes it. Because it runs
-in your account, a test account only stays usable while you're logged in at that Mac.
-
-**Running tests there.** See the accounts, claim one, and run in it with `--on`:
+**Running tests there** goes through `./run-in`, which claims a slot, builds here, sends what the run needs and runs
+`./sc` in it:
 
 ```bash
-./sc session                                                     # each account: logged in, locked, free or claimed
-./sc session claim --purpose "scarlet-hand integration"          # gives you a free one, say second-chance-testing-1
-./sc test unit                                                   # build the app here, in your account
-./sc --on second-chance-testing-1@localhost:~/second-chance test integration scarlet-hand --skip-app-build
-./sc session release
+./run-in --purpose "scarlet-hand integration" -- test integration scarlet-hand   # in a free slot on this Mac
+./run-in host <mac> --purpose "…" -- test integration scarlet-hand               # in one on another Mac
+./run-in status                                                                  # what you hold, what's free
+./run-in release                                                                 # give the slot back
+./run-in shards 3 --purpose "Full run" -- test integration                       # split a run across slots
 ```
 
-For another Mac, put its name in place of `localhost` and add `--on <host>` to `claim` and `release`. `--on` copies
-your checkout into the account and runs the command there. **Build the app in your own account and pass
-`--skip-app-build`**, which sends that build, rather than building it again in the account. An account can build the
-app itself too: `./sc session add` gives each test account your signing certificate (run it again for accounts made
-before it did, after their first login), and without one a build there is signed ad hoc, so macOS forgets its
-permissions at every build. The first run in an account takes a few minutes longer, while it builds `sc`
-there and fetches the game engines into the account's cache. A run carries on if your connection drops; `./sc --on second-chance-testing-1@localhost:~/second-chance attach` picks it up.
-
-Each account is a separate user, so it has its own build, its own copies of game apps, and its own `.env`: copy yours
-in (`scp .env second-chance-testing-1@localhost:second-chance/`) if the tests need its settings, such as the Big Fish test account.
-A game in a test account still uses the Mac's processor, so a run there slows down anything heavy on the same Mac.
-[docs/dev-cli.md](docs/dev-cli.md#test-sessions) has how it all works.
+Everything is built in your own account and sent as a runtime copy, so nothing compiles in the slot, and a build
+there is signed ad hoc. `.env` stays here: the copy gets the settings a run needs in `.slot.env`, the Big Fish test
+account included when the run asks for it. A game in a slot still uses the Mac's processor, so a run there slows down
+anything heavy on the same Mac. [docs/dev-cli.md](docs/dev-cli.md#run-in) has how it all works.
 
 ## Writing for players
 

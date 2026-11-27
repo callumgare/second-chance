@@ -126,22 +126,18 @@ struct EngineStoreTests {
         await #expect(throws: EngineError.self) { try await store.engine(unhashed) }
     }
 
-    @Test("The shared store is used once it's there, made only on a Mac with test users, and only when this user can write it")
+    @Test("The shared store is used once it's there, and only when this user can write it")
     func sharedRoot() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("engine-shared-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let shared = folder.appendingPathComponent("engines"), pool = folder.appendingPathComponent("pool")
-        #expect(EngineStore.sharedRootIfUsable(shared: shared, pool: pool) == nil)
-        try Data("sctest\n".utf8).write(to: pool)
-        #expect(EngineStore.sharedRootIfUsable(shared: shared, pool: pool) == shared)
-        try FileManager.default.removeItem(at: pool)
+        let shared = folder.appendingPathComponent("engines")
+        #expect(EngineStore.sharedRootIfUsable(shared: shared) == nil)
         try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
-        // There already: used with no pool file.
-        #expect(EngineStore.sharedRootIfUsable(shared: shared, pool: pool) == shared)
+        #expect(EngineStore.sharedRootIfUsable(shared: shared) == shared)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: shared.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shared.path) }
-        #expect(EngineStore.sharedRootIfUsable(shared: shared, pool: pool) == nil)
+        #expect(EngineStore.sharedRootIfUsable(shared: shared) == nil)
     }
 
     @Test("An engine another user prepared is trusted only when it hashes to the hash recorded for its signed tree")

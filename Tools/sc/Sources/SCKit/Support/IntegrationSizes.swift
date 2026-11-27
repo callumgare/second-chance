@@ -3,8 +3,7 @@ import Foundation
 /// The most disk each game's integration build has taken, kept between runs
 /// so the next run knows how many builds fit on the disk at once. One JSON
 /// object, `{"disk/ghost-dogs": 3500000000, …}`, in `test-results/`, which
-/// stays on each Mac (`sc --on` doesn't sync it), as the disk it describes
-/// does.
+/// stays on each Mac, as the disk it describes does.
 struct IntegrationSizes {
     let url: URL
 

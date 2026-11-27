@@ -903,10 +903,9 @@ too. The record format is a contract with `ProgressRecord` in `Tools/sc`.
 Headless doesn't mean windowless: installers and Wine itself still need a
 WindowServer connection. A shell started over SSH has none — it sits in
 launchd's `Background` session — so a build run there fails at the installer
-step. `sc` commands that build or run wrapps re-run themselves in the
-logged-in user's `Aqua` session instead (as a one-off LaunchAgent, under a pty
-so the stderr mirror still fires) and pass back the output and exit code;
-`./sc in-gui-session -- <command>` does the same for any command.
+step. `sc` commands that build or run wrapps refuse to start there, saying so
+([dev-cli.md](dev-cli.md#over-ssh)): run them in a GUI login, at the Mac or in
+a background login of its own (`./run-in`).
 
 ## The template
 

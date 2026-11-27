@@ -46,7 +46,7 @@ struct CleanTests {
         let listing = """
           101 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -scheme Second Chance -derivedDataPath /r/DerivedData build
           102 /r/DerivedData/Build/Products/Debug/Second Chance.app/Contents/MacOS/Second Chance
-          103 /bin/bash /r/.claude/worktrees/x/DerivedData/sc-jobs/1/job.sh
+          103 /bin/bash /r/.claude/worktrees/x/DerivedData/sc-logs/1/run.sh
           104 /usr/bin/tail -f /r/DerivedData2/log
           105 /bin/ls /r/DerivedData
         """

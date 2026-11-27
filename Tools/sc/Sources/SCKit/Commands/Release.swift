@@ -656,24 +656,16 @@ private struct Release {
 
         var description: String {
             switch self {
-            case .retry: "Try again (connect a Retina display first, or free a test session)"
+            case .retry: "Try again (connect a Retina display first)"
             case .keep: "Go on with the release, keeping the committed pictures"
             }
         }
     }
 
-    /// The README's pictures, in a free test session where there is one: off
-    /// the screen of whoever is at the Mac, and at its own display's 2×.
-    /// Without one, or when that fails, on this Mac's own screen.
+    /// The README's pictures, on this Mac's own screen: the person runs a
+    /// release there.
     private func takeReadmeScreenshots(_ screenshots: Screenshots, into folder: URL) async throws -> [URL] {
-        if await Screenshots.freeTestSession() {
-            do {
-                return try await screenshots.takeInTestSession(nil, targets: [.app], states: ["welcome"], into: folder)
-            } catch {
-                ui.warning("Couldn't take the README's screenshots in a test session, so taking them on this screen: \(error.localizedDescription)")
-            }
-        }
-        return try await screenshots.take(targets: [.app], states: ["welcome"], onScreen: true, into: folder)
+        try await screenshots.take(targets: [.app], states: ["welcome"], onScreen: true, into: folder)
     }
 
     /// The release commit and its tag. If either fails, whatever was done is

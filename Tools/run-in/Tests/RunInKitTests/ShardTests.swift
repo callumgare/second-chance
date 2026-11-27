@@ -14,7 +14,7 @@ struct ShardTests {
         #expect(try ShardArguments(["--source=steam"]).sources == "steam")
     }
 
-    @Test("What run-in gives each shard itself can't be given", arguments: ["--results-json", "--shard=a", "--launcher", "--plan-shards"])
+    @Test("What run-in gives each shard itself can't be given", arguments: ["--results-json", "--slot=a", "--launcher", "--plan-shards"])
     func refused(_ option: String) {
         #expect(throws: (any Error).self) { try ShardArguments([option, "x"]) }
     }
@@ -52,12 +52,12 @@ struct ShardTests {
     @Test("Each Mac's load comes from the slot list: this one's at the top, others' by name")
     func load() throws {
         let json = #"""
-        {"host": "meeka", "slots": [], "load": {"performanceCores": 8, "performanceBusy": 1.5},
-         "hosts": [{"name": "kiya", "load": {"performanceCores": 6, "performanceBusy": 2}}]}
+        {"host": "mac-a", "slots": [], "load": {"performanceCores": 8, "performanceBusy": 1.5},
+         "hosts": [{"name": "mac-b", "load": {"performanceCores": 6, "performanceBusy": 2}}]}
         """#
         let list = try JSONDecoder().decode(SlotsList.self, from: Data(json.utf8))
-        #expect(list.load(of: "meeka")?.performanceCores == 8)
-        #expect(list.load(of: "kiya")?.performanceBusy == 2)
+        #expect(list.load(of: "mac-a")?.performanceCores == 8)
+        #expect(list.load(of: "mac-b")?.performanceBusy == 2)
         #expect(list.load(of: "elsewhere") == nil)
     }
 }

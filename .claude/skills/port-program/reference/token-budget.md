@@ -6,7 +6,7 @@ when the model changes: the numbers below are its "high-resolution" tier.
 
 The commands named below are `sc puppet`'s (`docs/dev-cli.md#puppet-sessions`): `do`
 replies with what changed, `wait`, `text` (OCR), `shot`, `log --count`. A whole screen
-(a prompt, an installer) is `sc session screenshot [<user>] --on <host>`.
+(a prompt, an installer) is Screen Slots' `screenshot` of the slot.
 
 ## What a picture costs
 
@@ -21,7 +21,7 @@ image costs.
 | A Windows game at 640 x 480, as the game draws it | 640 x 480 | 414 |
 | 800 x 600 | 800 x 600 | 638 |
 | 1024 x 768 | 1024 x 768 | 1,036 |
-| ScummVM's 2x window, or a Peekaboo window shot of a 2560 x 1440 screen | 1280 x 992 | 1,656 |
+| ScummVM's 2x window, or a window shot of a 2560 x 1440 screen | 1280 x 992 | 1,656 |
 | 1080p | 1920 x 1080 | 2,691 |
 | A 2560 x 1440 screen, whole | 2560 x 1440 | 4,784 |
 
@@ -63,8 +63,8 @@ in a **subagent**: its pictures die with it, and only its text report comes back
 
 ## When each kind of look pays
 
-Commands are `sc puppet …` (`docs/dev-cli.md#puppet-sessions`), run in a test
-account: `sc --on <user>@<host>:<path> puppet <verb> <name> …`.
+Commands are `sc puppet …` (`docs/dev-cli.md#puppet-sessions`), run in a slot:
+`./run-in puppet <verb> <name> …`.
 
 | Situation | Usually best first | Why |
 | --- | --- | --- |
