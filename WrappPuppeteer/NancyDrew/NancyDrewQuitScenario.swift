@@ -378,7 +378,10 @@ struct NancyDrewQuitScenario {
     /// picture stretched over it — or nil. A failing capture is taken again
     /// until one passes or `pictureFrameRecheckSeconds` is up; the last one
     /// is kept, and its path logged. `windowSize` is the window's, in points.
-    private func pictureFrameFailure(_ context: Context, capturePath: String, windowSize: CGSize) -> String? {
+    /// `lookedAgain` says whether the first capture failed, so what was found
+    /// in it may have moved since.
+    private func pictureFrameFailure(_ context: Context, capturePath: String, windowSize: CGSize,
+                                     lookedAgain: inout Bool) -> String? {
         guard var image = PictureFrameCheck.image(atPath: capturePath) else {
             logger.warning("⚠️  Couldn't read the menu's capture, so the picture's framing wasn't checked")
             return nil
@@ -399,6 +402,7 @@ struct NancyDrewQuitScenario {
         var findings = check(image)
         let deadline = Date().addingTimeInterval(Self.pictureFrameRecheckSeconds)
         if !findings.isEmpty {
+            lookedAgain = true
             logger.notice("  ⏳ Something light where the picture's bars are — looking again in case it goes away")
         }
         while !findings.isEmpty, Date() < deadline {
@@ -1234,10 +1238,17 @@ struct NancyDrewQuitScenario {
             forceQuit(app)
             return .finished("The scenario asks for a check called \(check), which WrappPuppeteer doesn't have")
         }
-        if let failure = pictureFrameFailure(context, capturePath: shotPath, windowSize: state.size) {
+        var lookedAgain = false
+        if let failure = pictureFrameFailure(context, capturePath: shotPath, windowSize: state.size, lookedAgain: &lookedAgain) {
             forceQuit(app)
             return .finished(failure)
         }
+        // A picture framed wrongly at first, as a Direct3D game's is for a
+        // moment after being switched back to, had its quit found where it
+        // was drawn then: Ransom of the Seven Ships' was 80 points left of
+        // where it settled, and the click opened its Save Game box, which
+        // every click after it then missed. So the menu is looked at again.
+        if lookedAgain { return .acted }
         guard !switchedAway else { return .waited }
         switchedAway = true
         if let failure = switchAwayAndBackFailure(context, gamePid: gamePid) {
