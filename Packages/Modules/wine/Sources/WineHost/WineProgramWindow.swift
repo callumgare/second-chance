@@ -133,6 +133,27 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// The person's ⌃⌘F (or the View menu's) acts on the key window: from
+    /// one too small to show anything, on the window standing in for it.
+    /// Iji's runner keeps its 1×1 owner window key much of the time, and
+    /// the keys then took nothing in or out of its Space.
+    override func toggleFullScreen(_ sender: Any?) {
+        if let shown = host.shownWindow(standingInFor: self) {
+            shown.toggleFullScreen(sender)
+            return
+        }
+        super.toggleFullScreen(sender)
+    }
+
+    /// And its menu item is enabled there, which AppKit turns down for a
+    /// window it offers no Space.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(toggleFullScreen(_:)), let shown = host.shownWindow(standingInFor: self) {
+            return shown.validateUserInterfaceItem(item)
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
     /// The content area in the protocol's space.
     var protocolContentFrame: wmh_rect {
         WineHostGeometry.protocolRect(contentRect(forFrameRect: frame), primaryHeight: host.primaryHeight)
@@ -354,7 +375,13 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
 
     func windowDidResignKey(_ notification: Notification) {
         host.updatePresentation()
-        host.decidePointer()
+        // Once whichever window takes key has it: decided now, the window
+        // is still the app's key window but no longer key, so the pointer
+        // went free each time Iji's runner focused its 1×1 owner window
+        // and back, many times a second.
+        DispatchQueue.main.async { [weak host] in
+            MainActor.assumeIsolated { host?.decidePointer() }
+        }
         (contentView as? WineProgramView)?.releaseHeld()
         event(WMH_EV_WINDOW_LOST_FOCUS)
     }

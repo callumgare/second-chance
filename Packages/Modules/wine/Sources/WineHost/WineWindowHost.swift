@@ -84,6 +84,8 @@ public final class WineWindowHost {
     private var pointerHold: CGRect?
     private var shownCursor: PointerPolicy.Cursor?
     private var lastPointerInput: PointerPolicy.Input?
+    /// Why the pointer was last decided for as inactive, logged when it changes.
+    private var lastInactiveReason = ""
     private weak var heldWindow: WineProgramWindow?
     private var moveMonitor: Any?
     /// Whether the game asks for fullscreen (a display mode it set through
@@ -1051,7 +1053,8 @@ public final class WineWindowHost {
     /// what they decide carried out. Called on every move and every change
     /// that could alter the answer.
     func decidePointer(cursorAgain: Bool = false) {
-        guard let window = NSApp.keyWindow as? WineProgramWindow ?? heldWindow, let screen = window.screen else {
+        let (pointerWindow, keyStandIn) = windowForPointer()
+        guard let window = pointerWindow, let screen = window.screen else {
             apply(PointerPolicy.Decision(hold: nil, cursor: .leave), in: nil, cursorAgain: cursorAgain)
             return
         }
@@ -1072,11 +1075,42 @@ public final class WineWindowHost {
             under = picture.contains(location) ? .picture : .window
         }
         let input = PointerPolicy.Input(
-            active: NSApp.isActive && window.isKeyWindow, mode: fullScreen ? .fullScreen : .window,
+            active: NSApp.isActive && (window.isKeyWindow || keyStandIn), mode: fullScreen ? .fullScreen : .window,
             clip: held, screen: screen.frame, under: under)
         let decision = pointerPolicy.decide(input)
         lastPointerInput = input
+        var reason = ""
+        if !input.active {
+            let key = NSApp.keyWindow.map { "\(type(of: $0)) \(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "none"
+            reason = "app active \(NSApp.isActive), key window \(key), decided for \(Int(window.frame.width))x\(Int(window.frame.height))"
+        }
+        if reason != lastInactiveReason {
+            lastInactiveReason = reason
+            if !reason.isEmpty { logger.debug("[WineHost] pointer decided as inactive: \(reason)") }
+        }
         apply(decision, in: window, cursorAgain: cursorAgain)
+    }
+
+    /// The window the pointer is decided for: the key window, unless it's
+    /// one too small to show anything, when the window standing in for it
+    /// (`shownWindow(standingInFor:)`) is decided for as if it were key
+    /// (`keyStandIn`). GameMaker's hidden 1×1 owner window, which Iji's
+    /// runner focuses again and again, was key most of the time Iji was
+    /// fullscreen: the pointer was let go and held ten times a second, the
+    /// arrow flickering over the picture.
+    private func windowForPointer() -> (window: WineProgramWindow?, keyStandIn: Bool) {
+        guard let key = NSApp.keyWindow as? WineProgramWindow else { return (heldWindow, false) }
+        return shownWindow(standingInFor: key).map { ($0, true) } ?? (key, false)
+    }
+
+    /// For a key window too small to show anything, the window the person
+    /// sees, which stands in for it: the program's biggest one shown. Nil
+    /// for any other window.
+    func shownWindow(standingInFor window: WineProgramWindow) -> WineProgramWindow? {
+        guard window.frame.width < 8, window.frame.height < 8 else { return nil }
+        return programs.values.flatMap { $0.windows.values }
+            .filter { $0 !== window && $0.isVisible && !$0.isMiniaturized && $0.frame.width >= 8 && $0.frame.height >= 8 }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
     /// The program's picture in screen points (Cocoa's), for a window that

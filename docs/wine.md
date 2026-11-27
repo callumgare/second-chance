@@ -286,6 +286,18 @@ activation, clip or cursor):
 - **Inactive, or the window not key,** nothing is held and the cursor is
   macOS's.
 
+A key window too small to show anything stands in for the program's biggest
+one shown (`WineWindowHost.shownWindow(standingInFor:)`): the pointer is
+decided for that one as if it were key, and the person's ⌃⌘F, which AppKit
+sends to the key window, takes that one in or out of its Space. Iji's
+runner focuses GameMaker's 1×1 owner window again and again, and it was key
+most of the time Iji was fullscreen: the pointer was let go and held about
+ten times a second, the arrow flickering over the picture, and ⌃⌘F
+sometimes did nothing. A window that stops being key is decided for once
+the window taking key has it, not as it hands over. The mouse confinement
+still acts only while its own window is key, so with Iji it holds the
+pointer only part of the time.
+
 The hold is the window's mouse confinement (`-[NSWindow
 setMouseConfinementRect:]`, undeclared, which Wine's own
 `WineConfinementClipCursorHandler` uses): macOS keeps the pointer inside
