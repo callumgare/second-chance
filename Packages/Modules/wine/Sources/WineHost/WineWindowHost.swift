@@ -115,6 +115,12 @@ public final class WineWindowHost {
     }
 
     /// A GL/D3D view: a layer over its window's picture, hidden until shown.
+    /// Opaque, as Wine's driver makes its GL views: what a game leaves
+    /// part transparent in its back buffer (White Wolf's clock box and
+    /// buttons, drawn with alpha blending) shows as drawn, over black,
+    /// rather than washed out by the white GDI surface beneath. A layer's
+    /// `isOpaque` doesn't drop its contents' alpha; a black background
+    /// does, as the contents are taken as premultiplied.
     final class View {
         let layer = CALayer()
         var window: wmh_window_id = 0
@@ -122,6 +128,7 @@ public final class WineWindowHost {
         var shownSurface: wmh_surface_id = 0
         init() {
             layer.isHidden = true
+            layer.backgroundColor = CGColor(gray: 0, alpha: 1)
             layer.contentsGravity = .resize
             layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(), "transform": NSNull()]
         }
@@ -554,7 +561,7 @@ public final class WineWindowHost {
         releaseIfHeld(window, program)
         if leavingSpace === window { leaveSpaceIfWaiting(window) }
         if previous == 0 {
-            logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) first frame, \(ready.width)x\(ready.height), shown \(window.isVisible)")
+            logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) first frame, \(ready.width)x\(ready.height) at \(ready.rect.x),\(ready.rect.y), shown \(window.isVisible)")
             followCoveringWindows()
         }
         if previous != 0, previous != ready.surface { release(previous, of: program) }
@@ -791,6 +798,7 @@ public final class WineWindowHost {
             guard let frame = message.read(wmh_view_frame.self) else { return }
             view.window = frame.window
             view.frame = frame.frame
+            logger.debug("[WineHost] \(program.connection.exeName) view \(ref.view) in window \(frame.window): \(frame.frame.x),\(frame.frame.y) \(frame.frame.width)x\(frame.frame.height)")
             place(view, program)
             if let window = program.windows[frame.window] { windowLayoutChanged(window) }
         case WMH_KIND_VIEW_HIDDEN:
