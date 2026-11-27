@@ -174,15 +174,25 @@ enum SlotRun {
 
     /// Claim, wait until the slot is logged in, and find it in the list: the
     /// slot this session holds now that it didn't before. (A claim's reply
-    /// names another Mac's slot without its `@host`, the list with it.)
+    /// names another Mac's slot without its `@host`, the list with it.) The
+    /// list shows another Mac's claim a moment after the claim returns, so
+    /// it's read until the slot turns up.
     static func claimAndFind(_ arguments: [String], slots: ScreenSlots) throws -> (Slot, SlotsList) {
         let ancestors = Processes.ancestors()
         let before = try slots.list()
         let heldBefore = Set(before.slots.filter { $0.isHeld(byAncestors: ancestors, localHost: before.host) }.map { $0.address(from: before.host) })
         _ = try claim(arguments, slots: slots)
+        let deadline = Date().addingTimeInterval(60)
         var list = try slots.list()
-        guard let claimed = newlyHeld(in: list, before: heldBefore, ancestors: ancestors) else {
-            throw RunInError("Claimed a slot but couldn't find it in Screen Slots' list.")
+        var found = newlyHeld(in: list, before: heldBefore, ancestors: ancestors)
+        while found == nil, Date() < deadline {
+            Thread.sleep(forTimeInterval: 1)
+            list = try slots.list()
+            found = newlyHeld(in: list, before: heldBefore, ancestors: ancestors)
+        }
+        guard let claimed = found else {
+            throw RunInError("Claimed a slot but it didn't appear as yours in Screen Slots' list within a minute.",
+                             hints: ["`./run-in status` shows what this session holds; `./run-in release` lets it go."])
         }
         let address = claimed.address(from: list.host)
         if claimed.state != "inUse" {
