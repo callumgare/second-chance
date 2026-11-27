@@ -37,7 +37,7 @@ struct RuntimeSnapshotTests {
         let relative = try bash(RuntimeSnapshot.createScript(copyPath: copy.path), in: copy).trimmingCharacters(in: .whitespacesAndNewlines)
         let snapshot = copy.appendingPathComponent(relative)
         try bash(RuntimeSnapshot.recordScript, in: snapshot)
-        if started { RuntimeSnapshot.markStarted(environment: ["SC_REPO_ROOT": snapshot.path]) }
+        if started { try bash(RuntimeSnapshot.markStartedCommand, in: snapshot) }
         return snapshot
     }
 

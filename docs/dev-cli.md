@@ -744,7 +744,8 @@ Every full sync, into the copy or a new snapshot, first removes the
 snapshots nothing runs from: a process of that user whose command line
 names the snapshot (its sc does, being run by its full path) keeps it, as
 does `.sc/snapshot-pending`, which is there until the snapshot's sc starts
-(`RuntimeSnapshot.markStarted`), or for an hour if it never does.
+(the command `--on` runs there removes it just before starting sc), or for
+an hour if it never does.
 
 **A run that leaves changes in its snapshot says so as it ends.** Once the
 command returns, `--on` compares the snapshot with its manifest (one ssh,
@@ -1159,14 +1160,16 @@ A session someone else has leased is left alone.
 
 **`sc puppet` drives a program by hand,** for porting and debugging, where a
 test would script it. `sc puppet start <name> --wrapp <app>` starts a server
-(a LaunchAgent in this user's GUI session), which holds the screen lease,
-starts the wrapp with WrappPuppeteer's in-process helper armed
+(a LaunchAgent in this user's GUI session), which starts the wrapp with WrappPuppeteer's in-process helper armed
 ([wine-in-process-helpers.md](wine-in-process-helpers.md#puppet-control)),
 gets past its save warning, muted unless started with `--debug sound`
 ([testing.md](testing.md#muted)), and stops it when asked (`stop`), when it's been
 idle (`--idle`, 10 minutes) or after `--max` (2 hours). Stopping asks the game
 to quit, then ends the wrapp and anything left in its Wine prefix
-(`WineServer.kill`), and says when the screen was held. Each session keeps
+(`WineServer.kill`), and says when the screen was in use. It takes no
+lease: run it in a background login (a slot) to leave a screen free, and on
+a screen someone is using it starts only with `--here`
+([below](#someone-using-the-screen)). Each session keeps
 its files in `~/Library/Caches/SecondChance/puppet/<name>/`: its logs, its
 shots, and an app-support folder of its own, so the player's saves are
 never touched. A new `start` of the same name begins with an empty folder,

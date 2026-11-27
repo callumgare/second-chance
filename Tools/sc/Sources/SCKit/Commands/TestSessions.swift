@@ -34,7 +34,7 @@ struct SessionListCommand: AsyncParsableCommand {
         let session = try Session.start(global)
         let pool = SessionPool.users()
         guard !pool.isEmpty else {
-            session.ui.detail("\(ScreenLease.shortHostName()) has no test sessions. Set some up: sc session add")
+            session.ui.detail("\(HostName.short()) has no test sessions. Set some up: sc session add")
             return
         }
         for status in await SessionPool.statuses(users: pool) {
@@ -71,7 +71,7 @@ struct SessionClaimCommand: AsyncParsableCommand {
     @Flag(help: .hidden) var new = false
 
     func validate() throws {
-        if ScreenLease.parseDuration(duration) == nil {
+        if TimeText.parseDuration(duration) == nil {
             throw ValidationError("--for takes a time such as 30m, 2h or 90s, of at most 8 hours.")
         }
         if global.purpose == nil {
@@ -82,11 +82,11 @@ struct SessionClaimCommand: AsyncParsableCommand {
     func run() async throws {
         let session = try Session.start(global)
         let holder = ScreenLease.currentHolder(repoRoot: session.repo.root, branch: await ScreenLease.branch(of: session.repo.root))
-        let (chosen, lease) = try await Self.claim(user, seconds: ScreenLease.parseDuration(duration) ?? 7200,
+        let (chosen, lease) = try await Self.claim(user, seconds: TimeText.parseDuration(duration) ?? 7200,
                                                    session: session, policy: global.leasePolicy, purpose: global.purpose)
-        let host = ScreenLease.shortHostName()
+        let host = HostName.short()
         let checkout = Self.homeRelative(session.repo.root.path)
-        session.ui.line("Claimed \(chosen)@\(host) until \(lease.expires.map(ScreenLease.clock) ?? "?").")
+        session.ui.line("Claimed \(chosen)@\(host) until \(lease.expires.map(TimeText.clock) ?? "?").")
         // Asked from this Mac (not through --on from another), it's reached
         // as localhost, and released here.
         let local = holder.host == host
@@ -115,7 +115,7 @@ struct SessionClaimCommand: AsyncParsableCommand {
         let chosen: SessionPool.Status
         if let requested {
             guard let status = statuses.first(where: { $0.user == requested }) else {
-                throw SCError("\(requested) isn't one of \(ScreenLease.shortHostName())'s test sessions (\(statuses.map(\.user).joined(separator: ", "))).")
+                throw SCError("\(requested) isn't one of \(HostName.short())'s test sessions (\(statuses.map(\.user).joined(separator: ", "))).")
             }
             guard status.login != nil else {
                 throw SCError("\(SessionPool.screenName(of: requested)) isn't logged in.",
@@ -135,7 +135,7 @@ struct SessionClaimCommand: AsyncParsableCommand {
         if let free = statuses.first(where: \.isFree) { return free }
         let lines = statuses.map { "\(SessionPool.screenName(of: $0.user)): \($0.summary)" }
         let yours = statuses.filter { $0.lease.map { $0.isTakenByHand && $0.holder.isSame(as: holder) } ?? false }
-        throw SCError("No test session on \(ScreenLease.shortHostName()) is free.\n" + lines.joined(separator: "\n"),
+        throw SCError("No test session on \(HostName.short()) is free.\n" + lines.joined(separator: "\n"),
                       hints: yours.map { "Renew yours by naming it: sc session claim \($0.user)" },
                       exitCode: ScreenLease.heldExitCode)
     }
@@ -163,7 +163,7 @@ struct SessionReleaseCommand: AsyncParsableCommand {
         let users = user.map { [$0] } ?? SessionPool.users().filter { candidate in
             ScreenLease.read(ScreenLease.file(for: candidate)).map { $0.isTakenByHand && $0.holder.isSame(as: holder) } ?? false
         }
-        if users.isEmpty { session.ui.detail("You hold no test session on \(ScreenLease.shortHostName()).") }
+        if users.isEmpty { session.ui.detail("You hold no test session on \(HostName.short()).") }
         for user in users {
             let released = try await ScreenLease.releaseTaken(session, user: user)
             session.ui.detail(released ? "Released \(SessionPool.screenName(of: user))." : "\(SessionPool.screenName(of: user)) wasn't leased.")
@@ -434,11 +434,18 @@ struct SessionAddCommand: AsyncParsableCommand {
             let log = try await SessionKeepAliveCommand.install(repo: session.repo.root)
             session.ui.detail("Started the keep-alive, which logs test sessions in and keeps them drawing. Its log: \(log.path)")
         }
-        let host = ScreenLease.shortHostName()
+        let host = HostName.short()
         session.ui.success("\(names.map { "\($0)@\(host)" }.joined(separator: ", ")) ready.",
                            takeaways: ["See them: sc session",
                                        "Claim one: sc session claim --purpose \"…\"",
                                        "Run in it: sc --on <user>@\(host):<path> test integration <game>"])
+        // Then set them up. Over SSH, the sc that sent it here does that,
+        // where the person is (Remote.followUp).
+        if !noSetup, ProcessInfo.processInfo.environment["SSH_CONNECTION"] == nil {
+            session.ui.line("▸ Now setting up the test users session add made or checked: sc session setup \(names.joined(separator: " "))")
+            var setup = try SessionSetupCommand.parse(names)
+            try await setup.run()
+        }
     }
 
     /// Who to make or check: the names given, else `count` new ones, else one.
@@ -461,7 +468,7 @@ struct SessionAddCommand: AsyncParsableCommand {
     /// the person says no.
     private func confirmAnother(existing: [String], pool: [String], session: Session) throws -> Bool {
         guard !existing.isEmpty else { return true }
-        let host = ScreenLease.shortHostName()
+        let host = HostName.short()
         session.ui.line("\(host) has test users already:")
         for user in existing {
             session.ui.line("  \(user)" + (pool.contains(user) ? "" : " (not in the pool)"))
@@ -579,7 +586,7 @@ struct SessionAddCommand: AsyncParsableCommand {
                         exported = (try SigningIdentity.export(found, passphrase: passphrase), SigningIdentity.intermediates(found), passphrase)
                     } catch let error as SCError where error.message.contains("User interaction is not allowed") {
                         // Over SSH macOS can't ask: ask in the GUI session instead.
-                        session.ui.line("macOS will ask on \(ScreenLease.shortHostName())'s screen to allow exporting your signing key: "
+                        session.ui.line("macOS will ask on \(HostName.short())'s screen to allow exporting your signing key: "
                                         + "choose Always Allow there (over Screen Sharing if you aren't at it).")
                         let fromGUI = try await SigningIdentity.exportInGUISession(passphrase: passphrase)
                         exported = (fromGUI.p12, fromGUI.intermediates, passphrase)
@@ -740,7 +747,7 @@ struct SessionLogoutCommand: AsyncParsableCommand {
         let statuses = await SessionPool.statuses(users: users.isEmpty ? SessionPool.users() : users)
         let loggedIn = statuses.filter { $0.login != nil }
         guard !loggedIn.isEmpty else {
-            session.ui.detail("No test session on \(ScreenLease.shortHostName()) is logged in.")
+            session.ui.detail("No test session on \(HostName.short()) is logged in.")
             return
         }
         let leased = force ? [] : loggedIn.filter { $0.lease != nil }

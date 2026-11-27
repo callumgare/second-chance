@@ -52,7 +52,7 @@ struct SessionSetupCommand: AsyncParsableCommand {
             let pool = SessionPool.users(fromPool: try await TestSessionAccess.asConsoleUser(mac, "cat \(SessionPool.file.path) 2>/dev/null").output)
             let unknown = Self.notInPool(users, pool: pool)
             if !unknown.isEmpty {
-                let host = mac ?? ScreenLease.shortHostName()
+                let host = mac ?? HostName.short()
                 throw SCError("\(unknown.joined(separator: ", ")) \(unknown.count == 1 ? "isn't a test user" : "aren't test users") on \(host).",
                               hints: [pool.isEmpty ? "\(host) has none: sc session add" + (mac.map { " --on \($0)" } ?? "")
                                                    : "\(host)'s are \(pool.joined(separator: ", "))",
@@ -131,10 +131,10 @@ struct SessionSetupCommand: AsyncParsableCommand {
         let holder = ScreenLease.currentHolder(repoRoot: session.repo.root, branch: await ScreenLease.branch(of: session.repo.root))
         let leased = try await othersLeases(users, on: mac, holder: holder)
         guard !leased.isEmpty else { return }
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         let lines = leased.map { user, lease in
             "\(user)@\(host) is leased to \(lease.who)" + (lease.purpose.map { " for \"\($0)\"" } ?? "")
-                + (lease.expires.map { " until \(ScreenLease.clock($0))" } ?? "")
+                + (lease.expires.map { " until \(TimeText.clock($0))" } ?? "")
         }
         for line in lines { session.ui.warning("\(line)") }
         if ignoring { return }
@@ -193,7 +193,7 @@ struct SessionSetupCommand: AsyncParsableCommand {
         let path = SessionPool.justAddedFile.path
         let read = try await TestSessionAccess.asConsoleUser(mac, "if [ -f \(path) ]; then cat \(path); fi")
         guard read.succeeded else {
-            throw SCError("Couldn't read which test users session add made on \(mac ?? ScreenLease.shortHostName()): "
+            throw SCError("Couldn't read which test users session add made on \(mac ?? HostName.short()): "
                           + read.error.trimmingCharacters(in: .whitespacesAndNewlines),
                           hints: ["Set them up by name: sc session setup <user>…" + (mac.map { " --on \($0)" } ?? "")])
         }
@@ -204,7 +204,7 @@ struct SessionSetupCommand: AsyncParsableCommand {
     /// gets to it, and nothing can be set up in it before then. Waits for
     /// each to show among the Mac's console users.
     static func waitForLogins(_ users: [String], on mac: String?, session: Session) async throws {
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         func loggedIn() async throws -> Set<String> {
             let listed = try await TestSessionAccess.asConsoleUser(mac, "/usr/sbin/ioreg -a -d1 -k IOConsoleUsers")
             return Set(SessionPool.logins(fromIORegPlist: Data(listed.output.utf8)).map(\.user))

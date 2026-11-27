@@ -73,7 +73,7 @@ struct AgentSessionInfo: Codable, Equatable, Sendable {
     /// on this Mac as this user, else from the sessions `--on` sent along;
     /// nil when neither knows it (shown without `--on` on another Mac, or the
     /// session has ended), so the recorded ones stand.
-    static func current(of holder: ScreenLease.Holder, thisHost: String = ScreenLease.shortHostName(),
+    static func current(of holder: ScreenLease.Holder, thisHost: String = HostName.short(),
                         environment: [String: String] = ProcessInfo.processInfo.environment) -> AgentSessionInfo? {
         guard let sessionID = holder.sessionID else { return nil }
         if holder.host == thisHost, holder.user == NSUserName() {

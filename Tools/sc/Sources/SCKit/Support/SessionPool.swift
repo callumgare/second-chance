@@ -44,7 +44,7 @@ enum SessionPool {
 
     /// How a screen is named in messages: the Mac's for its own user, and
     /// `<user>@<mac>` for a test session's.
-    static func screenName(of user: String = NSUserName(), host: String = ScreenLease.shortHostName(),
+    static func screenName(of user: String = NSUserName(), host: String = HostName.short(),
                            pool: [String] = users()) -> String {
         pool.contains(user) ? "\(user)@\(host)" : host
     }
@@ -177,7 +177,7 @@ enum SessionPool {
             var words = [login.locked ? "logged in, locked" : "logged in"]
             if let lease {
                 words.append("leased to \(lease.who)" + (lease.purpose.map { " for \"\($0)\"" } ?? "")
-                             + (lease.expires.map { " until \(ScreenLease.clock($0))" } ?? ""))
+                             + (lease.expires.map { " until \(TimeText.clock($0))" } ?? ""))
             } else {
                 words.append("free")
             }

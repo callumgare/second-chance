@@ -84,7 +84,7 @@ enum Remote {
         if executable != nil { variables.append("SC_REPO_ROOT=\"$PWD\"") }
         let env = variables.isEmpty ? "" : "env " + variables.joined(separator: " ") + " "
         let program = executable.map(quote) ?? "./sc"
-        return "cd \(dir) && \(env)\(program) " + arguments.map(quote).joined(separator: " ")
+        return "cd \(dir) && \(RuntimeSnapshot.markStartedCommand) && \(env)\(program) " + arguments.map(quote).joined(separator: " ")
     }
 
     /// A checkout's path for a remote command line: quoted, but with `~/`

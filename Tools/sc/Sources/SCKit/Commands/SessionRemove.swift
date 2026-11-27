@@ -39,7 +39,7 @@ struct SessionRemoveCommand: AsyncParsableCommand {
         let pool = SessionPool.users()
         let unknown = users.filter { !pool.contains($0) && getpwnam($0) == nil }
         guard unknown.isEmpty else {
-            throw SCError("No test user called \(unknown.joined(separator: ", ")) on \(ScreenLease.shortHostName()).",
+            throw SCError("No test user called \(unknown.joined(separator: ", ")) on \(HostName.short()).",
                           hints: ["See them: sc session list"])
         }
         let statuses = await SessionPool.statuses(users: users)

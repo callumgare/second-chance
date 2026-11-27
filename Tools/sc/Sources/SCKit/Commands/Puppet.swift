@@ -9,11 +9,11 @@ struct PuppetCommand: AsyncParsableCommand {
         abstract: "Drive a program by hand: start a wrapp, then look, click and type, each reply saying what changed.",
         discussion: """
         A session runs a wrapp in this user's GUI session with WrappPuppeteer's \
-        in-process helper armed, holding the screen lease until it's stopped or \
-        idle. Every action replies with what it did to the picture (measured, \
+        in-process helper armed, until it's stopped or idle. Every action replies with what it did to the picture (measured, \
         not looked at), new windows, and whether the program is still there; \
-        `shot` and `text` look when that's not enough. Run one in a test \
-        session (sc --on <user>@<host> puppet …) to leave the screen free. \
+        `shot` and `text` look when that's not enough. Run it in a background \
+        login (a slot) to leave the screen free; on a screen someone is using \
+        it starts only with --here. \
         See docs/dev-cli.md#puppet-sessions.
         """,
         subcommands: [
@@ -82,7 +82,7 @@ struct PuppetStartCommand: AsyncParsableCommand {
         guard (wrapp == nil) != command.isEmpty else { throw ValidationError("Give --wrapp <app>, or a command after --, not both.") }
         guard wine != nil || (prefix == nil && disc == nil && autoit == nil) else { throw ValidationError("--prefix, --disc and --autoit go with --wine.") }
         guard !playerSaves || (wrapp != nil && !keepSaves) else { throw ValidationError("--player-saves goes with --wrapp, in place of --keep-saves.") }
-        guard ScreenLease.parseDuration(idle) != nil, ScreenLease.parseDuration(max) != nil else {
+        guard TimeText.parseDuration(idle) != nil, TimeText.parseDuration(max) != nil else {
             throw ValidationError("--idle and --max take a time such as 10m or 2h, of at most 8 hours.")
         }
     }
@@ -132,8 +132,8 @@ struct PuppetStartCommand: AsyncParsableCommand {
             }
         }
         var puppet = PuppetSession(name: name, app: app.path, command: program, helper: helperPath, purpose: global.purpose,
-                                   started: Date(), idleMinutes: (ScreenLease.parseDuration(idle) ?? 600) / 60,
-                                   maxMinutes: (ScreenLease.parseDuration(max) ?? 7200) / 60)
+                                   started: Date(), idleMinutes: (TimeText.parseDuration(idle) ?? 600) / 60,
+                                   maxMinutes: (TimeText.parseDuration(max) ?? 7200) / 60)
         puppet.debugEnvironment = debugEffect.environment.isEmpty ? nil : debugEffect.environment
         puppet.debugArguments = debugEffect.arguments.isEmpty ? nil : debugEffect.arguments
         try FileManager.default.createDirectory(at: puppet.shots, withIntermediateDirectories: true)
@@ -142,11 +142,8 @@ struct PuppetStartCommand: AsyncParsableCommand {
 
         let label = PuppetSession.label + name
         let plist = puppet.folder.appendingPathComponent("\(label).plist")
-        let holder = ScreenLease.currentHolder(repoRoot: session.repo.root, branch: await ScreenLease.branch(of: session.repo.root))
         var arguments = [Bundle.main.executablePath ?? CommandLine.arguments[0], "puppet", "serve", name, "--logs", "raw"]
         if let purpose = global.purpose { arguments += ["--purpose", purpose] }
-        if global.ignoreScreenLease { arguments.append("--ignore-screen-lease") }
-        if global.breakScreenLease { arguments.append("--break-screen-lease") }
         let agent: [String: Any] = [
             "Label": label,
             "ProgramArguments": arguments,
@@ -157,8 +154,7 @@ struct PuppetStartCommand: AsyncParsableCommand {
             // arguments do, where a shell's variables don't.
             "EnvironmentVariables": ProcessInfo.processInfo.environment
                 .filter { $0.key.hasPrefix("SECOND_CHANCE_") && $0.key != "SECOND_CHANCE_PUPPET_DIR" }
-                .merging(debugEffect.environment) { _, debug in debug }
-                .merging([ScreenLease.holderVariable: ScreenLease.encodeHolder(holder)]) { _, holder in holder },
+                .merging(debugEffect.environment) { _, debug in debug },
             "StandardOutPath": puppet.serverLog.path,
             "StandardErrorPath": puppet.serverLog.path,
             "RunAtLoad": true,
@@ -182,8 +178,7 @@ struct PuppetStartCommand: AsyncParsableCommand {
             if current.stopped != nil || (current.serverPID != nil && !current.isRunning) {
                 let log = (try? String(contentsOf: puppet.serverLog, encoding: .utf8)) ?? ""
                 throw SCError("\(name) stopped before its game answered: \(current.stopReason ?? "the server ended").\n"
-                              + log.split(separator: "\n").suffix(8).joined(separator: "\n"),
-                              exitCode: log.contains("screen is in use") ? ScreenLease.heldExitCode : 1)
+                              + log.split(separator: "\n").suffix(8).joined(separator: "\n"))
             }
             if let socket = try? current.gameSocket(), let reply = try? HelperSocket.ask(socket, .state, timeout: 10),
                PuppetWindowState(reply) != nil {
@@ -197,7 +192,7 @@ struct PuppetStartCommand: AsyncParsableCommand {
         let current = (try? PuppetSession.load(name)) ?? puppet
         let hello = (try? current.ask(.hello))?.summary ?? "error (an older helper: version 1)"
         session.ui.line("\(name): \(app.lastPathComponent), pid \(current.wrappPID.map(String.init) ?? "?"), "
-                        + "screen \(SessionPool.screenName()) leased; stops after \(idle) idle or \(max)")
+                        + "on screen \(HostName.screen()); stops after \(idle) idle or \(max)")
         session.ui.line("helper: \(hello)")
         session.ui.line("state: \(state.summary)")
         if let line = PuppetWaitCommand.settlingLine(window) {
@@ -218,7 +213,7 @@ struct PuppetServeCommand: AsyncParsableCommand {
     @Argument var name: String
 
     func run() async throws {
-        let session = try Session.start(global)
+        _ = try Session.start(global)
         var puppet = try PuppetSession.load(name)
         puppet.serverPID = getpid()
         try puppet.saveServerState()
@@ -229,14 +224,6 @@ struct PuppetServeCommand: AsyncParsableCommand {
             try? FileManager.default.removeItem(at: puppet.sockets)
             log("stopped: \(reason)")
         }
-        do {
-            try await ScreenLease.acquire(session, policy: global.leasePolicy, purpose: puppet.purpose)
-        } catch {
-            log("\(error)")
-            finish("the screen is in use")
-            throw ExitCode(ScreenLease.heldExitCode)
-        }
-
         try? FileManager.default.removeItem(at: puppet.sockets)
         try FileManager.default.createDirectory(at: puppet.sockets, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try FileManager.default.createDirectory(at: puppet.appSupport, withIntermediateDirectories: true)
@@ -256,7 +243,6 @@ struct PuppetServeCommand: AsyncParsableCommand {
         var environment = ProcessInfo.processInfo.environment
         environment["SECOND_CHANCE_PUPPET_DIR"] = puppet.sockets.path
         environment["IN_PROCESS_HELPERS_LOG"] = puppet.helpersLog.path
-        environment[ScreenLease.holderVariable] = nil
         if let command = puppet.command, let helper = puppet.helper {
             // An engine run by hand: the helper inserted as a wrapp inserts it
             // into ScummVM and DOSBox, and a HOME of its own.
@@ -310,7 +296,7 @@ struct PuppetServeCommand: AsyncParsableCommand {
             } else if !process.isRunning {
                 reason = "the program ended (exit \(process.terminationStatus))"
             } else if idleFor >= puppet.idleMinutes * 60 {
-                reason = "idle for \(ScreenLease.duration(idleFor))"
+                reason = "idle for \(TimeText.duration(idleFor))"
             } else if Date().timeIntervalSince(puppet.started) >= puppet.maxMinutes * 60 {
                 reason = "ran for its --max"
             }
@@ -366,8 +352,8 @@ struct PuppetStopCommand: AsyncParsableCommand {
         guard let stopped = puppet.stopped else {
             throw SCError("\(name)'s server didn't stop within 90 s.", hints: ["Its log: \(puppet.serverLog.path)"])
         }
-        session.ui.line("\(name) stopped: \(puppet.stopReason ?? "?"). Screen \(SessionPool.screenName()) held "
-                        + "\(ScreenLease.clock(puppet.started))–\(ScreenLease.clock(stopped)).")
+        session.ui.line("\(name) stopped: \(puppet.stopReason ?? "?"). Screen \(HostName.screen()) in use "
+                        + "\(TimeText.clock(puppet.started))–\(TimeText.clock(stopped)).")
     }
 }
 
@@ -381,8 +367,8 @@ struct PuppetListCommand: AsyncParsableCommand {
         let all = PuppetSession.all()
         if all.isEmpty { session.ui.detail("No puppet sessions.") }
         for puppet in all {
-            let state = puppet.isRunning ? "running since \(ScreenLease.clock(puppet.started))"
-                : "stopped \(puppet.stopped.map(ScreenLease.clock) ?? "?") (\(puppet.stopReason ?? "?"))"
+            let state = puppet.isRunning ? "running since \(TimeText.clock(puppet.started))"
+                : "stopped \(puppet.stopped.map(TimeText.clock) ?? "?") (\(puppet.stopReason ?? "?"))"
             session.ui.line("\(puppet.name): \(URL(fileURLWithPath: puppet.app).lastPathComponent), \(state)")
         }
     }
@@ -404,7 +390,7 @@ struct PuppetStatusCommand: AsyncParsableCommand {
                 session.ui.line(PuppetJSON.line(["name": name, "running": false, "stopped": puppet.stopped.map(PuppetJSON.time) as Any,
                                                  "reason": puppet.stopReason as Any]))
             } else {
-                session.ui.line("\(name) stopped \(puppet.stopped.map(ScreenLease.clock) ?? "?"): \(puppet.stopReason ?? "?")")
+                session.ui.line("\(name) stopped \(puppet.stopped.map(TimeText.clock) ?? "?"): \(puppet.stopReason ?? "?")")
             }
             return
         }
@@ -419,7 +405,7 @@ struct PuppetStatusCommand: AsyncParsableCommand {
                                              "pointer": pointer?.fields as Any]))
             return
         }
-        session.ui.line("\(name): running since \(ScreenLease.clock(puppet.started)); idle stop at \(ScreenLease.clock(stopsAt))")
+        session.ui.line("\(name): running since \(TimeText.clock(puppet.started)); idle stop at \(TimeText.clock(stopsAt))")
         session.ui.line("state: " + (state?.summary ?? "no answer"))
         if let pointer { session.ui.line("pointer: " + pointer.summary) }
     }
@@ -715,7 +701,7 @@ struct PuppetShotCommand: AsyncParsableCommand {
 
     /// How to copy a file here back to the Mac the agent works on.
     static func fetchLine(_ file: URL) -> String {
-        "scp \(NSUserName())@\(ScreenLease.shortHostName()):\(Remote.quote(file.path)) ."
+        "scp \(NSUserName())@\(HostName.short()):\(Remote.quote(file.path)) ."
     }
 }
 
@@ -850,9 +836,9 @@ struct PuppetSavesCommand: AsyncParsableCommand {
         let places = [puppet.appSupport, puppet.home, app.appendingPathComponent("Contents/SharedSupport/prefix/drive_c"),
                       app.appendingPathComponent("Contents/SharedSupport/prefix/user.reg").deletingLastPathComponent()]
         let found = Self.written(in: places, since: puppet.started)
-        if found.isEmpty { session.ui.line("Nothing written since \(ScreenLease.clock(puppet.started)).") }
+        if found.isEmpty { session.ui.line("Nothing written since \(TimeText.clock(puppet.started)).") }
         for (path, modified, size) in found.sorted(by: { $0.1 > $1.1 }).prefix(max) {
-            session.ui.line("\(ScreenLease.clock(modified))  \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))  \(path)")
+            session.ui.line("\(TimeText.clock(modified))  \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))  \(path)")
         }
         if found.count > max { session.ui.line("… \(found.count - max) more (--max)") }
     }

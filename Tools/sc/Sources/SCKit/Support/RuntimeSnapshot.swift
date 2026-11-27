@@ -15,7 +15,7 @@ import Noora
 enum RuntimeSnapshot {
     static let folder = ".sc/snapshots"
     /// There from the snapshot being made until its sc starts
-    /// (`markStarted`), so a sync in between doesn't remove it.
+    /// (`markStartedCommand`), so a sync in between doesn't remove it.
     static let pendingFile = ".sc/snapshot-pending"
     /// Each file's time, size and path once the sync into it finished:
     /// what removing it unchanged would lose nothing of.
@@ -204,16 +204,8 @@ enum RuntimeSnapshot {
         }
     }
 
-    /// Called as sc starts: in a snapshot, its sc is now running from it,
-    /// which is what keeps it from being removed.
-    static func markStarted(environment: [String: String] = ProcessInfo.processInfo.environment) {
-        guard let root = environment["SC_REPO_ROOT"], !root.isEmpty else { return }
-        let pending = URL(fileURLWithPath: root).appendingPathComponent(pendingFile)
-        guard FileManager.default.fileExists(atPath: pending.path) else { return }
-        do {
-            try FileManager.default.removeItem(at: pending)
-        } catch {
-            TTY.write("Couldn't remove \(pending.path): \(error.localizedDescription)\n")
-        }
-    }
+    /// Run in a snapshot just before its sc starts: once that's running
+    /// from it, the running process is what keeps it from being removed
+    /// (`remoteCommand`).
+    static let markStartedCommand = "rm -f \(pendingFile)"
 }

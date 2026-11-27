@@ -26,7 +26,7 @@ enum ScreenSaverSetup {
     /// Turn it off for `users` (every test user in the pool when nil) on
     /// `mac` (this Mac when nil), skipping those already done.
     static func run(users given: [String]?, on mac: String?, session: Session) async throws {
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         let users: [String]
         if let given, !given.isEmpty {
             users = given

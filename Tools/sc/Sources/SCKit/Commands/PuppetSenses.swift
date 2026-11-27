@@ -317,7 +317,7 @@ struct PuppetAudioCommand: AsyncParsableCommand {
     }
 
     static func needsPermission(_ state: String, signer: String) -> SCError {
-        let user = NSUserName(), host = ScreenLease.shortHostName()
+        let user = NSUserName(), host = HostName.short()
         return SCError(
             "\(AudioTapApp.name) hasn't been allowed to record system audio for \(user) on \(host) (\(state.isEmpty ? "no answer" : state)).",
             hints: [

@@ -202,7 +202,7 @@ struct RemoteTests {
     @Test("The remote command quotes every word and leaves ~ to expand")
     func quotes() {
         let command = Remote.remoteCommand(path: "~/a dir", arguments: ["wrapp", "run", "x", "--", "it's"])
-        #expect(command == "cd ~/'a dir' && ./sc 'wrapp' 'run' 'x' '--' 'it'\\''s'")
+        #expect(command == "cd ~/'a dir' && rm -f .sc/snapshot-pending && ./sc 'wrapp' 'run' 'x' '--' 'it'\\''s'")
     }
 
     @Test("Re-runs get an explicit --logs, placed before --")
@@ -277,8 +277,8 @@ struct RemoteTests {
         let path = RuntimeCopy.versionPath(stamp: "123 456")
         #expect(path == ".sc/versions/123-456/sc")
         #expect(Remote.remoteCommand(path: "~/sc", arguments: ["session", "list"], executable: path)
-            == "cd ~/'sc' && env SC_REPO_ROOT=\"$PWD\" '.sc/versions/123-456/sc' 'session' 'list'")
-        #expect(Remote.remoteCommand(path: "~/sc", arguments: ["session", "list"]) == "cd ~/'sc' && ./sc 'session' 'list'")
+            == "cd ~/'sc' && rm -f .sc/snapshot-pending && env SC_REPO_ROOT=\"$PWD\" '.sc/versions/123-456/sc' 'session' 'list'")
+        #expect(Remote.remoteCommand(path: "~/sc", arguments: ["session", "list"]) == "cd ~/'sc' && rm -f .sc/snapshot-pending && ./sc 'session' 'list'")
     }
 
     @Test("The running-jobs check is valid shell and skips jobs that aren't running")
@@ -1165,5 +1165,16 @@ struct TestGameSelectionTests {
         #expect(throws: SCError.self) { try TestCommandSupport.resolve(["!not-a-game"], ui: ui) }
         #expect(throws: SCError.self) { try TestCommandSupport.resolve(["!"], ui: ui) }
         #expect(throws: SCError.self) { try TestCommandSupport.resolve(["skifree", "!skifree"], ui: ui) }
+    }
+}
+
+@Suite("Host names")
+struct HostNameTests {
+    @Test("A screen is named for the Mac when its user is at the console, else user@mac")
+    func screen() {
+        #expect(HostName.screen(of: "me", host: "mac", consoleUser: "me") == "mac")
+        #expect(HostName.screen(of: "slot-1", host: "mac", consoleUser: "me") == "slot-1@mac")
+        #expect(HostName.screen(of: "me", host: "mac", consoleUser: nil) == "me@mac")
+        #expect(HostName.short("mac.local") == "mac")
     }
 }

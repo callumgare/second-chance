@@ -334,7 +334,7 @@ enum PuppetSheet {
             components.second = parts.count == 3 ? parts[2] : 0
             return Calendar.current.date(from: components)
         }
-        return ScreenLease.parseDuration(text.hasSuffix("s") || text.hasSuffix("m") || text.hasSuffix("h") ? text : text + "s")
+        return TimeText.parseDuration(text.hasSuffix("s") || text.hasSuffix("m") || text.hasSuffix("h") ? text : text + "s")
             .map { now.addingTimeInterval(-$0) }
     }
 

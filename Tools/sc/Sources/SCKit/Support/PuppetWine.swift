@@ -313,7 +313,7 @@ enum PuppetWineServer {
             if files.fileExists(atPath: puppet.stopFile.path) {
                 reason = "asked to stop"
             } else if idleFor >= puppet.idleMinutes * 60 {
-                reason = "idle for \(ScreenLease.duration(idleFor))"
+                reason = "idle for \(TimeText.duration(idleFor))"
             } else if Date().timeIntervalSince(puppet.started) >= puppet.maxMinutes * 60 {
                 reason = "ran for its --max"
             } else if !(puppet.wrappPID.map { kill($0, 0) == 0 } ?? false) {

@@ -84,7 +84,7 @@ struct LeaseShowCommand: AsyncParsableCommand {
             session.ui.line(String(decoding: (try? encoder.encode(byUser)) ?? Data("{}".utf8), as: UTF8.self))
             return
         }
-        if leases.isEmpty { session.ui.detail("No screen on \(ScreenLease.shortHostName()) is leased.") }
+        if leases.isEmpty { session.ui.detail("No screen on \(HostName.short()) is leased.") }
         for (user, lease) in leases {
             session.ui.line(lease.heldMessage(onHost: SessionPool.screenName(of: user)))
         }
@@ -109,7 +109,7 @@ struct LeaseTakeCommand: AsyncParsableCommand {
     var duration: String = "30m"
 
     func validate() throws {
-        if ScreenLease.parseDuration(duration) == nil {
+        if TimeText.parseDuration(duration) == nil {
             throw ValidationError("--for takes a time such as 30m, 2h or 90s, of at most 8 hours.")
         }
         if global.purpose == nil {
@@ -119,9 +119,9 @@ struct LeaseTakeCommand: AsyncParsableCommand {
 
     func run() async throws {
         let session = try Session.start(global)
-        let seconds = ScreenLease.parseDuration(duration) ?? 1800
+        let seconds = TimeText.parseDuration(duration) ?? 1800
         let lease = try await ScreenLease.take(session, policy: global.leasePolicy, purpose: global.purpose, duration: seconds)
-        let until = lease.expires.map(ScreenLease.clock) ?? "?"
+        let until = lease.expires.map(TimeText.clock) ?? "?"
         session.ui.detail("\(SessionPool.screenName())'s screen is yours until \(until). Give it back with: sc lease release")
     }
 }
@@ -163,14 +163,14 @@ struct LeaseExpiringCommand: AsyncParsableCommand {
     var before: String = "5m"
 
     func validate() throws {
-        if ScreenLease.parseDuration(before) == nil {
+        if TimeText.parseDuration(before) == nil {
             throw ValidationError("--before takes a time such as 5m or 90s.")
         }
     }
 
     func run() async throws {
         let session = try Session.start(global)
-        let warning = ScreenLease.parseDuration(before) ?? 300
+        let warning = TimeText.parseDuration(before) ?? 300
         let holder = ScreenLease.currentHolder(repoRoot: session.repo.root, branch: await ScreenLease.branch(of: session.repo.root))
         while true {
             switch ScreenLease.expiryState(of: ScreenLease.read(ScreenLease.file()), for: holder, warning: warning) {
@@ -178,7 +178,7 @@ struct LeaseExpiringCommand: AsyncParsableCommand {
                 session.ui.line("The screen lease is no longer yours: released, broken, expired or taken over.")
                 throw ExitCode(1)
             case .expiring(let expires):
-                session.ui.line("The screen lease expires at \(ScreenLease.clock(expires)). "
+                session.ui.line("The screen lease expires at \(TimeText.clock(expires)). "
                     + "Renew it with sc lease take --for <time> --purpose \"…\", or finish and sc lease release.")
                 return
             case .fine:

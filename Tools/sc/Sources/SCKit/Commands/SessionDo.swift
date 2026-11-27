@@ -36,7 +36,7 @@ struct SessionDoCommand: AsyncParsableCommand {
     func run() async throws {
         let session = try Session.start(global)
         let mac = Invocation.remote.map { Remote.parse($0, localRoot: session.repo.root).host }
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         guard !action.isEmpty else { throw ValidationError("Say what to do: \(SessionInput.verbs.joined(separator: ", ")).") }
         var steps = [try SessionInput.parse(action, button: button, count: count)]
         for more in then { steps.append(try SessionInput.parse(SessionInput.words(more), button: nil, count: 1)) }
@@ -44,7 +44,7 @@ struct SessionDoCommand: AsyncParsableCommand {
         let holder = ScreenLease.currentHolder(repoRoot: session.repo.root, branch: await ScreenLease.branch(of: session.repo.root))
         if let lease = try await SessionSetupCommand.othersLeases([user], on: mac, holder: holder).first?.lease {
             throw SCError("\(user)@\(host) is leased to \(lease.who)" + (lease.purpose.map { " for \"\($0)\"" } ?? "")
-                          + (lease.expires.map { " until \(ScreenLease.clock($0))" } ?? "") + ": leaving it alone.",
+                          + (lease.expires.map { " until \(TimeText.clock($0))" } ?? "") + ": leaving it alone.",
                           hints: ["Claim a free one: sc" + (mac.map { " --on \($0)" } ?? "") + " session claim --purpose \"…\""])
         }
         // Through the keep-alive's connection into the session when it takes

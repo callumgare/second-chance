@@ -11,7 +11,7 @@ enum AudioTapSetup {
     /// Set the tap up in `users` (every test user in the pool when nil) on
     /// `mac` (this Mac when nil).
     static func run(users given: [String]?, on mac: String?, session: Session) async throws {
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         let signer = try await AudioTapApp.ensure(repo: session.repo.root, ui: session.ui)
         guard let stamp = try? String(contentsOf: AudioTapApp.stampFile, encoding: .utf8) else {
             throw SCError("\(AudioTapApp.name) was built, but its stamp (\(AudioTapApp.stampFile.path)) can't be read.")
@@ -44,7 +44,7 @@ enum AudioTapSetup {
     }
 
     private static func setUp(_ user: String, on mac: String?, stamp: String, ui: UI) async throws {
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         let destination = "\(user)@\(mac ?? "localhost")"
         defer {
             TestSessionAccess.tunnels.forEach { $0.terminate() }
@@ -128,7 +128,7 @@ enum AudioTapSetup {
         let probe = try await TestSessionAccess.ssh(destination, "echo \"$HOME\"; cat \(remoteFolder)/stamp 2>/dev/null || true")
         guard probe.succeeded, let home = probe.output.split(separator: "\n").first.map(String.init), home.hasPrefix("/") else {
             throw SCError("Couldn't reach \(user) on \(host) over SSH: \(probe.error.trimmingCharacters(in: .whitespacesAndNewlines))",
-                          hints: ["Is \(user) logged in, and does it let this Mac in? sc session list" + (host == ScreenLease.shortHostName() ? "" : " --on \(host)")])
+                          hints: ["Is \(user) logged in, and does it let this Mac in? sc session list" + (host == HostName.short() ? "" : " --on \(host)")])
         }
         let installed = probe.output.split(separator: "\n").dropFirst().first.map(String.init)
         if installed == stamp.trimmingCharacters(in: .whitespacesAndNewlines) { return home }

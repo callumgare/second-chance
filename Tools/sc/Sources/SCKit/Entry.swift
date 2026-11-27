@@ -9,7 +9,6 @@ public enum Entry {
         // this writes default.profraw where it runs: a copy's root, or a
         // snapshot's (docs/dev-cli.md#snapshots). `xcodebuild test` sets its own.
         setenv("LLVM_PROFILE_FILE", "/dev/null", 0)
-        RuntimeSnapshot.markStarted()
         let (remote, arguments) = Remote.extractTarget(from: Array(CommandLine.arguments.dropFirst()))
         Invocation.arguments = arguments
         Invocation.remote = remote
@@ -31,10 +30,6 @@ public enum Entry {
                 try await Interrupts.run { try await box.run() }
             } else {
                 try command.run()
-            }
-            // Over SSH the sc that sent it there runs the follow-up, where the person is.
-            if ProcessInfo.processInfo.environment["SSH_CONNECTION"] == nil, let next = try await Remote.followUp(after: arguments, on: nil) {
-                try await runHere(next)
             }
             finish(0)
         } catch let error as SCError {

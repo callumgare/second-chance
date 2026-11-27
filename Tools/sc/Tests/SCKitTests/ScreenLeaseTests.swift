@@ -136,7 +136,7 @@ struct ScreenLeaseTests {
                                               environment: [ScreenLease.holderVariable: encoded, "CLAUDE_PID": "9"])
         #expect(found == original)
         let command = Remote.remoteCommand(path: "~/sc", arguments: ["lease"], leaseHolder: original)
-        #expect(command == "cd ~/'sc' && env \(ScreenLease.holderVariable)=\(encoded) ./sc 'lease'")
+        #expect(command == "cd ~/'sc' && rm -f .sc/snapshot-pending && env \(ScreenLease.holderVariable)=\(encoded) ./sc 'lease'")
     }
 
     @Test("Only one lease can be created at a time")
@@ -207,14 +207,14 @@ struct ScreenLeaseTests {
         (20.0, "under a minute"), (60.0, "1 minute"), (14 * 60.0, "14 minutes"), (120 * 60.0, "2 h"), (61 * 60.0, "1 h 1 min"),
     ] as [(Double, String)])
     func durations(seconds: Double, text: String) {
-        #expect(ScreenLease.duration(seconds) == text)
+        #expect(TimeText.duration(seconds) == text)
     }
 
     @Test("Host names are shortened to how the Mac is reached")
     func hostNames() {
-        #expect(ScreenLease.shortHostName("meeka.silas.internal") == "meeka")
-        #expect(ScreenLease.shortHostName("kiya.local") == "kiya")
-        #expect(ScreenLease.shortHostName("kiya") == "kiya")
+        #expect(HostName.short("meeka.silas.internal") == "meeka")
+        #expect(HostName.short("kiya.local") == "kiya")
+        #expect(HostName.short("kiya") == "kiya")
     }
 
     @Test("The command is shown as it would be typed")
@@ -261,7 +261,7 @@ struct ScreenLeaseTests {
         ("30m", 1800.0), ("2h", 7200.0), ("90s", 90.0), ("45", 2700.0), ("9h", nil), ("0", nil), ("soon", nil),
     ] as [(String, Double?)])
     func takeDurations(text: String, seconds: Double?) {
-        #expect(ScreenLease.parseDuration(text) == seconds)
+        #expect(TimeText.parseDuration(text) == seconds)
     }
 
     @Test("expiring follows a lease taken by hand: fine, then expiring, gone when not ours")

@@ -435,7 +435,7 @@ struct ShardCoordinator: Sendable {
         /// The Mac this runs on: its sessions are claimed and released, and
         /// its installers listed, here, as SSH to this Mac as you needn't work.
         var isThisMac: Bool { RuntimeCopy.isThisMac(host) }
-        var name: String { isThisMac ? ScreenLease.shortHostName() : host }
+        var name: String { isThisMac ? HostName.short() : host }
         /// Who to SSH to for this Mac's test users.
         var sshHost: String { isThisMac ? "localhost" : host }
         /// Where `--on` reaches the console user's checkout (for `session`).

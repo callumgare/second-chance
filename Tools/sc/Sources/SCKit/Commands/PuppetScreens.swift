@@ -105,7 +105,7 @@ struct PuppetNameCommand: AsyncParsableCommand {
         }
         let frame = try PuppetFrame.capture(puppet)
         let cut = try NeedleCut.make(tag: tag, from: frame, region: region.flatMap(PuppetFrame.rect), text: text,
-                                     origin: "\(name)'s screen at \(ScreenLease.clock(Date()))")
+                                     origin: "\(name)'s screen at \(TimeText.clock(Date()))")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try cut.yaml.write(to: yaml, atomically: true, encoding: .utf8)
         if let image = cut.image {

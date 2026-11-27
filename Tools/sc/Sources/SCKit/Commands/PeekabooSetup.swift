@@ -16,7 +16,7 @@ enum PeekabooSetup {
     /// Set Peekaboo up in `users` (every test user in the pool when nil) on
     /// `mac` (this Mac when nil).
     static func run(users given: [String]?, on mac: String?, session: Session) async throws {
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         let present = try await session.ui.progressStep("Checking whether Peekaboo is installed on \(host)") { _ in
             try await TestSessionAccess.asConsoleUser(mac, "bash -s", input: Self.presentScript).output
         }
@@ -97,7 +97,7 @@ enum PeekabooSetup {
     // MARK: One user
 
     private static func setUp(_ user: String, on mac: String?, ui: UI) async throws {
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         let destination = "\(user)@\(mac ?? "localhost")"
         defer {
             TestSessionAccess.tunnels.forEach { $0.terminate() }

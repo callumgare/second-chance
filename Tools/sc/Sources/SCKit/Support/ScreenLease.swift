@@ -138,7 +138,7 @@ struct ScreenLease: Codable, Equatable, Sendable {
             agentPID: agentPID,
             agentName: agent.name,
             agentTitle: agent.title,
-            host: shortHostName(),
+            host: HostName.short(),
             user: NSUserName(),
             checkout: repoRoot.path,
             branch: branch
@@ -157,19 +157,6 @@ struct ScreenLease: Codable, Equatable, Sendable {
     static func decodeHolder(_ encoded: String) -> Holder? {
         guard let data = Data(base64Encoded: encoded) else { return nil }
         return try? JSONDecoder().decode(Holder.self, from: data)
-    }
-
-    /// The Mac's name as it's used to reach it: its local host name (`meeka`),
-    /// which, unlike `ProcessInfo.hostName`, doesn't change with the network
-    /// (that gave a different reverse-DNS name on every call on a Mac with IPv6).
-    static func shortHostName() -> String {
-        if let local = SCDynamicStoreCopyLocalHostName(nil) as String?, !local.isEmpty { return local.lowercased() }
-        return shortHostName(ProcessInfo.processInfo.hostName)
-    }
-
-    /// The first label of a host name: `meeka`, not `meeka.local`.
-    static func shortHostName(_ name: String) -> String {
-        String(name.split(separator: ".").first ?? Substring(name))
     }
 
     /// The command as it would be typed, words with spaces quoted.
@@ -400,7 +387,7 @@ struct ScreenLease: Codable, Equatable, Sendable {
     }
 
     /// The same as they are now (`AgentSessionInfo.current`), where that's known.
-    func currentAgentSession(thisHost: String = ScreenLease.shortHostName(),
+    func currentAgentSession(thisHost: String = HostName.short(),
                              environment: [String: String] = ProcessInfo.processInfo.environment) -> AgentSessionInfo {
         let recorded = recordedAgentSession
         guard let now = AgentSessionInfo.current(of: holder, thisHost: thisHost, environment: environment) else { return recorded }
@@ -426,10 +413,10 @@ struct ScreenLease: Codable, Equatable, Sendable {
     func heldMessage(onHost host: String, now: Date = Date()) -> String {
         var lines: [String]
         if isTakenByHand, let expires {
-            lines = ["\(host)'s screen is in use: \(who) took it by hand \(Self.duration(now.timeIntervalSince(started))) ago, "
-                + "until \(Self.clock(expires)) (`\(command)`)."]
+            lines = ["\(host)'s screen is in use: \(who) took it by hand \(TimeText.duration(now.timeIntervalSince(started))) ago, "
+                + "until \(TimeText.clock(expires)) (`\(command)`)."]
         } else {
-            lines = ["\(host)'s screen is in use: \(who) is running `\(command)`, for \(Self.duration(now.timeIntervalSince(started))) so far."]
+            lines = ["\(host)'s screen is in use: \(who) is running `\(command)`, for \(TimeText.duration(now.timeIntervalSince(started))) so far."]
         }
         if let purpose { lines.append("Purpose: \(purpose)") }
         var from = "From \(holder.host), \(holder.checkout)"
@@ -454,35 +441,6 @@ struct ScreenLease: Codable, Equatable, Sendable {
         hints.append(isTakenByHand ? "Clear their lease and take the screen: add --break-screen-lease"
                                    : "Stop that run and take the screen: add --break-screen-lease")
         return hints
-    }
-
-    static func clock(_ date: Date) -> String {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.dateFormat = "HH:mm"
-        return format.string(from: date)
-    }
-
-    /// `30m`, `2h`, `90s`, or a bare number of minutes; at most 8 hours.
-    static func parseDuration(_ text: String) -> TimeInterval? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces).lowercased()
-        let units: [(String, Double)] = [("h", 3600), ("m", 60), ("s", 1)]
-        var seconds: Double?
-        for (suffix, scale) in units where trimmed.hasSuffix(suffix) {
-            seconds = Double(trimmed.dropLast()).map { $0 * scale }
-            break
-        }
-        if seconds == nil { seconds = Double(trimmed).map { $0 * 60 } }
-        guard let seconds, seconds > 0, seconds <= 8 * 3600 else { return nil }
-        return seconds
-    }
-
-    static func duration(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds / 60)
-        if minutes < 1 { return "under a minute" }
-        if minutes < 60 { return minutes == 1 ? "1 minute" : "\(minutes) minutes" }
-        let hours = minutes / 60, rest = minutes % 60
-        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
     }
 }
 

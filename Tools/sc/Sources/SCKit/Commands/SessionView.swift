@@ -24,7 +24,7 @@ struct SessionViewCommand: AsyncParsableCommand {
     func run() async throws {
         let session = try Session.start(global)
         let mac = Invocation.remote.map { Remote.parse($0, localRoot: session.repo.root).host }
-        let host = mac ?? ScreenLease.shortHostName()
+        let host = mac ?? HostName.short()
         let chosen: String
         if let user {
             chosen = user
@@ -44,7 +44,7 @@ struct SessionViewCommand: AsyncParsableCommand {
         let holder = ScreenLease.currentHolder(repoRoot: session.repo.root, branch: await ScreenLease.branch(of: session.repo.root))
         if let lease = try? await SessionSetupCommand.othersLeases([chosen], on: mac, holder: holder).first?.lease {
             let purpose: String = lease.purpose.map { " for \"\($0)\"" } ?? ""
-            let until: String = lease.expires.map { " until \(ScreenLease.clock($0))" } ?? ""
+            let until: String = lease.expires.map { " until \(TimeText.clock($0))" } ?? ""
             let message: String = "\(chosen)@\(host) is leased to \(lease.who)\(purpose)\(until): watch, but leave what runs there alone."
             session.ui.warning("\(message)")
         }
