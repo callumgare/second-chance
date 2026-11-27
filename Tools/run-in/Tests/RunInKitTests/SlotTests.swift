@@ -1,0 +1,85 @@
+import Foundation
+import Testing
+@testable import RunInKit
+
+@Suite("run-in's slots")
+struct SlotTests {
+    /// A list as `screen-slots slots list --json` gives it, cut down.
+    static let listJSON = #"""
+    {"host": "meeka", "build": "x", "slots": [
+      {"name": "slot-1", "host": "meeka", "user": "slot-1", "state": "inUse",
+       "claim": {"purpose": "mine", "holder": {"pid": 4242, "host": "meeka", "agentName": "me"}, "runs": ["a", "b"]}},
+      {"name": "slot-2", "host": "meeka", "user": "slot-2", "state": "inUse",
+       "claim": {"purpose": "theirs", "holder": {"pid": 9999, "host": "meeka"}}},
+      {"name": "slot-3", "host": "meeka", "user": "slot-3", "state": "free"},
+      {"name": "slot-1@kiya", "host": "kiya", "user": "slot-1", "state": "asleep"},
+      {"name": "callumgare", "host": "meeka", "user": "callumgare", "state": "free", "console": true, "adopted": true}
+    ]}
+    """#
+
+    static func list() throws -> SlotsList { try JSONDecoder().decode(SlotsList.self, from: Data(listJSON.utf8)) }
+
+    @Test("A slot is this session's when its holder is one of this process's ancestors on this Mac")
+    func held() throws {
+        let list = try Self.list()
+        let ancestors: Set<Int32> = [100, 4242]
+        #expect(try SlotChoice.held(named: nil, in: list, ancestors: ancestors)?.name == "slot-1")
+        #expect(try SlotChoice.held(named: "slot-2", in: list, ancestors: ancestors) == nil)
+        #expect(try SlotChoice.held(named: nil, in: list, ancestors: [100]) == nil)
+        #expect(list.slots[3].address(from: list.host) == "slot-1@kiya")
+        #expect(SlotChoice.ownScreen(in: list, user: "callumgare")?.name == "callumgare")
+        #expect(SlotChoice.ownScreen(in: list, user: "someone") == nil)
+    }
+
+    @Test("Status names this session's slots and what's free")
+    func status() throws {
+        let lines = StatusCommand.lines(try Self.list(), ancestors: [4242])
+        #expect(lines == ["Yours: slot-1: mine (2 runs)", "Free: slot-3, slot-1@kiya"])
+    }
+
+    @Test("A refusal is read with what to do next")
+    func refusal() throws {
+        let json = #"{"error": {"code": "busy", "message": "slot-2 is held.", "next": "Claim another."}}"#
+        let refusal = try JSONDecoder().decode(ScreenSlots.Refusal.self, from: Data(json.utf8))
+        #expect(refusal.error.message == "slot-2 is held." && refusal.error.next == "Claim another.")
+    }
+
+    @Test("What sc's copy needs follows the command", arguments: [
+        (["test", "integration", "old-clock"], "tests", nil),
+        (["test", "integration", "--source", "steam,big-fish"], "tests", "steam,big-fish"),
+        (["wrapp", "build", "iji"], "app", nil),
+        (["puppet", "start", "x"], "app", nil),
+        (["bundle", "check"], "none", nil),
+    ] as [([String], String, String?)])
+    func needs(arguments: [String], build: String, environment: String?) {
+        let variables = SCNeeds.of(arguments).variables
+        #expect(variables["SC_RUNTIME_BUILD"] == build)
+        #expect(variables["SC_RUNTIME_ENV"] == environment)
+    }
+
+    @Test("A --bundle outside Bundles/ is carried into the slot's home; one in Bundles/ goes with the copy")
+    func bundles() {
+        let root = URL(fileURLWithPath: "/repo")
+        let carry = BundleCarry.plan(["wrapp", "build", "iji", "--bundle", ".local/porting/iji/bundle", "--bundle=Bundles/x/y"],
+                                     repoRoot: root, slotHome: "/Users/slot-1")
+        #expect(carry.arguments == ["wrapp", "build", "iji", "--bundle", "/Users/slot-1/run-in-bundles/bundle", "--bundle=Bundles/x/y"])
+        #expect(carry.carried.map(\.local.path) == ["/repo/.local/porting/iji/bundle"])
+        #expect(carry.carried.map(\.remote) == ["/Users/slot-1/run-in-bundles/bundle"])
+    }
+
+    @Test("Bare run-in, and its options, go to slot")
+    func defaultsToSlot() throws {
+        let bare = try #require(try RunIn.parseAsRoot(["--purpose", "x", "--", "test", "integration"]) as? SlotCommand)
+        #expect(bare.claim.purpose == "x" && bare.name == nil && bare.scArguments == ["test", "integration"])
+        let named = try #require(try RunIn.parseAsRoot(["slot", "slot-1@kiya", "--", "test", "unit"]) as? SlotCommand)
+        #expect(named.name == "slot-1@kiya")
+        let here = try #require(try RunIn.parseAsRoot(["here", "--", "app", "build", "--sign", "identity"]) as? HereCommand)
+        #expect(here.scArguments == ["app", "build", "--sign", "identity"])
+    }
+
+    @Test("This process's ancestors include itself and its parent")
+    func ancestors() {
+        let mine = Processes.ancestors()
+        #expect(mine.contains(getpid()) && mine.contains(getppid()))
+    }
+}

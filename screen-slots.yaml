@@ -9,7 +9,12 @@ send:
   - Bundles/
   - Modules/
   - TestFixtures/
-  - .slot.env                                 # only the settings a run there needs
+  - path: .slot.env                           # only the settings a run there needs: it can hold
+    secret: true                              # the Big Fish account, so it's owner-only and removed at release
+shared:                                       # one copy for every run, linked from a run's snapshot
+  - built-apps/
+  - test-results/
+  - DerivedData/sc-logs/
 before: ./sc runtime prepare
 before-in-slot: ./sc runtime check
 outputs:
@@ -23,5 +28,6 @@ env:
   - SC_RUNTIME_ENV
 stores:
   installers: /Users/Shared/second-chance/installers
+on-release: ./sc wine stop-all                # every Wine session the slot's user has, at a clean release
 clear: ./sc clean layers -y
 id: second-chance

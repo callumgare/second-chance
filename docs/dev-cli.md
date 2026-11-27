@@ -781,6 +781,54 @@ VM's console has nobody at it, CI has no input, and an unattended Mac's last
 input is old, so none of those are refused. Over SSH the check is made where the
 command re-runs, in the GUI session.
 
+## run-in
+
+**`./run-in` runs sc's commands somewhere other than here,** since sc itself
+only ever runs where it's started. It is a package of its own
+(`Tools/run-in/`, built on first use by the `./run-in` script as `./sc` builds
+sc) that uses sc only through its command line, and Screen Slots only through
+`screen-slots --json`.
+
+```bash
+./run-in --purpose "Old Clock's menus" -- test integration old-clock   # in a slot
+./run-in slot slot-2 -- wrapp build iji --bundle .local/porting/iji/bundle
+./run-in host any --purpose "…" -- test integration blue-moon          # the Mac with the most room
+./run-in here --purpose "…" -- app build --sign identity              # the person's own screen
+./run-in claim --purpose "…" [slot]    # hold one across commands
+./run-in status                        # what this session holds, what's free
+./run-in release [--keep]              # release it, waiting for its clean
+./run-in vm sc-sequoia -- test integration ghost-dogs   # a tart VM (testing.md)
+```
+
+- **Which slot:** the one this agent session holds (Screen Slots records the
+  session as the holder, and run-in finds it among its own parent processes),
+  the one named, or else a free one it claims on this Mac, which needs
+  `--purpose`. `host <mac>` claims on that Mac, `host any` on whichever has the
+  most performance cores spare. A slot stays claimed after the command, for the
+  next one, until `./run-in release` or the claim runs out.
+- **The run** is `screen-slots run <slot> -- ./sc …` from the checkout, so the
+  repo's `screen-slots.yaml` builds and stages here (`sc runtime prepare`),
+  sends the [runtime copy](#a-runtime-copy-made-without---on), checks it there
+  (`sc runtime check`) and brings `test-results/` and `DerivedData/sc-logs/`
+  back. run-in sets `SC_RUNTIME_BUILD` from the command (`tests` for `test`,
+  `app` for `app`, `wrapp`, `puppet` and `screenshot`, otherwise `none`) and
+  `SC_RUNTIME_ENV` from `--source` (`steam`, `big-fish`). Output and exit
+  status are the command's.
+- **A run while another goes** in the same slot runs in a snapshot of its
+  workspace, sharing `built-apps/`, `test-results/` and `DerivedData/sc-logs/`
+  (the yaml's `shared:`). `.slot.env` goes as a secret: only the slot's user can
+  read it, and it's removed at release.
+- **A `--bundle` outside `Bundles/`** (a port in `.local/`, which isn't sent) is
+  put in the slot's home first, in `run-in-bundles/`, and the argument points
+  there.
+- **`here`** runs on the person's own screen, in their login, where their
+  keychain opens: in this checkout itself (`--workspace checkout`), which builds
+  what it runs (`SC_RUNTIME_BUILD=none`), with sc's
+  [`--here`](#someone-using-the-screen). Only with their say-so for the task.
+- **Release** cleans the slot: the yaml's `on-release`, `./sc wine stop-all`,
+  ends every Wine session its user has, and Screen Slots stops what else a run
+  left behind.
+
 ## The screen lease
 
 **One run at a time has a screen.** Each logged-in user has a screen of
