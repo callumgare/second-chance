@@ -31,6 +31,16 @@ struct SlotTests {
         #expect(SlotChoice.ownScreen(in: list, user: "someone") == nil)
     }
 
+    @Test("The person's own screen, held, is found only when asked for: release, not where a run goes")
+    func ownScreenHeld() throws {
+        let json = Self.listJSON.replacingOccurrences(
+            of: #""state": "free", "console": true"#,
+            with: #""state": "inUse", "claim": {"holder": {"pid": 7, "host": "meeka"}}, "console": true"#)
+        let list = try JSONDecoder().decode(SlotsList.self, from: Data(json.utf8))
+        #expect(try SlotChoice.held(named: nil, in: list, ancestors: [7]) == nil)
+        #expect(try SlotChoice.held(named: nil, in: list, ancestors: [7], includingOwnScreen: true)?.name == "callumgare")
+    }
+
     @Test("A claim's slot is the one this session holds now and didn't before, named as the list names it")
     func newlyHeld() throws {
         let list = try Self.list()

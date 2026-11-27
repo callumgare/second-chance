@@ -57,8 +57,13 @@ struct ClaimOptions: ParsableArguments {
 /// Where a run goes, worked out against Screen Slots' list.
 enum SlotChoice {
     /// A slot this session holds, named or the only one; or nil to claim.
-    static func held(named name: String?, in list: SlotsList, ancestors: Set<Int32>, host: String? = nil) throws -> Slot? {
-        let mine = list.slots.filter { $0.isHeld(byAncestors: ancestors, localHost: list.host) && !$0.isOwnScreen }
+    /// The person's own screen counts only when asked for (`release`): a
+    /// run goes there only through `run-in here`.
+    static func held(named name: String?, in list: SlotsList, ancestors: Set<Int32>, host: String? = nil,
+                     includingOwnScreen: Bool = false) throws -> Slot? {
+        let mine = list.slots.filter {
+            $0.isHeld(byAncestors: ancestors, localHost: list.host) && (includingOwnScreen || !$0.isOwnScreen)
+        }
         if let name {
             return mine.first { $0.address(from: list.host) == name || $0.name == name && $0.host == list.host }
         }
@@ -379,7 +384,8 @@ struct ReleaseCommand: ParsableCommand {
     func run() throws {
         let slots = try ScreenSlots()
         let list = try slots.list()
-        guard let slot = try SlotChoice.held(named: name, in: list, ancestors: Processes.ancestors()) else {
+        guard let slot = try SlotChoice.held(named: name, in: list, ancestors: Processes.ancestors(),
+                                                    includingOwnScreen: true) else {
             throw RunInError(name.map { "This session doesn't hold \($0)." } ?? "This session holds no slot.")
         }
         let status = try slots.foreground(["release", slot.address(from: list.host), "--wait"]
