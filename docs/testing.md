@@ -1239,10 +1239,7 @@ A game with no way out of its own skips N4 and W2. ScummVM and DOSBox
 keep their own pointer, so their profiles skip the host's pointer checks,
 and ⌃⌘F (or their own ⌥Return) pressed from a slot leaves them in their
 Space, so their window isn't checked either: for them it's the Space, their
-own quit and the app's. Iji's window, a child of GameMaker's hidden owner,
-can't be pictured alone, and the picture of it taken on its display comes
-out offset while it's in a window, so where its text falls there isn't
-measured.
+own quit and the app's.
 
 What a slot's pointer can't show, so it isn't checked:
 

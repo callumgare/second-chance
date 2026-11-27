@@ -136,7 +136,7 @@ pointer_at() {
 # looks: OCR misses text over a moving background (Iji's menu) now and then.
 text_at() {
     local found try
-    for try in 1 2 3 4; do
+    for try in 1 2 3 4 5 6 7 8; do
         found=$(in_slot "./sc puppet text '$NAME'" | grep -F -- "$1" | head -1 |
             sed -nE 's/.*centre ([0-9]+),([0-9]+).*/\1 \2/p')
         [[ -n $found ]] && break

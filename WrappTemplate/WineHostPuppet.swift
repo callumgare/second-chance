@@ -172,7 +172,8 @@ nonisolated enum WineHostPuppet {
             let onDisplay = screen.map {
                 CGRect(x: content.minX - $0.frame.minX, y: $0.frame.maxY - content.maxY, width: content.width, height: content.height)
             }
-            return Target(number: CGWindowID(window.windowNumber), inWindow: inWindow, display: display, onDisplay: onDisplay)
+            return Target(number: CGWindowID(window.windowNumber), inWindow: inWindow, display: display, onDisplay: onDisplay,
+                          child: window.parent != nil)
         }
         guard let target else { return "error no window" }
         let result = Blocking.wait { () -> String in
@@ -192,7 +193,11 @@ nonisolated enum WineHostPuppet {
                                                                       configuration: configuration(rect))
                 }
                 let image: CGImage
-                if takenOnDisplay.withLock({ $0.contains(target.number) }), let taken = try await onDisplay() {
+                // A child window taken alone comes back placed as on its
+                // display, so cropping it to the content in the window
+                // took the display's top left: Iji's game window, a child
+                // of GameMaker's hidden owner, in a window of its own.
+                if target.child || takenOnDisplay.withLock({ $0.contains(target.number) }), let taken = try await onDisplay() {
                     image = taken
                 } else {
                     do {
@@ -229,6 +234,8 @@ nonisolated enum WineHostPuppet {
         let inWindow: CGRect
         let display: CGDirectDisplayID?
         let onDisplay: CGRect?
+        /// A child of another window (AppKit's), which is taken on its display.
+        let child: Bool
     }
 
     /// One pixel a point of `rect`, without the cursor or a shadow.
