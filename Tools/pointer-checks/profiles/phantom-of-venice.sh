@@ -7,3 +7,5 @@ MARK_TEXT="DETECTIVE"
 PICTURE=320,0,1920,1440
 # The red Exit in the corner of its desk.
 QUIT="click --needle Modules/nancy-drew/needles/quit-button.yaml"
+# Its covering window is given a title bar in its Space.
+TITLE_BAR_IN_SPACE=1

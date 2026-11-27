@@ -179,6 +179,73 @@ host_log() {
     in_slot "./sc puppet log '$NAME' --grep '$1' --lines 400"
 }
 
+# launch_log <regex>: the lines matching it in the newest launch's log
+# file, which has the host's debug lines that `sc puppet log` leaves out.
+launch_log() {
+    in_slot "grep -E '$1' \"\$(ls -t ~/Library/Logs/SecondChance/*/launch-*.log | head -1)\""
+}
+
+# launch_count <regex>: how many lines match it in that log.
+launch_count() {
+    in_slot "grep -cE '$1' \"\$(ls -t ~/Library/Logs/SecondChance/*/launch-*.log | head -1)\"" | tr -dc '0-9'
+}
+
+# game_window: "x y width height" of the game's window (its biggest), in the
+# slot's points, title bar and all.
+game_window() {
+    screen-slots windows "$SLOT" --json 2>/dev/null | python3 -c '
+import json, sys
+windows = json.load(sys.stdin).get("windows", [])
+if windows:
+    w = max(windows, key=lambda w: w["width"] * w["height"])
+    print(w["x"] * 2, w["y"] * 2, w["width"] * 2, w["height"] * 2)'
+}
+
+# no_free_warps <label> <x y>...: the pointer moved through the points, a
+# little at a time, and the program's warps of it weren't carried out while
+# it was free (cnc-ddraw warps it to its game's cursor on nearly every
+# move, and its game's cursor stops short of the picture's right and bottom
+# edges: Old Clock's pointer was put back into its window, and onto its
+# picture from the menu bar).
+no_free_warps() {
+    local label=$1 before after
+    shift
+    before=$(launch_count 'program warps the pointer .* free')
+    while (($# >= 2)); do
+        move "$1" "$2"
+        sleep 0.15
+        shift 2
+    done
+    sleep 0.5
+    after=$(launch_count 'program warps the pointer .* free')
+    if ((${after:-0} == ${before:-0})); then
+        pass "$label"
+    else
+        fail "$label" "$((after - before)) warps carried out while the pointer was free"
+    fi
+}
+
+# fitted_in_space_changes <label> <lines>: every picture logged during a
+# Space change was fitted to its content and centred in it.
+fitted_in_space_changes() {
+    local label=$1 lines=$2 bad
+    if [[ -z $lines ]]; then
+        # A window that already covers the screen isn't resized going in.
+        pass "$label (no resize to log)"
+        return
+    fi
+    bad=$(sed -nE 's/.*content ([0-9]+)x([0-9]+), shown at (-?[0-9]+),(-?[0-9]+) ([0-9]+)x([0-9]+).*/\1 \2 \3 \4 \5 \6/p' <<<"$lines" |
+        awk '{ cw=$1; ch=$2; x=$3; y=$4; w=$5; h=$6
+               centred = (x - (cw - x - w)) ^ 2 <= 16 && (y - (ch - y - h)) ^ 2 <= 16
+               fitted = (w - cw) ^ 2 <= 16 || (h - ch) ^ 2 <= 16
+               if (!centred || !fitted) print }' | head -1)
+    if [[ -z $bad ]]; then
+        pass "$label"
+    else
+        fail "$label" "content, then shown at: $bad"
+    fi
+}
+
 # line_number <text> <log>: the first line holding it, or 0.
 line_number() {
     local n
@@ -251,6 +318,18 @@ if ((WAITS_FOR_PICTURE)); then
 fi
 expect "N2: the game is in a fullscreen Space" "$(state)" 'native=1'
 
+# K1: left at its menu, key stays where it is: Iji's runner and the host
+# passed key between its 1×1 owner window and its game window 130 times a
+# second, the title bar and the cursor flickering.
+before=$(launch_count 'key (to|from) ')
+sleep 10
+after=$(launch_count 'key (to|from) ')
+if ((${after:-0} - ${before:-0} <= 4)); then
+    pass "K1: at its menu, key stays put"
+else
+    fail "K1: at its menu, key stays put" "$((after - before)) key changes in 10 s"
+fi
+
 # S2-S5 in the Space: held over the picture and the bars beside it (a bar
 # is there only when the picture is narrower than the screen).
 HOLD="hold=$PX,$PY,$PW,$PH"
@@ -273,7 +352,23 @@ expect "S5: over the picture again, held again" "$(pointer_at 1280 720)" 'held=1
 if ((PX > 0)); then
     expect "S2: the right-hand bar, still held" "$(pointer_at $((2560 - PX / 2)) 720)" 'held=1'
 fi
+# P1: the hold is set against the window's frame once it's in its Space.
+expect "P1: the hold set against the Space's frame" "$(launch_log 'confinement set' | tail -1)" \
+    'at 0,0 2560x1440' 'in Space true' 'changing false'
+# P2: along the menu bar and the bars beside the picture, free, the
+# program's warps aren't carried out.
+# Up there and still while the menu bar and title bar come down, then
+# about in them.
+pointer_at 1280 0 >/dev/null
+sleep 1
+no_free_warps "P2: along the menu bar, the program doesn't move the pointer" \
+    1280 4 1250 10 1200 16 1100 24 1000 30 900 36 800 44 600 50 $((PX / 2 + 10)) 12 $((PX / 2)) 6 $((PX / 2)) 2
 fi
+
+# P3: going into its Space, the picture stayed fitted to the window and
+# centred in it as the window grew.
+fitted_in_space_changes "P3: into its Space, the picture fitted all the way" "$(launch_log 'picture during a Space change')"
+SPACE_CHANGES=$(launch_count 'picture during a Space change')
 
 # Where the picture's text is in the Space, which the window's and the
 # Space's again are measured from.
@@ -318,6 +413,75 @@ for ((round = 1; round <= rounds; round++)); do
         expect "S1: in a window, over it, free, the game's cursor ($round)" "$(pointer_at 1280 720)" 'held=0' 'mode=window' 'cursor=program'
         expect "S1: in a window, off it, the arrow ($round)" "$(pointer_at 60 1300)" 'held=0' 'under=other' 'cursor=arrow'
     fi
+    if ((round == 1)); then
+        read -r GX GY GW GH <<<"$(game_window)"
+        if [[ -z ${GH:-} ]]; then
+            fail "P4: the game's window in the window list" "none"
+        else
+            # P4: out of the window by its bottom and right edges, the
+            # pointer is let go: the program's warps aren't carried out.
+            cx=$((GX + GW / 2)) cy=$((GY + GH / 2)) right=$((GX + GW)) bottom=$((GY + GH))
+            if ((HOST_POINTER)); then
+                pointer_at "$cx" "$cy" >/dev/null
+                no_free_warps "P4: out by the bottom edge, the program doesn't move the pointer" \
+                    "$cx" $((bottom - 30)) "$cx" $((bottom - 12)) "$cx" $((bottom - 3)) "$cx" $((bottom + 3)) \
+                    "$cx" $((bottom + 12)) "$cx" $((bottom + 30)) "$cx" $((bottom + 60))
+                pointer_at "$cx" "$cy" >/dev/null
+                no_free_warps "P4: out by the right edge, the program doesn't move the pointer" \
+                    $((right - 30)) "$cy" $((right - 12)) "$cy" $((right - 3)) "$cy" $((right + 3)) "$cy" \
+                    $((right + 12)) "$cy" $((right + 30)) "$cy" $((right + 60)) "$cy"
+            fi
+            # P5: dragged by the corner, much smaller then bigger, the window
+            # keeps the size it's let go at, and the game stays in it.
+            # Below the program's minimum it must stop at the minimum, not
+            # go below it and snap back once it's let go (Old Clock), and a
+            # program shown scaled mustn't be told the window's frame
+            # (Phantom of Venice, told it, minimised itself).
+            corner_x=$((right - 2)) corner_y=$((bottom - 2))
+            uncovered=$(launch_count 'No window covers the screen now|no longer covers the screen')
+            # Small twice: the first time, a program that keeps its minimum
+            # only in WM_SIZING (cnc-ddraw) still snaps back, as the driver
+            # doesn't send it; the host keeps the size it snapped back to as
+            # the minimum, so the second time the window stops there.
+            for target in "$((GX + 200)) $((GY + 160))" "$((GX + 200)) $((GY + 160))" \
+                "$((GX + GW + 300)) $((GY + GH + 200))" "$((GX + GW)) $((GY + GH))"; do
+                read -r tx ty <<<"$target"
+                screen-slots act --points --screenshot none "$SLOT" left-mouse-down "$corner_x" "$corner_y" >/dev/null 2>&1
+                move $(((corner_x + tx) / 2)) $(((corner_y + ty) / 2))
+                move "$tx" "$ty"
+                sleep 0.5
+                screen-slots act --points --screenshot none "$SLOT" left-mouse-up "$tx" "$ty" >/dev/null 2>&1
+                sleep 2.5
+                # The window's size as it was let go, which the window list
+                # doesn't show till the drag is over.
+                read -r let_go_w let_go_h <<<"$(launch_log 'resized by hand to' | tail -1 | sed -nE 's/.*\(frame ([0-9]+)x([0-9]+)\).*/\1 \2/p')"
+                read -r ax ay aw ah <<<"$(game_window)"
+                label="P5: resized by its corner to ${let_go_w:-?}x${let_go_h:-?}, it stays so"
+                if [[ -z ${let_go_h:-} ]]; then
+                    fail "$label" "no hand resize logged"
+                elif [[ -z ${ah:-} ]]; then
+                    fail "$label" "the window is gone: $(state)"
+                    break
+                elif (((aw - let_go_w) ** 2 > 4 || (ah - let_go_h) ** 2 > 4)); then
+                    fail "$label" "it became ${aw}x$ah"
+                elif (($(launch_count 'No window covers the screen now|no longer covers the screen') > ${uncovered:-0})); then
+                    fail "$label" "the game was told the window's frame and stopped covering the screen"
+                else
+                    pass "$label"
+                fi
+                corner_x=$((ax + aw - 2)) corner_y=$((ay + ah - 2))
+            done
+            if ((MEASURE_IN_WINDOW)) && [[ -n ${ah:-} ]]; then
+                sleep 1
+                line=$(state)
+                read -r WW WH <<<"$(sed -nE 's/.*size=([0-9]+)x([0-9]+).*/\1 \2/p' <<<"$line")"
+                scale=$((WW * 1000 / PW < WH * 1000 / PH ? WW * 1000 / PW : WH * 1000 / PH))
+                near "P5: resized to ${WW}x$WH, the picture scaled into it" "$(text_at "$MARK_TEXT")" \
+                    $(((WW - PW * scale / 1000) / 2 + (MX - PX) * scale / 1000)) \
+                    $(((WH - PH * scale / 1000) / 2 + (MY - PY) * scale / 1000)) $((WW / 25 + 8))
+            fi
+        fi
+    fi
     move 1280 720
     key ctrl+cmd+f
     if ! wait_state 'native=1' 20 >/dev/null; then
@@ -326,6 +490,9 @@ for ((round = 1; round <= rounds; round++)); do
     fi
     pass "S6: back into its Space ($round)"
     sleep 1
+    fitted_in_space_changes "P3: out and back into its Space, the picture fitted all the way ($round)" \
+        "$(launch_log 'picture during a Space change' | tail -n +$((SPACE_CHANGES + 1)))"
+    SPACE_CHANGES=$(launch_count 'picture during a Space change')
     near "F1: in its Space, the picture fills the screen again ($round)" "$(text_at "$MARK_TEXT")" "$MX" "$MY" 30
     if ((HOST_POINTER)); then
         expect "S6: held again over the picture ($round)" "$(pointer_at 1280 720)" 'held=1' 'mode=fullScreen' "$HOLD"
@@ -395,6 +562,22 @@ elif [[ -n $QUIT ]]; then
     key ctrl+cmd+f
     if wait_state 'native=0' 20 >/dev/null; then
         sleep 1
+        # C1: in a window, the close button asks, and Escape carries on in
+        # the window as it was (White Wolf's window was minimised instead).
+        read -r GX GY GW GH <<<"$(game_window)"
+        asked=$(host_log 'the player carried on' | grep -c 'carried on')
+        screen-slots act --points --screenshot none "$SLOT" left-click $((GX + 18)) $((GY + 16)) >/dev/null 2>&1
+        sleep 1
+        key Escape
+        sleep 2
+        read -r _ _ CW CH <<<"$(game_window)"
+        if (($(host_log 'the player carried on' | grep -c 'carried on') <= asked)); then
+            fail "C1: in a window, the close button asked, and Escape carried on" "$(host_log 'close button|Close button' | tail -2)"
+        elif [[ "${CW:-0}x${CH:-0}" != "${GW}x$GH" ]] || ! grep -qE 'native=0' <<<"$(state)"; then
+            fail "C1: in a window, the close button asked, and Escape carried on" "the window is now ${CW:-gone}x${CH:-}: $(state)"
+        else
+            pass "C1: in a window, the close button asked, and Escape carried on"
+        fi
         quit_from_menu
         if wait_ended 15; then
             pass "W2: quitting from the game's menu in a window ended it"

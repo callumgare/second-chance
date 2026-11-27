@@ -1212,17 +1212,29 @@ It moves the slot's real pointer from outside (`screen-slots act`), the
 only way to: WrappPuppeteer's moves go through the game's socket, and the
 host's rules follow the real pointer. It reads what the host decided from
 `sc puppet status`'s `pointer` line (held or free, the cursor, what's
-under the pointer) and the order of the host's log lines, and drives the
-game with `sc puppet`. It checks, with the spec's names:
+under the pointer), the order of the host's log lines, and the host's debug
+lines in the launch's log file (`~/Library/Logs/SecondChance/<game>/`,
+which `sc puppet log` leaves out), and drives the game with `sc puppet`.
+Flicker is never sampled from the picture: the checks count what causes it
+in the log. It checks, with the spec's names:
 
 - the game holds the pointer before any click (N1, cnc-ddraw), and is in a
   Space (N2);
 - the window waited for the game's picture, then went into its Space (N3,
   cnc-ddraw);
+- left at its menu, key stays where it is: at most 4 key changes in 10 s
+  (K1; Iji's runner and the host once passed key back and forth 130 times
+  a second);
 - in its Space: held over the picture and the bars beside it (S2), free
   with the arrow over the menu bar, and the title bar where the window has
   one (S3), still free along the menu bar and down over a bar, held again
-  over the picture (S5);
+  over the picture (S5); the hold set against the window's frame in its
+  Space (P1); and, moved about in the menu bar and the title bar once they
+  show, none of the program's warps carried out while the pointer is free
+  (P2);
+- going into its Space, and back into it each time, the picture fitted to
+  the window and centred at every step (P3, from the host's `picture
+  during a Space change` lines);
 - where the profile's text falls in the Space (F0), which the rest is
   measured from;
 - out of its Space and back with ⌃⌘F, three times (S6): in a window, the
@@ -1230,10 +1242,18 @@ game with `sc puppet`. It checks, with the spec's names:
   window's size puts it), free with the game's cursor over it and the arrow
   off it (S1); back in its Space, the text where it was (F1) and the
   pointer held again;
+- the first time in a window: out of it by its bottom and right edges a
+  little at a time, none of the program's warps carried out (P4); then
+  dragged by its corner much smaller, much bigger and back, it keeps the
+  size it was let go at (from the host's `resized by hand to` line, as the
+  window list doesn't change during a drag), the game still covers its
+  screen where it's shown scaled, and the picture is scaled into it (P5);
 - quitting from the game's menu, it ends in its Space (N4);
 - the close button asks; Escape carries on, Quit ends the game (N5), or,
   for a window with no title bar in its Space, the app's Quit ends it;
-- quitting from the game's menu in a window ends it cleanly (W2).
+- in a window, the close button asks and Escape carries on, the window as
+  it was, not minimised (C1); then quitting from the game's menu in a
+  window ends it cleanly (W2).
 
 A game with no way out of its own skips N4 and W2. ScummVM and DOSBox
 keep their own pointer, so their profiles skip the host's pointer checks,

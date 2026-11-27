@@ -9,3 +9,5 @@ MARK_TEXT="MAIN MENU"
 PICTURE=320,0,1920,1440
 # Up to its menu's Quit, then Yes.
 QUIT="key 'up return*2'"
+# Its covering window is given a title bar in its Space.
+TITLE_BAR_IN_SPACE=1
