@@ -151,7 +151,16 @@ The rules a host must keep, each learnt the hard way:
   nor marks the frames it sends meanwhile as a resize's: Phantom of Venice,
   told so as it went into its Space, drew nothing until the pointer moved,
   and Old Clock, given its window's size back as part of a resize that never
-  ended, went on drawing for the whole screen in a small window. A
+  ended, went on drawing for the whole screen in a small window. Meanwhile
+  the picture the program last drew is shown fitted to the growing (or
+  shrinking) content and centred, until the program draws at the new size
+  or a second has passed (`WineProgramWindow.drawnFor`); a view whose frame
+  changed shows its old frame fitted to its new size, not stretched over it,
+  until a frame of that size comes; a view covering the program's window
+  hides the GDI surface beneath it; and the window is black where nothing is
+  drawn. Old Clock's window grew white into its Space with its picture small
+  in a corner, then showed it stretched over the screen, before it was
+  right. The host logs `picture during a Space change` at each step. A
   game that covers the screen itself and whose launch names its picture
   (`--wine.picture`, [wrappfile.md](wrappfile.md#the-launch-volumes-and-app))
   leaves its Space for a titled window of the picture's shape instead,
@@ -159,7 +168,11 @@ The rules a host must keep, each learnt the hard way:
   visible area, the picture's part of its window scaled into it and the
   pointer mapped through the scaling (`WineProgramWindow.scaledWindow`); the
   program still covers its screen and is told only that it's no longer
-  fullscreen, and back in its Space all is as before. In fullscreen its
+  fullscreen, and back in its Space all is as before. The person resizing
+  it isn't passed on either (no `WM_ENTERSIZEMOVE`, no frame): Phantom of
+  Venice, told the frame it was dragged to, stopped covering the screen and
+  minimised itself. It has limits of its own instead of the program's, the
+  picture's own size (or half the screen's height) to the screen's. In fullscreen its
   pointer is held to the picture's sides as a program's clip would hold it
   (`pictureOnScreen`), and a clip the program sets is kept to the picture
   (Phantom of Venice clips to the whole screen once switched back to). The window's own frame is what counts, so in its Space it stays the program's size and
@@ -173,6 +186,13 @@ The rules a host must keep, each learnt the hard way:
   the host scales its picture to fit, centred over black, and its pointer
   back to the program's points (`scaledFullScreen`): the plain driver's
   equivalent is the wrapp's scaled picture window helper.
+- A key change the program asked for (`focusForProgram`) isn't told back to
+  it as gaining or losing focus, as Wine's driver doesn't tell it
+  (`causing_becomeKeyWindow`, `WineWindowHost.causingKeyWindow`): told,
+  Iji's runner focused its other window in answer, its 1×1 owner and its
+  game window taking key from each other 130 times a second, the title bar
+  and the cursor flickering. Every window's key changes are logged at debug
+  (`key to …`, `key from …`).
 - Input methods only work in an app LaunchServices opened: a host exec'd
   from a shell, even inside an app bundle, gets every key swallowed.
 - A drag waits on the program's answer as the plain driver does (0.1 s, 3 s,
@@ -184,7 +204,12 @@ Two things the wrapp turns on for a game that draws through cnc-ddraw
 
 - `keepsPictureShape`: a window the player resizes keeps the shape the
   game gave it. cnc-ddraw fits its picture to the window, black around it
-  (`maintas`), so any other shape only adds black.
+  (`maintas`), so any other shape only adds black. cnc-ddraw keeps its
+  window at least its game's size only in `WM_SIZING`, which the driver
+  doesn't send, so Old Clock's window could be dragged smaller and snapped
+  back once let go. A size the program puts back after a hand resize is
+  kept as the window's minimum from then on (`learnedMinimum`), so the
+  window stops there the next time.
 - `holdsCoveringWindows`: a window without a title bar covering its screen
   is held back until it stops covering it (or the game asks for
   fullscreen) and the game has drawn in it: a frame of a view in it, or, in
@@ -278,14 +303,23 @@ activation, clip or cursor):
   so it always reaches the menu bar and title bar at the top and the Dock at
   the bottom. Over anything that isn't the program's window (the revealed
   menu bar, the Space's title bar, the Dock, another window:
-  `NSWindow.windowNumber(at:)`, about 0.2 ms) it's free and the arrow
-  shows. Back over the picture, it's held again with the program's cursor.
+  `NSWindow.windowNumber(at:)`, about 0.2 ms, which finds the menu bar's
+  and the title bar's windows as soon as they show, so no bar's height is
+  assumed) it's free and the arrow shows. Back over the picture, it's held again with the program's cursor.
   Once free, the bars beside the picture keep it free, with the arrow, until
   it reaches the picture. The window's top edge counts as leaving: on a
   notched display a Space's window ends below the notch, where the menu bar
   is, and the hold can't reach past the window.
 - **Inactive, or the window not key,** nothing is held and the cursor is
   macOS's.
+- **The program's warps** (`SetCursorPos`) are carried out only while the
+  pointer is held, or over the window of a program that confines it nowhere
+  (`warpsCarriedOut`). cnc-ddraw warps the pointer to its game's cursor on
+  nearly every move, and its game's cursor stops short of the picture's
+  right and bottom edges (Old Clock's by its cursor's size): carried out
+  while the pointer was free, they put it back into Old Clock's window as it
+  left by those edges, and back onto its picture from the menu bar. The
+  first warp turned down in a run is logged at debug.
 
 A key window too small to show anything stands in for the program's biggest
 one shown (`WineWindowHost.shownWindow(standingInFor:)`): the pointer is
@@ -322,7 +356,23 @@ its window closing (Iji's Alt+F4); without one the window is closed as
 Windows would (`WineWindowHost.close`, `WM_CLOSE`), which the game answers
 as it always has. A dialog (a window owned by a bigger one that's shown)
 closes at once, as before; GameMaker's game window, owned by a 1×1 one,
-asks.
+asks. The sheet taking key isn't told to the program as its window losing
+focus: White Wolf, told so, minimised itself, as a fullscreen Direct3D game
+does when it's left.
+
+A game's covering window, which has no title bar of its own, is given one
+for its Space (`titledForSpace`): a title bar and close button over the
+content (`.fullSizeContentView`), added just before the move into the Space
+so the content never changes size and the program is told nothing, shown
+with the menu bar as any Space's is, and taken off again as it leaves. On
+its way in, the menu bar and the Dock are hidden until the pointer comes for
+them rather than hidden outright, as for a covering window outside a Space:
+AppKit carries the app's options into the Space, where, hidden outright, no
+menu bar or title bar ever came down over Phantom of Venice. Neither change
+reaches the program as a frame (the options changing moved the window, and
+Phantom, told so, stopped covering the screen on its way in), and the
+window's content stays its whole frame (`contentRect(forFrameRect:)`, which
+AppKit's takes the title bar off).
 
 ## Known faults
 
