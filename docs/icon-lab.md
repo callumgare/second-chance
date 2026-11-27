@@ -103,8 +103,11 @@ A program goes through four stages, each a route of the page
   left to the person, the lines shown). The language has no `ICON`
   instruction any more. Nothing is committed: check the changes with git.
   `sc generate` compiles a bundle's `.icon`s to `.icns` too, with the same
-  code (`IconCompile`, in ProcessKit), so running it after a save changes
-  nothing ([wrappfile.md](wrappfile.md) has `APP --icon`).
+  code (`IconCompile`, in ProcessKit), so running it after a save on the
+  same Mac leaves the `.icns` as they are and only records the new icons'
+  hashes in `Tools/sc/icon-sources.json`
+  ([dev-cli.md](dev-cli.md#shape-of-the-api) has why;
+  [wrappfile.md](wrappfile.md) has `APP --icon`).
 
 ## How it's built
 

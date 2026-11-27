@@ -131,7 +131,13 @@ from Second Chance's `EMIT` strings (`SecondChance/Resources/emit-vocabulary.yam
 [wrappfile.md](wrappfile.md#emit)), and compiles each module's and bundle's Icon Composer icons (`assets/<name>.icon`) to the
 `.icns` a Wrappfile's `APP --icon` names (`xcrun actool`, which only Xcode has, so
 the `.icns` is checked in). It compiles them before it checks the bundles, so a
-Wrappfile can `COPY` an `.icns` that its first run makes.
+Wrappfile can `COPY` an `.icns` that its first run makes. actool renders the
+same icon a little differently on each Mac and Xcode (pixels a few levels
+apart), so it doesn't go by the `.icns`'s bytes: `Tools/sc/icon-sources.json`
+records a hash of the `.icon` each `.icns` was compiled from, and an `.icns`
+whose `.icon` still hashes the same is left alone, without running actool. A
+changed or new icon is compiled and its hash recorded; commit the record with
+the `.icns`.
 
 `--from steam` builds any game on Steam that the signed-in account owns;
 `--steam-launch steam|direct` answers the launch question for a DRM-free one,

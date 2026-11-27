@@ -51,11 +51,15 @@ struct GenerateCommand: AsyncParsableCommand {
     /// Each module's and bundle's Icon Composer icons (`assets/<name>.icon`) as
     /// the `.icns` a Wrappfile's `APP --icon` names (`assets/<name>.icns`): an
     /// app is built on Macs without Xcode, which alone compiles an `.icon`.
-    /// actool's output is the same for the same icon, so an unchanged one is
-    /// left be.
+    /// actool renders an icon a little differently on each Mac, so an
+    /// `.icns` whose `.icon` hashes as `IconSources` recorded is left be,
+    /// and only a changed or new icon is compiled.
     func compileIcons(_ session: Session) async throws {
         let files = FileManager.default
         let root = session.repo.root
+        let recordFile = root.appendingPathComponent(IconSources.path)
+        let recorded = try IconSources.load(recordFile)
+        var sources = IconSources()
         // every assets/ folder of a module (Modules/<name>/) or a bundle (Bundles/<group>/<name>/)
         var folders: [URL] = []
         for module in ((try? files.contentsOfDirectory(atPath: session.repo.modules.path)) ?? []).sorted() {
@@ -71,14 +75,20 @@ struct GenerateCommand: AsyncParsableCommand {
             for icon in ((try? files.contentsOfDirectory(atPath: assets.path)) ?? []).sorted() where icon.hasSuffix(".icon") {
                 let name = String(icon.dropLast(".icon".count))
                 let rel = String(assets.path.dropFirst(root.path.count + 1))
+                let path = "\(rel)/\(name).icns"
+                let target = assets.appendingPathComponent("\(name).icns")
+                let hash = try IconSources.hash(of: assets.appendingPathComponent(icon), name: name)
+                sources.hashes[path] = hash
+                if recorded.hashes[path] == hash, files.fileExists(atPath: target.path) {
+                    session.ui.line("\(path) is up to date")
+                    continue
+                }
                 let data: Data
                 do {
                     data = try await IconCompile.icns(from: assets.appendingPathComponent(icon), name: name)
                 } catch let failure as IconCompile.Failure {
                     throw SCError("actool couldn't compile \(rel)/\(icon).", hints: [failure.detail])
                 }
-                let path = "\(rel)/\(name).icns"
-                let target = assets.appendingPathComponent("\(name).icns")
                 if (try? Data(contentsOf: target)) == data {
                     session.ui.line("\(path) is up to date")
                 } else {
@@ -86,6 +96,10 @@ struct GenerateCommand: AsyncParsableCommand {
                     session.ui.line("Wrote \(path)")
                 }
             }
+        }
+        if sources != recorded {
+            try sources.encoded.write(to: recordFile)
+            session.ui.line("Wrote \(IconSources.path)")
         }
     }
 }
