@@ -84,7 +84,7 @@ build failure. AGENTS.md's *Build, Run, Test* section has the full story.
 ./sc test integration --source big-fish-trial
 
 # Build here, launch in a tart VM (another macOS version, say)
-./sc test integration ghost-dogs --vm sc-sequoia
+./run-in vm sc-sequoia -- test integration ghost-dogs
 
 # Split the run between other Macs' test sessions, as many shards on each as it takes
 ./sc test integration --shard-on <host>:<path>,<host2>:<path>
@@ -1312,13 +1312,53 @@ To hear them: `sc test integration --sound`, `sc puppet start … --debug sound`
 (either sets `SECOND_CHANCE_MUTE=0`). `--debug mute` mutes `sc app run`,
 `sc wrapp build` and `sc wrapp run`. A player's wrapp never has it.
 
-## Testing in a VM
+## Launching somewhere else
 
-`sc test integration --vm <name>` launches each game in a
-[tart](https://tart.run/) macOS VM instead of on this Mac: the way to try a
-macOS version this Mac doesn't run, and a run that doesn't take over this
-Mac's screen (which may even be locked). The build still happens here, and is
-tested here as usual; only the launch-and-quit moves.
+`sc test integration --launcher <command>` builds each game here, as usual,
+and hands its launch-and-quit to `<command>`, which runs it wherever it runs
+things and brings the results back to be judged here
+(`ExternalLauncher` and `ExternalLaunch` in the test target). sc knows
+nothing of where that is: `./run-in vm` (below) passes a launcher for a tart
+VM. This Mac's screen then only needs to allow windows, for the builds, and
+may be locked. Games launch one at a time, as on this Mac, and only the one
+way: a launcher doesn't relaunch a game to quit it from its menu.
+
+The command is run through `/bin/sh`, so it is written as it would be typed,
+with these words after it:
+
+- **`capabilities`**, once, the first time a launch needs it. It prints JSON
+  saying where it launches and what that lacks:
+  `{"name": "VM sc-sequoia", "lacks": ["hardware-opengl"]}`. Lacking
+  `hardware-opengl`, a game that draws with Direct3D is built but its launch
+  is reported `skipped` (below). A launcher that can't answer is taken to
+  lack nothing.
+- **`launch --wrapp <app> --puppeteer <app> --game <slug> --out <dir>
+  [--steam-sign-in <dir>] -- <WrappPuppeteer arguments>`**, once per game.
+  It runs WrappPuppeteer with the wrapp and those arguments
+  (`--max-runtime …`) in a GUI session, and writes to `<dir>`:
+  `exit-code` (WrappPuppeteer's, required), `puppeteer.ndjson` (WrappPuppeteer's
+  OSLog, `log show --style ndjson`), `game.ndjson` (the wrapp's) and, if the
+  launch left any, `diagnostics.tar` (its startup diagnostics bundles). For a
+  game launched through Steam, `--steam-sign-in` names this Mac's sign-in store
+  to carry along, and the launcher brings the store back to
+  `<dir>/steam-sign-in/`. It exits 0 once it has a result, whatever that
+  result is; non-zero means the launch itself couldn't be done, and its own
+  output says why.
+
+The test reads the logs back and judges them with `AppPuppetRunner.judge`,
+exactly as a local run is judged. Its output goes to the test's.
+
+### Testing in a VM
+
+`./run-in vm <name> -- test integration …` runs the integration test here
+with each game's launch in a [tart](https://tart.run/) macOS VM: the way to
+try a macOS version this Mac doesn't run, and a run that doesn't take over
+this Mac's screen. `./run-in` is a tool of its own (`Tools/run-in/`, built
+on first use like `./sc`), which uses sc only through its command line.
+
+```bash
+TART_HOME=<where the VMs are> ./run-in vm sc-sequoia --ssh-key <key> -- test integration ghost-dogs
+```
 
 **Setting one up.** Cirrus Labs' images are ready-made macOS installs with
 SSH on, automatic login, and a passwordless-sudo `admin` user:
@@ -1332,34 +1372,39 @@ ssh-copy-id admin@$(tart ip sc-sequoia)            # password: admin
 tart stop sc-sequoia
 ```
 
-The tests sign in with a key only: `SC_VM_SSH_KEY` names one other than
-ssh's defaults, `SC_VM_USER` another account. A Tahoe guest
-(`macos-tahoe-vanilla`) runs on a Sequoia host too.
+run-in signs in with a key only: `--ssh-key` (or `RUN_IN_VM_SSH_KEY`) names
+one other than ssh's defaults, `--user` (or `RUN_IN_VM_USER`) another
+account. A Tahoe guest (`macos-tahoe-vanilla`) runs on a Sequoia host too.
 
-**What sc does** (`TestVM` in `Tools/sc`): starts the VM headless if it's
-stopped (and stops it again at the end), waits for its address and for SSH,
-checks someone is logged in at its console with the screen unlocked, and
-installs Rosetta if it's missing — the wrapps' Wine is x86_64, and Rosetta
-installs and runs in a macOS guest as on a Mac. It hands the test
-`TEST_RUNNER_VM_NAME`, `TEST_RUNNER_VM_SSH_TARGET` and `TEST_RUNNER_VM_SSH_KEY`.
+**What `run-in vm` does** (`TartVM` in `Tools/run-in`): starts the VM
+headless if it's stopped (and stops it again at the end), waits for its
+address and for SSH, checks someone is logged in at its console with the
+screen unlocked, and installs Rosetta if it's missing — the wrapps' Wine is
+x86_64, and Rosetta installs and runs in a macOS guest as on a Mac. Then it
+runs `./sc` with the arguments after `--` and `--launcher "run-in vm-launch
+--target <user@ip> <name>"`.
 
-**What the test does** (`VMPuppetRunner`): `AppPuppetRunner.run` hands off to
-it when those are set. It copies WrappPuppeteer and the wrapp into
-`/tmp/sc-vm-test-<id>/` in the VM with `tar` over SSH — `tar`, because the
-template's non-Mach-O files keep their code signatures in extended attributes
-(a 3.5 GB wrapp takes about five minutes) — and runs a job script there as a
-one-off LaunchAgent in the GUI session, since WrappPuppeteer needs a
-WindowServer. The script first opens the wrapp once through LaunchServices and
-quits it as soon as its launch log appears: macOS checks the whole bundle of a
-freshly copied app the first time it's opened, which on a VM's disk can take
-minutes — longer than WrappPuppeteer waits for the save warning (seen as
-"Failed to dismiss info window" with no wrapp log at all). Running the binary
-directly doesn't count; only an open through LaunchServices does. Then it runs WrappPuppeteer and
-saves its and the game's OSLog with `log show`, plus any startup diagnostics
-bundle. The test reads those back and judges them with `AppPuppetRunner.judge`,
-exactly as a local run is judged. The job, and anything it left running, is
-removed afterwards, and at the start of the next run if the test host was
-stopped partway.
+**What `run-in vm-launch` does** (`VMLaunchJob`): the launcher above, for a
+VM. Its `capabilities` says the VM lacks `hardware-opengl`. Given `--target`,
+a launch only uses SSH: the tests run it as part of the test host, which macOS
+asks about any file it reads on another disk, and tart reading VMs kept on an
+external disk waited for ever on a question nobody was there to answer.
+Without it, a launch prepares the VM itself (starting it if it's stopped, and
+stopping it after). A launch copies
+WrappPuppeteer and the wrapp into `/tmp/run-in-vm-launch-<id>/` in the VM
+with `tar` over SSH — `tar`, because the template's non-Mach-O files keep
+their code signatures in extended attributes (a 3.5 GB wrapp takes about five
+minutes) — and runs a job script there as a one-off LaunchAgent in the GUI
+session, since WrappPuppeteer needs a WindowServer. The script first opens
+the wrapp once through LaunchServices and quits it as soon as its launch log
+appears: macOS checks the whole bundle of a freshly copied app the first time
+it's opened, which on a VM's disk can take minutes — longer than WrappPuppeteer
+waits for the save warning (seen as "Failed to dismiss info window" with no
+wrapp log at all). Running the binary directly doesn't count; only an open
+through LaunchServices does. Then it runs WrappPuppeteer and saves its and the
+game's OSLog with `log show`, plus any startup diagnostics bundle, and copies
+them into `--out`. The job, and anything it left running, is removed
+afterwards, and at the start of the next launch if one was stopped partway.
 
 **What a VM can't test.** Apple's virtualisation gives a guest a GPU with
 Metal but no hardware OpenGL: OpenGL there is only the Apple Software
@@ -1368,7 +1413,7 @@ Renderer (legacy GL 2.1). So:
 - **Direct3D games can't render.** Wine's Direct3D runs on OpenGL, gets no
   context (`wined3d_caps_gl_ctx_create Failed to find a suitable pixel
   format`), and the game quits before drawing. Their launch is reported
-  `skipped` (`VMTarget.launchSkipReason`); their build was still tested. A
+  `skipped` (`ExternalLauncher.launchSkipReason`); their build was still tested. A
   failed build check is never hidden behind `skipped`.
 - **DirectDraw games run, but not as on a Mac.** cnc-ddraw's `renderer=auto`
   falls back from Direct3D to a software renderer, which puts "Using slow
@@ -1378,14 +1423,15 @@ Renderer (legacy GL 2.1). So:
 - **ScummVM games** run as on a Mac.
 
 **Steam.** A Steam wrapp that launches through Steam needs the shared sign-in
-(docs/steam.md), which lives on this Mac. The test copies the store into the
-VM's `~/Library/Application Support/SecondChance/stores/steam/sign-in/` for the run and
-deletes it after, pass or fail. Steam has been seen to sign in from a VM with
-it and leave the token as it was; if it ever replaces the token, the test
-brings the VM's session back through `SteamSessionStore.capture`, with its
-lock and newer-wins rule. A first sign-in in a fresh VM takes a couple of
-minutes, while Steam updates itself. Steam plays one game per account at a
-time, so don't play a Steam game elsewhere while one is tested.
+(docs/steam.md), which lives on this Mac. The test passes the store as
+`--steam-sign-in`, and `vm-launch` copies it to the same place under the VM
+user's home for the run and deletes it after, pass or fail. Steam has been
+seen to sign in from a VM with it and leave the token as it was; if it ever
+replaces the token, the test brings the VM's session back through
+`SteamSessionStore.capture`, with its lock and newer-wins rule. A first
+sign-in in a fresh VM takes a couple of minutes, while Steam updates itself.
+Steam plays one game per account at a time, so don't play a Steam game
+elsewhere while one is tested.
 
 ## Reading the output
 

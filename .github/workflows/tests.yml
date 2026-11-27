@@ -71,6 +71,12 @@ jobs:
         # runner has no development certificate.
         run: ./sc test unit --logs raw
 
+      - name: run-in's tests
+        # Tools/run-in, the tool that runs sc's commands somewhere else: a
+        # package of its own that sc knows nothing of, so sc test unit
+        # doesn't run its tests.
+        run: swift test --package-path Tools/run-in
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

@@ -103,7 +103,7 @@ struct IntegrationGameRun {
             return
         }
         // A VM can't render Direct3D; the build above was still tested.
-        if let reason = VMTarget.launchSkipReason(wrappURL: wrapp) {
+        if let reason = ExternalLauncher.launchSkipReason(wrappURL: wrapp) {
             outcome.skipped = "\(game.title) \(reason)"
             await InstalledGameCheck.run(wrapp: wrapp, game: game, outcome: outcome)
             outcome.completed = true
@@ -123,9 +123,9 @@ struct IntegrationGameRun {
             outcome.expect(exitCode == 0, "WrappPuppeteer exited with \(exitCode) for \(label)")
             // Again, quitting through the game's Quit menu item (⌘⌥Q), which
             // goes through Wine rather than the game: it has hung for good
-            // when the game's process had no Dock icon of its own. Not in a
-            // VM, whose runner launches only the one way.
-            if exitCode == 0, VMTarget.current == nil, quitsFromMenu {
+            // when the game's process had no Dock icon of its own. Not through
+            // a launcher, which launches only the one way.
+            if exitCode == 0, ExternalLauncher.current == nil, quitsFromMenu {
                 outcome.phase("relaunching to quit from the menu")
                 let menuExit = try await outcome.timed(.launch) {
                     try await AppPuppetRunner.run(wrappURL: wrapp, game: game, quitFromMenu: true) { outcome.warn($0) }
@@ -173,7 +173,7 @@ struct IntegrationGameRun {
     /// only time out waiting for it. Checked just before the launch; the
     /// build doesn't need the screen.
     private func screenAllows(_ outcome: GameOutcome) -> Bool {
-        guard let reason = VMTarget.screenBlockedReason() else { return true }
+        guard let reason = ExternalLauncher.screenBlockedReason() else { return true }
         let message = "Not launching \(label): \(reason), so the game couldn't come to the front. Keep the Mac awake and unlocked for the run (caffeinate -d)."
         progress?.write(["event": "screen", "message": message])
         outcome.locked = true

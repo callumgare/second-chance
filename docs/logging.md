@@ -46,8 +46,8 @@ and the variable is unset at bootstrap, so the wrapp and WrappPuppeteer started
 from a test still write to OSLog. Terminal stderr, the floating log window
 (`LogWindow`, instant history + live batches), and Save Log… (`LogExporter`,
 lossless where `log show` dropped `.debug` entries) all read from `LogStore`;
-no process shells out to `/usr/bin/log` except the integration tests'
-VM runs (`VMPuppetRunner`, inside the VM). A wrapp build's
+no process shells out to `/usr/bin/log` except the job `run-in vm-launch`
+runs inside a VM for the integration tests. A wrapp build's
 entries carry its id through the task-local `LogContext.$build`; code that logs
 for a build from a detached task, a dispatch queue or a pipe's reader re-binds
 it, as `Blocking.run` and `ProcessLineLogger` do

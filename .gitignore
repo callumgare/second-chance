@@ -24,6 +24,10 @@ xcuserdata/
 /Tools/sc/.build
 /Tools/sc/.swiftpm
 /Tools/sc/.run
+# run-in (Tools/run-in) build output
+/Tools/run-in/.build
+/Tools/run-in/.swiftpm
+/Tools/run-in/.run
 # Icon Lab's dev server (Tools/icon-lab/server) build output, and its page's packages
 /Tools/icon-lab/server/.build
 /Tools/icon-lab/server/.swiftpm

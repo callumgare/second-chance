@@ -97,7 +97,7 @@ touching — the rows say _when_ to read, not what is in them:
 | --- | --- |
 | [docs/wrapp-build.md](docs/wrapp-build.md) | You are touching how a wrapp gets built — the builders, the shared helper, `WrappBuildInput`, the bus events, headless mode, or the template and what a wrapp holds (`WrappLayout`, `WrappSettings`, its drive letters) — or how a Wine program is run (`Packages/Modules/wine/`: `Wine`, `WineCommand`, the registry, server and winetricks), or the runner that carries out a plan (`PlanRunner`, its core instructions and mounts, Second Chance's side in `AppRunner` and `BuildEventTranslator`, the steps builders hand over through `ModuleSteps`) and the step events it publishes, or how a game is recognised (`WindowsExecutable`, `MSISummary`), or the layer cache (`LayerStore`, `LayerKey`) and the Wine prefix it keeps, or updating a wrapp from itself (`UpdateWrappBuilder`, `UpdatePlanner`, `WrappLock`), or the hidden download source (`DownloadWrappBuilder`, `Downloader`) |
 | [docs/dev-cli.md](docs/dev-cli.md) | You are using or changing `./sc` or `wrapp-builder` (`Packages/WrappBuilderCLI/`) — their commands, picturing the apps' screens for review or the README (`sc screenshot`, `UIStateCatalog`), `--logs` output modes, `--debug` values, the GUI-session re-run over SSH, `--on` for remote Macs, the screen lease that keeps two runs off one Mac's screen (`sc lease`), test sessions that run games in background logins (`sc session`, the keep-alive), driving a program by hand (`sc puppet`), recording a person's clicks and replaying them (`--debug record-input`, `sc puppet replay`), the progress stream it reads from the app, or worktrees (`sc worktree`, the post-checkout hook that links `.local` into a new one and clones its caches) |
-| [docs/testing.md](docs/testing.md) | You are writing or running tests — the unit/integration split, the Rosetta requirement, which suites the unit run excludes, how WrappPuppeteer drives a game (and why it needs no permissions), how it clicks past each game's splash screens and how to record new ones, needles and scenarios (a bundle's `tests`), how the cursor and a fullscreen window's title bar affect what it captures, and its exit codes, launching games in a tart VM (`--vm`) and what a VM can't test, or reading a run's output |
+| [docs/testing.md](docs/testing.md) | You are writing or running tests — the unit/integration split, the Rosetta requirement, which suites the unit run excludes, how WrappPuppeteer drives a game (and why it needs no permissions), how it clicks past each game's splash screens and how to record new ones, needles and scenarios (a bundle's `tests`), how the cursor and a fullscreen window's title bar affect what it captures, and its exit codes, launching games somewhere else (`--launcher`), in a tart VM with `./run-in vm`, and what a VM can't test, or reading a run's output |
 | [docs/logging.md](docs/logging.md) | You are adding or changing log lines, reading a log to find why a build or launch failed, or touching `Packages/WrappKit/Sources/WrappLogging/` — levels, where each log lives, the env vars that control them, and how subprocess output is classified |
 | [docs/releasing.md](docs/releasing.md) | You are cutting a release or changing `sc release` — what it writes, how `CHANGELOG.md` and the release notes are generated (Claude Code's rewrite for players, the pause to edit them) and why not to edit the changelog by hand, its rollback on failure, the commit, tag and publish prompt, and pre-releases (`--pre`), and the signing caveat |
 | [docs/updates.md](docs/updates.md) | You are touching how the app updates itself — Sparkle, `AppUpdater`, `SecondChance/Info.plist`, the appcast `sc release` publishes, or the key updates are signed with — how it moves itself into Applications when macOS runs it translocated (`AppMover`), or a failed wrapp's suggestion to update Second Chance (`NewerRelease`) |
@@ -775,13 +775,13 @@ filtering, how WrappPuppeteer drives a game and its exit codes, reports. In shor
 - **Only the integration test can catch a dropped bus event.** A build with a
   missing `bus.publish` still produces a correct `.app`, so it passes the build
   and the unit tests. Run it after touching orchestration.
-- **A VM can't test Direct3D games.** `sc test integration --vm <name>`
-  launches games in a tart VM (another macOS version, or to keep this Mac's
-  screen free), but a VM's GPU has no hardware OpenGL, so Wine's Direct3D
-  can't render there: those launches are `skipped`, and DirectDraw games fall
-  back to software rendering. Copy app bundles into a VM with `tar`, not
-  rsync, so their code signatures survive
-  ([docs/testing.md](docs/testing.md#testing-in-a-vm)).
+- **A VM can't test Direct3D games.** `./run-in vm <name> -- test
+  integration …` launches games in a tart VM (another macOS version, or to
+  keep this Mac's screen free) through sc's `--launcher`, but a VM's GPU has
+  no hardware OpenGL, so Wine's Direct3D can't render there: those launches
+  are `skipped`, and DirectDraw games fall back to software rendering. Copy
+  app bundles into a VM with `tar`, not rsync, so their code signatures
+  survive ([docs/testing.md](docs/testing.md#testing-in-a-vm)).
 - **WrappPuppeteer needs no permissions.** The wrapp and a helper inside the
   game process capture and click their own windows for it, over sockets in
   the directory it passes as `SECOND_CHANCE_PUPPET_DIR`

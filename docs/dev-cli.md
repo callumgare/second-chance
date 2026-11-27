@@ -25,7 +25,6 @@ nearest command's help.
 ./sc test unit                         # Unit tests (seconds) + sc's own tests
 ./sc test unit DocsTableTests          # Just that suite, wherever it's declared
 ./sc test integration stay-tuned       # Install, launch and quit one game for real
-./sc test integration ghost-dogs --vm sc-sequoia  # …launching it in a tart VM
 ./sc installers list                   # The disc images and downloads in this Mac's installers store
 ./sc test                              # Runs nothing: says to name unit, integration or all
 ./sc test all                          # Unit, then integration: hours
@@ -353,11 +352,11 @@ Each run writes `test-results/<time>-<suite>.xcresult`, and an HTML report goes
 in `test-results/<time>/`. `--open-report` opens it on `failures` (the default),
 `always` or `never` — the terminal table covers a passing run.
 
-`--vm <name>` launches each game in a tart VM instead of here (`TestVM` gets
-the VM ready, starting and stopping it as needed); this Mac's screen then only
-needs to allow windows, for the builds, and may be locked.
-[testing.md](testing.md#testing-in-a-vm) has the setup and what a VM can't
-test.
+`--launcher <command>` hands each game's launch to a command that runs it
+somewhere else and brings the results back; this Mac's screen then only needs
+to allow windows, for the builds, and may be locked.
+[testing.md](testing.md#launching-somewhere-else) has the protocol, and
+`./run-in vm`, which uses it to launch games in a tart VM.
 
 `--shard-on <host>[:<path>][,…]` runs the integration suite in claimed
 [test sessions](#test-sessions) on those Macs instead, a shard per four of each

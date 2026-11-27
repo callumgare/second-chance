@@ -87,8 +87,8 @@ enum SystemLogReader {
         return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
     }
 
-    /// `log show --style ndjson` output as compact lines (a VM run's, which
-    /// `VMPuppetRunner` fetches there).
+    /// `log show --style ndjson` output as compact lines (a launch elsewhere,
+    /// which an external launcher brings back: `ExternalLaunch`).
     static func compactLines(fromNDJSON data: Data) -> String {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
@@ -421,9 +421,9 @@ enum AppPuppetRunner {
         let requiredLines = WrappInfo.gameEngine(at: wrappURL)?.needsSteam == true
             ? [SteamSignInWatch.waitingMarker, SteamSignInWatch.signedInMarker] : []
 
-        // `sc test integration --vm`: launch it in the VM instead.
-        if let vm = VMTarget.current {
-            return try await VMPuppetRunner.run(in: vm, puppeteer: bundle, wrappURL: wrappURL, gameSlug: slug,
+        // `sc test integration --launcher`: launch it there instead.
+        if let launcher = ExternalLauncher.current {
+            return try await ExternalLaunch.run(through: launcher, puppeteer: bundle, wrappURL: wrappURL, gameSlug: slug,
                                                 requiredHelpers: requiredHelpers, requiredLines: requiredLines,
                                                 onWarning: onWarning)
         }
@@ -522,8 +522,8 @@ enum AppPuppetRunner {
 
     /// Judge a run from WrappPuppeteer's log and the game's (compact lines,
     /// as `SystemLogReader` gives them), attaching and echoing both. Throws
-    /// the reason a run failed; a local run and one in a VM
-    /// (`VMPuppetRunner`) are judged alike.
+    /// the reason a run failed; a local run and one through a
+    /// launcher (`ExternalLaunch`) are judged alike.
     static func judge(
         puppeteerLog logData: Data,
         gameLog gameLogData: Data,

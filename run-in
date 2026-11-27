@@ -1,0 +1,32 @@
+#!/bin/bash
+# run-in — runs sc's commands with what they launch somewhere else (a tart VM,
+# for now). `./run-in --help`, or see docs/testing.md#testing-in-a-vm.
+#
+# This only builds Tools/run-in (quietly unless it fails) and runs it.
+set -euo pipefail
+trap 'echo "run-in: getting run-in ready failed (line $LINENO, exit $?), so the command didn'"'"'t run." >&2' ERR
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+package="$root/Tools/run-in"
+built="$package/.build/release/run-in"
+# Run from a copy, replaced by a rename once a build is done, so a rebuild
+# never changes the file a run in progress was started from (run-in vm runs
+# for hours, and the tests call run-in vm-launch again for every game).
+run="$package/.run"
+binary="$run/run-in"
+
+status=0
+output="$(swift build -c release --package-path "$package" 2>&1)" || status=$?
+if [[ $status -ne 0 ]]; then
+    printf '%s\n' "$output" >&2
+    echo "run-in: building Tools/run-in failed (output above). If it's the build's own state that's broken, not the code: rm -rf Tools/run-in/.build" >&2
+    exit 1
+fi
+
+if [[ ! -x "$binary" || "$built" -nt "$binary" ]]; then
+    mkdir -p "$run"
+    cp "$built" "$binary.new.$$"
+    mv -f "$binary.new.$$" "$binary"
+fi
+
+RUN_IN_REPO_ROOT="$root" exec "$binary" "$@"

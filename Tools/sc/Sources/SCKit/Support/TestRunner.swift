@@ -156,7 +156,7 @@ struct TestRunner {
     func integration(
         games requested: [CatalogGame], sources: [IntegrationSource] = [.disk], refresh: WrappRefresh, wrappsDir: URL,
         ignoreLoad: Bool = false, keepFailedBuilds: Bool = false, sound: Bool = false, buildConcurrency: Int = 1, diskMargin: Double = 10,
-        keepRecordings: Bool = false, vm: TestVM.Prepared? = nil, stamp: String
+        keepRecordings: Bool = false, launcher: String? = nil, stamp: String
     ) async throws -> TestRun {
         let games = requested.isEmpty ? Catalog.games : requested
         // Each source tests the games it can build: the Steam suite, those on
@@ -223,15 +223,15 @@ struct TestRunner {
         // test host, and WrappPuppeteer passes it on to each wrapp it starts.
         env["TEST_RUNNER_SECOND_CHANCE_MUTE"] = sound ? "0" : "1"
         env.merge(Self.recordingEnvironment(keepRecordings: keepRecordings)) { _, new in new }
-        if keepRecordings && vm != nil {
-            ui.warning("--keep-recordings keeps nothing from a VM: WrappPuppeteer doesn't record the screen there.")
+        if keepRecordings && launcher != nil {
+            ui.warning("--keep-recordings keeps nothing from a launch through --launcher: WrappPuppeteer doesn't record the screen there.")
         }
         env.merge(Self.hostEnvironment(dotEnv: dotEnv)) { _, new in new }
         env.merge(Self.bigFishEnvironment(dotEnv: dotEnv, sources: sources)) { _, new in new }
-        // The test launches each game in the VM instead (VMPuppetRunner).
-        if let vm {
-            env.merge(vm.testEnvironment) { _, new in new }
-            ui.info("Games launch in VM \(vm.name) (\(vm.target)); they're still built on this Mac.")
+        // The test launches each game through it instead (ExternalLauncher).
+        if let launcher {
+            env["TEST_RUNNER_LAUNCHER"] = launcher
+            ui.info("Games launch through \(launcher); they're still built on this Mac.")
         }
         let environment = env
 

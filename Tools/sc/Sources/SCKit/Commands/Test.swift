@@ -75,13 +75,13 @@ struct IntegrationOptions: ParsableArguments {
     var source = "disk"
 
     @Option(help: ArgumentHelp(
-        "Launch each game in this tart VM instead of on this Mac.",
-        discussion: "The wrapp is still built here; the test copies it and WrappPuppeteer into the VM and runs the launch-and-quit there. "
-            + "A stopped VM is started headless and stopped afterwards. "
-            + "Games that draw with Direct3D can't render in a VM, so their launch is skipped (docs/testing.md#testing-in-a-vm).",
-        valueName: "name"
+        "Launch each game through this command instead of on this Mac's screen.",
+        discussion: "The wrapp is still built here; the command is handed it and WrappPuppeteer and runs the launch-and-quit wherever "
+            + "it runs things, bringing back WrappPuppeteer's exit code and logs. Games it says it can't render (Direct3D, where it "
+            + "has no hardware OpenGL) are built but not launched (docs/testing.md#launching-somewhere-else).",
+        valueName: "command"
     ))
-    var vm: String?
+    var launcher: String?
 
     @Flag(help: ArgumentHelp(
         "Keep the screen recording of every launch, passed or not, as an attachment in the results.",
@@ -101,24 +101,8 @@ struct IntegrationOptions: ParsableArguments {
 
     /// What this Mac's GUI session must allow. Builds open windows here
     /// either way; only a game launched here needs to see and click the
-    /// screen, so with --vm a locked screen is fine.
-    var screenNeed: GUISession.Need { vm == nil ? .screen : .windows }
-
-    /// Run `body` with the VM `--vm` names prepared (nil without one), then
-    /// stop the VM if sc started it, whether `body` succeeds or throws.
-    func withVM<T>(_ session: Session, _ body: (TestVM.Prepared?) async throws -> T) async throws -> T {
-        guard let vm else { return try await body(nil) }
-        let testVM = TestVM(name: vm, session: session)
-        let prepared = try await testVM.prepare()
-        do {
-            let result = try await body(prepared)
-            await testVM.finish(prepared)
-            return result
-        } catch {
-            await testVM.finish(prepared)
-            throw error
-        }
-    }
+    /// screen, so with --launcher a locked screen is fine.
+    var screenNeed: GUISession.Need { launcher == nil ? .screen : .windows }
 
     func validate() throws {
         _ = try Self.parseSources(source)
@@ -196,14 +180,12 @@ struct TestAllCommand: AsyncParsableCommand {
         let runner = TestRunner(session: session)
         try await runner.xcode.ensureTestBuild(appBuild)
         let unit = try await runner.unit(stamp: stamp)
-        let integrationRun = try await integration.withVM(session) { vm in
-            try await runner.integration(
-                games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
-                ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
-                buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
-                keepRecordings: integration.keepRecordings, vm: vm, stamp: stamp
-            )
-        }
+        let integrationRun = try await runner.integration(
+            games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
+            ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
+            buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
+            keepRecordings: integration.keepRecordings, launcher: integration.launcher, stamp: stamp
+        )
         try await TestCommandSupport.finish([unit, integrationRun], stamp: stamp, policy: report.openReport, session: session)
     }
 }
@@ -317,8 +299,8 @@ struct TestIntegrationCommand: AsyncParsableCommand {
     func validate() throws {
         if planShards {
             guard !slots.isEmpty else { throw ValidationError("--plan-shards needs at least one --slot.") }
-            guard shard == nil, shardOn == nil, resultsJSON == nil, integration.vm == nil else {
-                throw ValidationError("--plan-shards runs nothing: it doesn't go with --shard, --shard-on, --results-json or --vm.")
+            guard shard == nil, shardOn == nil, resultsJSON == nil, integration.launcher == nil else {
+                throw ValidationError("--plan-shards runs nothing: it doesn't go with --shard, --shard-on, --results-json or --launcher.")
             }
             let names = slots.map { Self.parseSlot($0).name }
             if Set(names).count != names.count { throw ValidationError("--slot names a slot twice.") }
@@ -343,7 +325,7 @@ struct TestIntegrationCommand: AsyncParsableCommand {
         guard let sharding else { return }
         if shardOn != nil, ShardCoordinator.parseMacs(sharding).isEmpty { throw ValidationError("--shard-on needs at least one Mac.") }
         let flag = shardOn != nil ? "--shard-on" : "--shard"
-        if integration.vm != nil { throw ValidationError("\(flag) and --vm can't be combined.") }
+        if integration.launcher != nil { throw ValidationError("\(flag) and --launcher can't be combined.") }
         if resultsJSON != nil { throw ValidationError("\(flag) and --results-json can't be combined: a shard doesn't shard again.") }
     }
 
@@ -384,14 +366,12 @@ struct TestIntegrationCommand: AsyncParsableCommand {
         let stamp = UI.timestamp()
         let runner = TestRunner(session: session)
         try await runner.xcode.ensureTestBuild(appBuild)
-        let run = try await integration.withVM(session) { vm in
-            try await runner.integration(
-                games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
-                ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
-                buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
-                keepRecordings: integration.keepRecordings, vm: vm, stamp: stamp
-            )
-        }
+        let run = try await runner.integration(
+            games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
+            ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
+            buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
+            keepRecordings: integration.keepRecordings, launcher: integration.launcher, stamp: stamp
+        )
         if let resultsJSON { try TestCommandSupport.writeShardResult(run, to: resultsJSON, repo: session.repo) }
         try await TestCommandSupport.finish([run], stamp: stamp, policy: report.openReport, session: session)
     }
