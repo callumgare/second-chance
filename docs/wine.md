@@ -147,9 +147,11 @@ The rules a host must keep, each learnt the hard way:
   the log). AppKit runs the move into or out of a Space as a live resize,
   which the host doesn't pass on as the person resizing the window
   (`WM_ENTERSIZEMOVE`), as native fullscreen doesn't for Wine's own
-  ([wine-in-process-helpers.md](wine-in-process-helpers.md#taking-over-wines-window-methods)):
-  Phantom of Venice, told so as it went into its Space, drew nothing until
-  the pointer moved. The window's own frame is what counts, so in its Space it stays the program's size and
+  ([wine-in-process-helpers.md](wine-in-process-helpers.md#taking-over-wines-window-methods)),
+  nor marks the frames it sends meanwhile as a resize's: Phantom of Venice,
+  told so as it went into its Space, drew nothing until the pointer moved,
+  and Old Clock, given its window's size back as part of a resize that never
+  ended, went on drawing for the whole screen in a small window. The window's own frame is what counts, so in its Space it stays the program's size and
   its picture is scaled. White Wolf (Direct3D), Webmaster (GDI in an
   emulated mode) and Iji's fullscreen once only covered the screen. With the
   switch off, such a window gets the menu bar and the Dock hidden while the

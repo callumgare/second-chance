@@ -208,7 +208,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     func windowDidResize(_ notification: Notification) {
         layoutPicture()
         guard !styleMask.contains(.fullScreen), !scaledFullScreen else { return }
-        frameChanged(flags: inLiveResize ? WMH_FRAME_IN_RESIZE : 0)
+        // In a resize only when the program was told of one: the way out
+        // of a Space is a live resize too, and Old Clock's cnc-ddraw, given
+        // its window's size back only as part of a resize that never ended,
+        // went on drawing for the whole screen in a small window.
+        frameChanged(flags: inLiveResize && resizeTold ? WMH_FRAME_IN_RESIZE : 0)
     }
 
     /// The picture's place: the whole content, or, scaled, the program's

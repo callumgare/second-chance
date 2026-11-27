@@ -38,7 +38,7 @@ FAILED=0
 PASSED=0
 
 in_slot() {
-    screen-slots run "$SLOT" -- sh -c "cd ~/'$CHECKOUT' && $1" 2>&1 | grep -v '^screen-slots:'
+    screen-slots run "$SLOT" --no-project -- sh -c "cd ~/'$CHECKOUT' && $1" 2>&1 | grep -v '^screen-slots:'
 }
 
 move() {
@@ -74,6 +74,13 @@ pointer_at() {
     move "$1" "$2"
     sleep 0.6
     in_slot "./sc puppet status '$NAME' | grep '^pointer'"
+}
+
+# text_at <text>: "x=<centre x> y=<centre y>" of the first line of the
+# game's picture holding it, in points within its window, as OCR reads it.
+text_at() {
+    in_slot "./sc puppet text '$NAME'" | grep -F -- "$1" | head -1 |
+        sed -E 's/.*centre ([0-9]+),([0-9]+).*/x=\1 y=\2/'
 }
 
 state() {
@@ -136,26 +143,36 @@ expect "S5: back over a bar, still free" "$(pointer_at 100 720)" 'held=0' 'under
 expect "S5: over the picture again, held again" "$(pointer_at 1280 720)" 'held=1' 'under=picture' 'cursor=program'
 expect "S2: the right-hand bar, still held" "$(pointer_at 2500 720)" 'held=1' 'under=window'
 
-# S6, S1: out of its Space into a window.
-move 1280 720
-key ctrl+cmd+f
-if wait_state 'native=0' 20 >/dev/null; then
-    pass "S6: out of its Space"
-    sleep 1
-    expect "S1: in a window, over it, free, the game's cursor" "$(pointer_at 1280 720)" 'held=0' 'mode=window' 'cursor=program'
-    expect "S1: in a window, off it, the arrow" "$(pointer_at 60 1300)" 'held=0' 'under=other' 'cursor=arrow'
+# S6, S1, W1: out of its Space into a window and back, three times. Each
+# time the picture fills what it's in: the menu's "Exit Game" low in the
+# window, scaled down with it (Old Clock's cnc-ddraw once went on drawing
+# for the whole screen in the small window), and back where it was in the
+# Space.
+for round in 1 2 3; do
     move 1280 720
     key ctrl+cmd+f
-    if wait_state 'native=1' 20 >/dev/null; then
-        pass "S6: back into its Space"
-        sleep 1
-        expect "S6: held again over the picture" "$(pointer_at 1280 720)" 'held=1' 'mode=fullScreen'
-    else
-        fail "S6: back into its Space" "$(state)"
+    if ! wait_state 'native=0' 20 >/dev/null; then
+        fail "S6: out of its Space ($round)" "$(state)"
+        break
     fi
-else
-    fail "S6: out of its Space" "$(state)"
-fi
+    pass "S6: out of its Space ($round)"
+    sleep 1
+    expect "W1: in a window, the picture scaled into it ($round)" "$(text_at 'Exit Game')" \
+        'x=(1[0-9]{2}|[2-5][0-9]{2}) ' 'y=(3[89][0-9]|4[0-7][0-9])$'
+    expect "S1: in a window, over it, free, the game's cursor ($round)" "$(pointer_at 1280 720)" 'held=0' 'mode=window' 'cursor=program'
+    expect "S1: in a window, off it, the arrow ($round)" "$(pointer_at 60 1300)" 'held=0' 'under=other' 'cursor=arrow'
+    move 1280 720
+    key ctrl+cmd+f
+    if ! wait_state 'native=1' 20 >/dev/null; then
+        fail "S6: back into its Space ($round)" "$(state)"
+        break
+    fi
+    pass "S6: back into its Space ($round)"
+    sleep 1
+    expect "F1: in its Space, the picture fills the screen again ($round)" "$(text_at 'Exit Game')" \
+        'x=(9|1[0-4])[0-9]{2} ' 'y=1[23][0-9]{2}$'
+    expect "S6: held again over the picture ($round)" "$(pointer_at 1280 720)" 'held=1' 'mode=fullScreen'
+done
 
 # N4: quitting from the game's own menu closes it in its Space.
 in_slot "./sc puppet do '$NAME' click --text 'Exit Game'" >/dev/null
@@ -193,6 +210,24 @@ if grep -qE 'Close button: (closing|pressing)' <<<"$log" && grep -qF 'Game exite
     pass "N5: Quit ended the game"
 else
     fail "N5: Quit ended the game" "$(tail -2 <<<"$log")"
+fi
+
+# W2: quitting from the game's own menu in a window ends it cleanly.
+echo "Starting the game a third time"
+start
+move 1280 720
+key ctrl+cmd+f
+if wait_state 'native=0' 20 >/dev/null; then
+    sleep 1
+    in_slot "./sc puppet do '$NAME' click --text 'Exit Game'" >/dev/null
+    sleep 4
+    if grep -qF 'Game exited 0' <<<"$(host_log 'Game exited')"; then
+        pass "W2: quitting from the game's menu in a window ended it"
+    else
+        fail "W2: quitting from the game's menu in a window ended it" "$(state)"
+    fi
+else
+    fail "W2: out of its Space to quit from a window" "$(state)"
 fi
 in_slot "./sc puppet stop '$NAME' >/dev/null 2>&1"
 

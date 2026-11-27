@@ -1265,10 +1265,14 @@ game with `sc puppet`. It checks, with the spec's names:
 - in its Space: held over the picture and the bars beside it (S2), free
   with the arrow over the menu bar and title bar (S3), still free back over
   a bar, held again over the picture (S5);
-- out of its Space and back with ⌃⌘F (S6), and in a window, free with the
-  game's cursor over it and the arrow off it (S1);
+- out of its Space and back with ⌃⌘F, three times (S6): in a window, the
+  picture scaled into it (W1, read by OCR from where the menu's "Exit Game"
+  falls), free with the game's cursor over it and the arrow off it (S1);
+  back in its Space, the picture filling the screen again (F1) and the
+  pointer held again;
 - quitting from the game's menu, the window closes in its Space (N4);
-- the close button asks; Escape carries on, Quit ends the game (N5).
+- the close button asks; Escape carries on, Quit ends the game (N5);
+- quitting from the game's menu in a window ends it cleanly (W2).
 
 What a slot's pointer can't show, so it isn't checked:
 
