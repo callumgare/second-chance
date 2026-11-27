@@ -1,0 +1,26 @@
+# DO nancy-drew.native-d3dx9
+#
+# The game's own Direct3D helpers (d3dx9_30 to d3dx9_43, which Her
+# Interactive's Direct3D games ship beside their program or install from
+# their DirectX prerequisites) before Wine's, as Wine 10 always loaded
+# them: Wine 11 loads its own, and its ID3DXFont::DrawText wraps text in a
+# loop that never ends when a line has no room for a single letter, which
+# White Wolf's subtitles met at its peg-board puzzle. A game with no copy of
+# its own gets Wine's. d3dx9_30 is the oldest any of them could ship: White
+# Wolf (2007) is the first of them to draw with Direct3D.
+FUNCTION native-d3dx9
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_30" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_31" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_32" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_33" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_34" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_35" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_36" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_37" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_38" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_39" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_40" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_41" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_42" native,builtin
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:d3dx9_43" native,builtin
+END

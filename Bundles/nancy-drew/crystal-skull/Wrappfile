@@ -10,6 +10,7 @@ STORE wine-documents
 FUNCTION pre-install-setup
   USE nancy-drew
   DO nancy-drew.set-icon
+  DO nancy-drew.native-d3dx9
   LAUNCH --mount=type=store,source=wine-documents,target=A: --mount=type=store,source=wine-documents,target=C:/users/crossover/Documents
 END
 

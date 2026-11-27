@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "nancy-drew"
-release: 16
+release: 17
 native: "nancy-drew"                         # its Swift: Packages/Modules/nancy-drew
 versions:
   - { version: "1" }
@@ -17,7 +17,7 @@ assets:
   - "needles"                                            # WrappPuppeteer's: what its scenario looks for, by tag
   - "scenarios/quit-from-menu.yaml"                      # and the scenario every game's bundle names
 allow-paths: ["assets/"]                     # its functions read its AutoIt scripts and icon
-functions: ["functions/patch", "functions/configure-ini", "functions/set-icon", "functions/rosetta-fixes"]   # DO nancy-drew.<name>
+functions: ["functions/patch", "functions/configure-ini", "functions/set-icon", "functions/rosetta-fixes", "functions/native-d3dx9"]   # DO nancy-drew.<name>
 notes:
   about: "What every Nancy Drew game shares: Her Interactive's installers, patches, settings and screens."
 build:
