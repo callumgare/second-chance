@@ -31,6 +31,7 @@ struct VMLaunchTests {
         let warmUp = try #require(script.range(of: "open -g -j -n \"$wrapp\""))
         let puppeteer = try #require(script.range(of: #""$J/WrappPuppeteer.app/Contents/MacOS/WrappPuppeteer" "$wrapp" '--max-runtime' '2700' 'it'\''s'"#))
         #expect(warmUp.lowerBound < puppeteer.lowerBound)
+        #expect(script.contains("nancy-drew.ghost-dogs/wrapp-settings/dont-show-save-warning"))
         #expect(script.contains("nancy-drew.ghost-dogs/dont-show-save-warning"))
         // No wrapp, no pkill with a pattern that would match every app.
         let guardLine = try #require(script.range(of: "if [ ! -d \"$wrapp\" ]"))

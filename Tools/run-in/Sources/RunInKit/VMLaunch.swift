@@ -204,8 +204,10 @@ struct VMLaunchJob {
         wrapp=$(ls -d "$J"/wrapp/*.app | head -1)
         # Without a wrapp the patterns below would match every app's processes.
         if [ ! -d "$wrapp" ]; then echo 70 > "$J/status"; exit 0; fi
-        # WrappPuppeteer expects the save warning; a leftover "don't show again" hides it.
-        rm -f "$HOME/Library/Application Support/\(bundleID)/dont-show-save-warning"
+        # WrappPuppeteer expects the save warning; a leftover "don't show again" hides it
+        # (in wrapp-settings/, or beside it for a wrapp built before volumes).
+        rm -f "$HOME/Library/Application Support/\(bundleID)/wrapp-settings/dont-show-save-warning" \\
+          "$HOME/Library/Application Support/\(bundleID)/dont-show-save-warning"
         # macOS checks a freshly copied app the first time it's opened, the
         # whole bundle, which on a VM's disk can take minutes: longer than
         # WrappPuppeteer waits for the save warning. Open it once the same way,
