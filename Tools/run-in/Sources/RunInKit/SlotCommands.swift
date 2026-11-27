@@ -172,6 +172,32 @@ enum SlotRun {
         return reply.slot.name
     }
 
+    /// Claim, wait until the slot is logged in, and find it in the list: the
+    /// slot this session holds now that it didn't before. (A claim's reply
+    /// names another Mac's slot without its `@host`, the list with it.)
+    static func claimAndFind(_ arguments: [String], slots: ScreenSlots) throws -> (Slot, SlotsList) {
+        let ancestors = Processes.ancestors()
+        let before = try slots.list()
+        let heldBefore = Set(before.slots.filter { $0.isHeld(byAncestors: ancestors, localHost: before.host) }.map { $0.address(from: before.host) })
+        _ = try claim(arguments, slots: slots)
+        var list = try slots.list()
+        guard let claimed = newlyHeld(in: list, before: heldBefore, ancestors: ancestors) else {
+            throw RunInError("Claimed a slot but couldn't find it in Screen Slots' list.")
+        }
+        let address = claimed.address(from: list.host)
+        if claimed.state != "inUse" {
+            VMLaunchCommand.say("Waiting for \(address) to be logged in…")
+            let status = try slots.foreground(["wait-for-slot", address, "--timeout", "3m"])
+            guard status == 0 else { throw RunInError("\(address) wasn't ready within 3 minutes.") }
+            list = try slots.list()
+        }
+        return (list.slots.first { $0.address(from: list.host) == address } ?? claimed, list)
+    }
+
+    static func newlyHeld(in list: SlotsList, before: Set<String>, ancestors: Set<Int32>) -> Slot? {
+        list.slots.first { $0.isHeld(byAncestors: ancestors, localHost: list.host) && !before.contains($0.address(from: list.host)) }
+    }
+
     struct ClaimReply: Decodable {
         struct Named: Decodable {
             let name: String
@@ -219,11 +245,10 @@ struct SlotCommand: ParsableCommand {
         var list = try slots.list()
         var slot = try SlotChoice.held(named: name, in: list, ancestors: Processes.ancestors())
         if slot == nil {
-            _ = try SlotRun.claim((name.map { [$0] } ?? []) + claim.claimArguments(), slots: slots)
-            list = try slots.list()
-            slot = try SlotChoice.held(named: name, in: list, ancestors: Processes.ancestors())
+            let found = try SlotRun.claimAndFind((name.map { [$0] } ?? []) + claim.claimArguments(), slots: slots)
+            (slot, list) = (found.0, found.1)
         }
-        guard let slot else { throw RunInError("Claimed a slot but couldn't find it in Screen Slots' list.") }
+        guard let slot else { throw RunInError("No slot to run in.") }
         let status = try SlotRun.run(slot: slot, list: list, slots: slots, scArguments: scArguments, ownScreen: false)
         if status != 0 { throw ExitCode(status) }
     }
@@ -256,11 +281,10 @@ struct HostCommand: ParsableCommand {
         var slot = host == "any" ? try SlotChoice.held(named: nil, in: list, ancestors: ancestors)
                                  : try SlotChoice.held(named: nil, in: list, ancestors: ancestors, host: host)
         if slot == nil {
-            let claimed = try SlotRun.claim(["--host", host] + claim.claimArguments(), slots: slots)
-            list = try slots.list()
-            slot = list.slots.first { $0.name == claimed && $0.isHeld(byAncestors: ancestors, localHost: list.host) }
+            let found = try SlotRun.claimAndFind(["--host", host] + claim.claimArguments(), slots: slots)
+            (slot, list) = (found.0, found.1)
         }
-        guard let slot else { throw RunInError("Claimed a slot but couldn't find it in Screen Slots' list.") }
+        guard let slot else { throw RunInError("No slot to run in.") }
         let status = try SlotRun.run(slot: slot, list: list, slots: slots, scArguments: scArguments, ownScreen: false)
         if status != 0 { throw ExitCode(status) }
     }

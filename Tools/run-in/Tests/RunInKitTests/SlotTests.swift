@@ -31,6 +31,13 @@ struct SlotTests {
         #expect(SlotChoice.ownScreen(in: list, user: "someone") == nil)
     }
 
+    @Test("A claim's slot is the one this session holds now and didn't before, named as the list names it")
+    func newlyHeld() throws {
+        let list = try Self.list()
+        #expect(SlotRun.newlyHeld(in: list, before: [], ancestors: [4242])?.name == "slot-1")
+        #expect(SlotRun.newlyHeld(in: list, before: ["slot-1"], ancestors: [4242]) == nil)
+    }
+
     @Test("Status names this session's slots and what's free")
     func status() throws {
         let lines = StatusCommand.lines(try Self.list(), ancestors: [4242])
