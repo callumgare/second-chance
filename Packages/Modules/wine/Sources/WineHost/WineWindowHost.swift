@@ -1059,7 +1059,12 @@ public final class WineWindowHost {
             return
         }
         let location = NSEvent.mouseLocation
-        let held = clipOnScreen(of: window) ?? pictureOnScreen(of: window)
+        // The program's clip, kept to its picture where the launch names
+        // one: Phantom of Venice, back from being switched away from, clips
+        // the pointer to the whole screen, bars and all.
+        let clip = clipOnScreen(of: window), named = pictureOnScreen(of: window)
+        var held = clip ?? named
+        if let clip, let named, clip.intersects(named) { held = clip.intersection(named) }
         let picture = held ?? window.contentRect(forFrameRect: window.frame)
         let fullScreen = isFullScreen(window, on: screen)
         let under: PointerPolicy.Under

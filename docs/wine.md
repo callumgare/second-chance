@@ -161,7 +161,8 @@ The rules a host must keep, each learnt the hard way:
   program still covers its screen and is told only that it's no longer
   fullscreen, and back in its Space all is as before. In fullscreen its
   pointer is held to the picture's sides as a program's clip would hold it
-  (`pictureOnScreen`). The window's own frame is what counts, so in its Space it stays the program's size and
+  (`pictureOnScreen`), and a clip the program sets is kept to the picture
+  (Phantom of Venice clips to the whole screen once switched back to). The window's own frame is what counts, so in its Space it stays the program's size and
   its picture is scaled. White Wolf (Direct3D), Webmaster (GDI in an
   emulated mode) and Iji's fullscreen once only covered the screen. With the
   switch off, such a window gets the menu bar and the Dock hidden while the
