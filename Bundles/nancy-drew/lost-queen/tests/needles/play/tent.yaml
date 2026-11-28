@@ -1,0 +1,5 @@
+# The dig team's tent, where the play test's saved game is: clicked on the
+# forward arrow by the shelves, which steps up to the table (table.png).
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.602, y: 0.486 }

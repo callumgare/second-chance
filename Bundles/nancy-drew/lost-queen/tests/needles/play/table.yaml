@@ -1,0 +1,5 @@
+# The table in the tent close up, where stepping forward leads: clicked on
+# MENU, at the bar's left end, for the menu.
+kind: "screen"
+tags: ["acted"]
+click: { x: 0.021, y: 0.917 }

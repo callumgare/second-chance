@@ -51,6 +51,13 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "./play"
+      tier: "play"
+      fixtures: { cd: "tent" }
+      parameters:
+        new-save-file: "Tomb of the Lost Queen/SC TEST 2.HiTmbSave"
 
 notes:
   installer: "installshield"

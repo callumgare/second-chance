@@ -1,0 +1,4 @@
+# The title menu's LOAD GAME, along the bottom of the picture.
+kind: "text"
+tags: ["load-game"]
+text: { strings: ["LOAD GAME"], whole-line: true }

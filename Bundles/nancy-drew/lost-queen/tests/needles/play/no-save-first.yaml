@@ -1,0 +1,4 @@
+# NO to "Do you want to save first?" on going back to the title menu.
+kind: "text"
+tags: ["exit-no-save"]
+text: { strings: ["NO"], whole-line: true }
