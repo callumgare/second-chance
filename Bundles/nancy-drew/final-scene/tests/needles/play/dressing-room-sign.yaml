@@ -1,0 +1,11 @@
+# The sign MEN'S DRESSING ROOM on the door backstage, where the play test's
+# saved game is, facing the door: clicked at the bottom of the picture, where
+# the pointer turns Nancy around to the wall behind her (backstage-crates.png).
+# Region needles, not screen ones: the two dark backstage views are too alike
+# for a whole picture to tell apart (fingerprints 0.024 apart, within 0.08).
+kind: "region"
+tags: ["arrived"]
+click: { x: 0.469, y: 2.875 }
+region:
+  search: { x: 0.3414, y: 0.0458, width: 0.325, height: 0.3667 }
+  height-fraction: 0.1667

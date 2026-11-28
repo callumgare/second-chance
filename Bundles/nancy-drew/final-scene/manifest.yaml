@@ -49,6 +49,13 @@ installed: [] # ScummVM runs an installed copy's files as it runs the disc's, so
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save-classic"
+      tier: "play"
+      fixtures: { cd: "dressing-room-door" }
+      parameters:
+        save-file: "nancy5.001"
 
 notes:
   installer: "installshield"

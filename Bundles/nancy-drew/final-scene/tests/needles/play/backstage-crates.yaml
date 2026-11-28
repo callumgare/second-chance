@@ -1,0 +1,9 @@
+# The crates and ladder at the right of the backstage wall Nancy faces after
+# turning around from the dressing room's door, where acting leads: clicked on
+# MENU, at the left of the frame, for the menu.
+kind: "region"
+tags: ["acted"]
+click: { x: -2.9, y: -0.25 }
+region:
+  search: { x: 0.5289, y: 0.1222, width: 0.3641, height: 0.4778 }
+  height-fraction: 0.2778

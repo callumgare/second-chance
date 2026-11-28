@@ -1,0 +1,10 @@
+# The first row's Load in Load & Save Game, lit as it is when the row holds a
+# saved game (it matches the unlit one too, but the test's first row always
+# holds its fixture): clicked in its middle, which loads the saved game.
+# The module's load-confirm reads a line that is "Load" alone, but here the
+# row's Load and the save's date ("Load 2026-11-29 04:31") read as one line.
+kind: "region"
+tags: ["load-confirm"]
+region:
+  search: { x: 0.1602, y: 0.066, width: 0.2109, height: 0.1458 }
+  height-fraction: 0.0486
