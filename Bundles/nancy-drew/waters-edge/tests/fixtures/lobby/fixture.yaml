@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "In the ryokan's lobby, just after checking in with Miwako at the front desk"
+save-name: "SC TEST"
+scene: "s2012"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Shadow.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Shadow.exe", sha256: "eec74186256f2f26a81927570871d8b7c5c200544704696db39652152dfce1c4" }

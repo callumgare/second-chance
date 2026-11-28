@@ -53,6 +53,16 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "lobby" }
+      parameters:
+        log: "Shadow at the Water's Edge/Debug.LOG"
+        arrives: "LOADING SCENE s2012\\b"
+        acted: "LOADING SCENE s2120\\b"
+        new-save-file: "Shadow at the Water's Edge/SC TEST 2.HiSawSave"
 
 notes:
   quirks:

@@ -1,0 +1,6 @@
+# In the ryokan's lobby, where the play test's saved game is (scene
+# s2012): clicked on the welcome board of guests' names, which looks
+# closer at it (scene s2120).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.47, y: 0.60 }
