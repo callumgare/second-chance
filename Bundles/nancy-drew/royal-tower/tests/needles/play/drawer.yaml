@@ -1,0 +1,5 @@
+# The desk's drawer close up, where clicking the desk's knob leads: clicked
+# on MENU, at the left of the frame, for the menu.
+kind: "screen"
+tags: ["acted"]
+click: { x: 0.0375, y: 0.153 }

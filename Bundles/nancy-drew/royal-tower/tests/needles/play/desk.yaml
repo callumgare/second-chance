@@ -1,0 +1,5 @@
+# The desk in Nancy's room, where the play test's saved game is: clicked on
+# the drawer's knob, which shows the drawer close up.
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.408, y: 0.41 }

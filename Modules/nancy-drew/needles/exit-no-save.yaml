@@ -1,0 +1,5 @@
+# The question the older games ask on quitting from play, whether to save
+# first: its No, the line "NO" alone.
+kind: "text"
+tags: ["exit-no-save"]
+text: { strings: ["No"], whole-line: true }

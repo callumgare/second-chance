@@ -1,0 +1,5 @@
+# The title menu's Load & Save Game, in the games before White Wolf, where
+# saving and loading are both one menu's.
+kind: "text"
+tags: ["load-save-menu"]
+text: { strings: ["Load & Save Game"] }

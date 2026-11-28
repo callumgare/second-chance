@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "At the desk in Nancy's room, just after the opening letter, holding the letter to post"
+save-name: "the first row (nancy4.001)"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "ScummVM 2026.4.0" }
