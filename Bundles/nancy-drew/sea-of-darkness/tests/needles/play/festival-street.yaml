@@ -1,0 +1,11 @@
+# The left side of Skipbrot's festival street (a lodge's eaves, the street
+# lamps and the fence with its fairy lights), where stepping back from the
+# patio heater leads: clicked on MENU, at the bar's left end, for the menu.
+# A part the menu's box covers when it's open, and where no click leaves the
+# pointer.
+kind: "region"
+tags: ["acted"]
+click: { x: -1.692, y: 1.8 }
+region:
+  search: { x: 0.2125, y: 0.1917, width: 0.3016, height: 0.5472 }
+  height-fraction: 0.3472

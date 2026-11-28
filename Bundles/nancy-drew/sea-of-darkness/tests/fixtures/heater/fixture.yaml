@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Outside the lodge in Skipbrot, Iceland, by Dagny at the patio heater, after Dagny's letter and her first conversation, with Search the ship and Explore the town the first tasks"
+save-name: "SC TEST"
+difficulty: "master"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "SeaOfDarkness.exe", sha256: "eb0bb602f688d8db324041f4276499874664ea4ff09677a32b11bc1b831746fa" }

@@ -1,0 +1,12 @@
+# The lodge's frosted window and lantern, right of Dagny at the patio heater
+# outside the lodge in Skipbrot, where the play test's saved game is: clicked
+# on the way back, at the bottom of the picture, which turns to the festival
+# street (festival-street.png). Region needles, not screen ones: Skipbrot's
+# night scenes are too alike for a whole picture to tell apart (within 0.08 of
+# each other).
+kind: "region"
+tags: ["arrived"]
+click: { x: -1.182, y: 1.75 }
+region:
+  search: { x: 0.6031, y: 0, width: 0.3719, height: 0.5722 }
+  height-fraction: 0.4444
