@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "The resort's front desk on Dread Isle, George behind it, just after the ransom note is read and the first conversation ends"
+save-name: "SC TEST"
+scene: "s2920"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Ransom.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Ransom.exe", sha256: "182f9854192d74f84ada8346749a3bad96abb43d8d786c97dc0b79de64df06a1" }

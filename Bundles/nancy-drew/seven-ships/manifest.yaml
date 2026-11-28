@@ -43,6 +43,16 @@ tests:
     - disc: "cd/disc-1"
       installer: "Setup.msi"
       files: ["Ndc.cab", "PreReq.cab", "RAN1.cab", "Setup.exe", "Setup.msi", "autorun.exe", "autorun.inf"]
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "front-desk" }
+      parameters:
+        log: "Ransom of the Seven Ships/Debug.LOG"
+        arrives: "LOADING SCENE s2920\\b"
+        acted: "LOADING SCENE s2923\\b"
+        new-save-file: "Ransom of the Seven Ships/SC TEST 2.HiRanSave"
 
 notes:
   quirks:

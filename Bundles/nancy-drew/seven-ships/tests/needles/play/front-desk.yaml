@@ -1,0 +1,6 @@
+# The resort's front desk on Dread Isle, George behind it, where the play
+# test's saved game is (scene s2920): clicked on the island's map on the
+# wall to the right, which steps up to it (scene s2923).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.93, y: 0.44 }
