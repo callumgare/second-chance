@@ -23,6 +23,15 @@ public nonisolated struct Scenario: Sendable, Equatable {
     /// The scenario's parameters, with the bundle's values over its own.
     public let parameters: [String: String]
     public let stages: [Stage]
+    /// The modules whose fragments it includes, in the order first included,
+    /// with the tags those fragments' handlers wait for: those of the
+    /// module's needles are the scenario's too.
+    public var includedTags: [(module: String, tags: Set<String>)] = []
+
+    public static func == (lhs: Scenario, rhs: Scenario) -> Bool {
+        lhs.id == rhs.id && lhs.parameters == rhs.parameters && lhs.stages == rhs.stages
+            && lhs.includedTags.map(\.module) == rhs.includedTags.map(\.module) && lhs.includedTags.map(\.tags) == rhs.includedTags.map(\.tags)
+    }
 
     /// Every stage's handlers, in turn.
     public var handlers: [Handler] { stages.flatMap(\.handlers) }
@@ -136,6 +145,7 @@ public nonisolated struct Scenario: Sendable, Equatable {
         // Its handlers as written, each stage's includes laid in, and every
         // fragment's parameters under the scenario's own.
         var parameters: [String: Manifest.TestValue] = [:]
+        var includedTags: [(module: String, tags: Set<String>)] = []
         func expand(_ entries: [Raw.Entry], in place: String, seen: Set<String>) throws -> [Raw.RawHandler] {
             try entries.flatMap { entry throws -> [Raw.RawHandler] in
                 switch entry {
@@ -148,6 +158,12 @@ public nonisolated struct Scenario: Sendable, Equatable {
                     guard parts.count == 2 else { throw ScenarioError(description: "\(place): include \(fragmentID) isn't <module>/<fragment>") }
                     let fragmentFile = modules.appendingPathComponent(parts[0]).appendingPathComponent("scenarios/fragments/\(parts[1]).yaml")
                     let fragment: Raw.Fragment = try decode(fragmentFile, id: fragmentID)
+                    let tags = Set(fragment.handlers.compactMap { if case .handler(let handler) = $0 { handler.when } else { nil } })
+                    if let index = includedTags.firstIndex(where: { $0.module == parts[0] }) {
+                        includedTags[index].tags.formUnion(tags)
+                    } else {
+                        includedTags.append((parts[0], tags))
+                    }
                     for (name, value) in fragment.parameters ?? [:] where parameters[name] == nil { parameters[name] = value }
                     return try expand(fragment.handlers, in: fragmentID, seen: seen.union([fragmentID]))
                 }
@@ -206,7 +222,7 @@ public nonisolated struct Scenario: Sendable, Equatable {
             }
             return Stage(id: stage.id, timeout: stage.timeout, goal: goal, handlers: handlers)
         }
-        return Scenario(id: id, parameters: resolved, stages: stages)
+        return Scenario(id: id, parameters: resolved, stages: stages, includedTags: includedTags)
     }
 
     private static func decode<T: Decodable>(_ file: URL, id: String) throws -> T {

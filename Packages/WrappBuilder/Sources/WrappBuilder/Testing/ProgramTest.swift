@@ -103,7 +103,18 @@ public nonisolated struct ProgramTest: Sendable {
         let (scenarioFile, moduleNeedles) = try locate(scenario: listed.scenario, of: manifest.id, bundleFolder: bundleFolder,
                                                        modulesRoot: modulesRoot)
         let scenario = try Scenario.load(id: listed.scenario, file: scenarioFile, overrides: listed.parameters, modulesRoot: modulesRoot)
-        let needles = try NeedleLibrary.load([bundleFolder.appendingPathComponent("tests/needles")] + moduleNeedles)
+        var needles = try NeedleLibrary.load([bundleFolder.appendingPathComponent("tests/needles")] + moduleNeedles)
+        // And the needles a fragment it includes waits for, from the
+        // fragment's module: a bundle's own scenario including the splash
+        // screens' fragment waits for that module's splash screens, but not
+        // for its other needles, which its own screens may look like.
+        for (module, tags) in scenario.includedTags {
+            let folder = modulesRoot.appendingPathComponent(module).appendingPathComponent("needles")
+            guard !moduleNeedles.contains(folder) else { continue }
+            let have = Set(needles.needles.map(\.id))
+            let wanted = try NeedleLibrary.load([folder]).needles.filter { !have.contains($0.id) && $0.spec.tags.contains(where: tags.contains) }
+            needles = NeedleLibrary(needles: needles.needles + wanted)
+        }
         var fixture: Fixture?
         if listed.fixtures != nil {
             guard let fixtureID = listed.fixtureID(for: edition) else {

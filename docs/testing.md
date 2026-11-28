@@ -856,7 +856,9 @@ handlers:
 ```
 
 A fragment's parameters join the scenario's, which a bundle sets alike; a
-fragment can include another. Where it's included matters only among the
+fragment can include another. The needles its handlers wait for come with it
+from its module (the splash screens, for a bundle's own scenario that
+includes them), but none of that module's others. Where it's included matters only among the
 handlers read off the screen, which run in order: the Her logo's "interactive"
 can show on a menu too, so its fragment goes after the menu's handlers.
 
@@ -1038,6 +1040,7 @@ for where it leads, saves again and sees the file written, then quits:
 | `play-from-save` | A bar below the picture with Load (a folder) and Save (a floppy) beside the red quit button; saves named in a box | White Wolf, Warnings at Waverly Academy |
 | `play-from-save-named` | A title menu whose Load & Save Game lists saves by name, with a "Name Your Game" box; MENU on the bar | Danger by Design |
 | `play-from-save-classic` | A title menu whose Load & Save Game has seven rows of Load and Save; MENU beside the picture | Treasure in the Royal Tower (ScummVM) |
+| the bundle's own (`./play`) | Anything else: Tomb of the Lost Queen's vertical MENU on the bar opening a box of SAVE GAME, LOAD GAME and MAIN MENU, its scenes logged by no line | Tomb of the Lost Queen |
 
 The module's needles find what every game of an interface shares (the bar's
 buttons by the quit button beside them, `bar-load` and `bar-save`; the boxes'

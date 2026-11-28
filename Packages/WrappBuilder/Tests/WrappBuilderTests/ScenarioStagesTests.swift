@@ -74,6 +74,8 @@ struct ScenarioStagesTests {
         #expect(scenario.stages[1].handlers[0].actions == [.click, .type("SC TEST")])
         #expect(scenario.stages[2].goal == .file(store: "docs", path: "Game/*.sav"))
         #expect(scenario.stages[3].goal == .programEnds)
+        #expect(scenario.includedTags.map(\.module) == ["m"])
+        #expect(scenario.includedTags.first?.tags == ["splash"])
         // A fragment's parameter is the scenario's to set, as its own are.
         #expect(try tree.scenario("play", overrides: ["retry": "5"]).stages[0].handlers[1].retryAfter == 5)
     }
