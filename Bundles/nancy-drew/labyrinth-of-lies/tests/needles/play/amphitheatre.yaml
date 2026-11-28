@@ -1,0 +1,6 @@
+# The museum's open-air theatre, from the top of the steps by Xenia's tent,
+# where the play test's saved game is: clicked on the way forward, on the
+# stage's chequered floor, which steps down to the stage (stage.png).
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.5, y: 0.347 }

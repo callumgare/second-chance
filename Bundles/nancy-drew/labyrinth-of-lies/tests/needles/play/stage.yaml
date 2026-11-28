@@ -1,0 +1,6 @@
+# The theatre's stage, by the steps up to the backdrop's columns, where
+# stepping forward from the top of the steps leads: clicked on MENU, at the
+# bar's left end, for the menu.
+kind: "screen"
+tags: ["acted"]
+click: { x: 0.021, y: 0.917 }

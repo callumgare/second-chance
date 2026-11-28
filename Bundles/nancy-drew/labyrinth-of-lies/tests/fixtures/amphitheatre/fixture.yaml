@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "At the top of the steps in the Classical Mythology Museum's open-air theatre in Greece, after the call with the Hardy Boys and meeting Xenia at rehearsal, with Check in at the museum's office the first task"
+save-name: "SC TEST"
+difficulty: "master"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Labyrinth.exe", sha256: "bc72e4be61255b71d12cfee69d2cf070c620fa91526d714c0d9bd402e9943bea" }
