@@ -1,0 +1,6 @@
+# The front of the Lilac Inn, where Nancy parks her roadster after the drive
+# in, where the play test's saved game is: clicked on the inn's front door,
+# which walks Nancy up to the porch by the inn's sign (inn-sign.png).
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.786, y: 0.403 }

@@ -1,0 +1,4 @@
+# The Lilac Inn's porch and sign, a step nearer the door: clicked on MENU.
+kind: "screen"
+tags: ["acted"]
+click: { x: 0.117, y: 0.933 }

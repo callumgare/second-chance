@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Outside the front of the Lilac Inn, just after the drive in, before going inside"
+save-name: "SC TEST"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Game.exe", sha256: "00fba3b12ca5b8a1b00a77f0871c31f4a07bf588df4334a93c869cbf2fc6be1a" }
