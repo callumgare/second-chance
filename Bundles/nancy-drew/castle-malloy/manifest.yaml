@@ -51,6 +51,16 @@ tests:
       files: ["Hau1.cab", "Haunting of Castle Malloy.exe", "Haunting of Castle Malloy.msi", "Ndc.cab", "PreReq.cab", "autorun.exe", "autorun.inf"]
     - installed: "her-windows"
       files: ["CastleMalloy.INI", "CastleMalloy.exe", "CastleMalloy.gdf", "Ciftree/", "Ndtl.cif", "Ndui.dll", "Sound/", "Video/", "binkw32.dll", "lua5.1.dll"]
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "gate" }
+      parameters:
+        log: "The Haunting of Castle Malloy/Debug.LOG"
+        arrives: "LOADING SCENE s2991\\b"
+        acted: "LOADING SCENE s2992\\b"
+        new-save-file: "The Haunting of Castle Malloy/SC TEST 2.HiHauSave"
 
 notes:
   quirks:

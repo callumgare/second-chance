@@ -1,0 +1,6 @@
+# The gate of Castle Malloy at night, where the play test's saved game is
+# (scene s2991): clicked on the path through the gate, which walks Nancy
+# back out to the grounds seen from above (scene s2992).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.56, y: 0.62 }
