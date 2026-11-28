@@ -1,0 +1,9 @@
+# The bar's MENU lit up with the pointer over it, which hides the word from the
+# module's menu-button: the game ignores the first click on MENU after a save
+# (the pointer stays over it, lit), and this lets the quit stage click again,
+# which works. Clicked in its middle.
+kind: "region"
+tags: ["menu"]
+region:
+  search: { x: 0.0484, y: 0.7819, width: 0.3289, height: 0.2181 }
+  height-fraction: 0.1042

@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "In the ranch house's living room by the fireplace, just after Nancy arrives at Shadow Ranch, before calling the Rawleys"
+save-name: "SC TEST"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Game.exe", sha256: "8b017b356f2c841ba32f04876ac7fbe3d4a17466621d5086e2af2e4519556b7a" }

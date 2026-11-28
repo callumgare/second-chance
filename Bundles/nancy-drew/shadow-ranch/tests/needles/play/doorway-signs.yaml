@@ -1,0 +1,9 @@
+# The Cookhouse and Shadow Ranch signs over the doorway, a step on from the
+# fireplace, where clicking the arrow by the doorway leads: clicked on MENU,
+# at the bar's left end.
+kind: "region"
+tags: ["acted"]
+click: { x: -3.627, y: 6.348 }
+region:
+  search: { x: 0.6148, y: 0.0222, width: 0.3383, height: 0.3278 }
+  height-fraction: 0.1278
