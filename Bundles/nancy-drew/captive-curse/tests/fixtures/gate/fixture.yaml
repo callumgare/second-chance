@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "At Castle Finster's gate on arriving, before ringing the bell"
+save-name: "SC TEST"
+scene: "s5300"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Captive.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Captive.exe", sha256: "5d9b4c1c2c767e0cfe2bf0d2c131bcb9597d915341d2c1fa0bc77c4dc275e4b5" }

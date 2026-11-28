@@ -51,6 +51,16 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "gate" }
+      parameters:
+        log: "The Captive Curse/Debug.LOG"
+        arrives: "LOADING SCENE s5300\\b"
+        acted: "LOADING SCENE Cinematic_MatchBucket_SC\\b"
+        new-save-file: "The Captive Curse/SC TEST 2.HiCapSave"
 
 notes:
   quirks:

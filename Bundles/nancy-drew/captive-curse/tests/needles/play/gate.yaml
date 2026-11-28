@@ -1,0 +1,7 @@
+# At Castle Finster's gate, where the play test's saved game is (scene
+# s5300): clicked on the bell beside the gate, which rings it and starts
+# the cinematic of a bucket let down from the wall (scene
+# Cinematic_MatchBucket_SC).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.96, y: 0.55 }
