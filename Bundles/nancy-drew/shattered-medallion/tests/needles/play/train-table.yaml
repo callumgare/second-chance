@@ -1,0 +1,5 @@
+# The table of model train tracks by the Rail Crossing sign, where stepping
+# through the gate leads: clicked on MENU, at the bar's left end, for the menu.
+kind: "screen"
+tags: ["acted"]
+click: { x: 0.021, y: 0.917 }

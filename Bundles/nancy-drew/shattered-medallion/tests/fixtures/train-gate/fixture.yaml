@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "At the Pacific Run camp in New Zealand, looking through the TRAIN gate at the first challenge, after Bess's letter and the show's opening, with Rebuild the train tracks the first task"
+save-name: "SC TEST"
+difficulty: "master"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Medallion.exe", sha256: "701cb4f93776c861cc4c28709a9ece61705b8e78165e24df69de81d74d97eedb" }

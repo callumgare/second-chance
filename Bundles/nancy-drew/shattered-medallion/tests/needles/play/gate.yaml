@@ -1,0 +1,7 @@
+# The Pacific Run camp's train challenge, seen through the TRAIN gate, where
+# the play test's saved game is: clicked on the way forward, on the path
+# through the gate, which steps up to the table of model train tracks
+# (train-table.png).
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.4875, y: 0.576 }
