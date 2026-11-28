@@ -26,8 +26,6 @@ enum IntegrationTiers {
     static func runs(of game: GameInfo, wrapp: URL, tiers: Set<String> = current) -> [ProgramTest.Listed] {
         guard let manifest = TestPaths.manifests.first(where: { $0.id == game.programID }) else { return [] }
         let edition = (try? WrappLock(of: WrappLayout(app: wrapp)))??.edition
-        return ProgramTest.runs(of: manifest).filter { run in
-            run.id != ProgramTest.firstRunID && (tiers.contains("all") || tiers.contains(run.tier)) && run.runs(in: edition)
-        }
+        return ProgramTest.extraRuns(of: manifest, tiers: tiers, edition: edition)
     }
 }

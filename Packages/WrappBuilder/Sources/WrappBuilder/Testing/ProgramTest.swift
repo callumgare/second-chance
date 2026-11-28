@@ -69,6 +69,15 @@ public nonisolated struct ProgramTest: Sendable {
         return listed
     }
 
+    /// The runs an integration run launches after a program's menu test,
+    /// which every run launches: those in one of `tiers` (`all` for any),
+    /// that can run in `edition` (docs/testing.md#tests-and-tiers).
+    public static func extraRuns(of manifest: Manifest, tiers: Set<String>, edition: String?) -> [Listed] {
+        runs(of: manifest).filter { run in
+            run.id != firstRunID && (tiers.contains("all") || tiers.contains(run.tier)) && run.runs(in: edition)
+        }
+    }
+
     /// The test of the bundle at `bundleFolder`, with modules in
     /// `modulesRoot`: the run called `run`, or its first; its fixture for
     /// `edition`. A scenario is `<module>/<name>`, or `./<name>` for the

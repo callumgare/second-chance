@@ -18,6 +18,25 @@ struct ProgramTestTests {
         }
     }
 
+    @Test("Every bundle's other tests load in each edition they have a fixture for, with something for every handler and goal to wait for",
+          arguments: try bundleNames(in: "nancy-drew"))
+    func everyRun(slug: String) throws {
+        let folder = bundlesRoot.appendingPathComponent("nancy-drew/\(slug)")
+        let manifest = try Manifest.decode(YAML12.load(String(contentsOf: folder.appendingPathComponent("manifest.yaml"), encoding: .utf8)))
+        for run in ProgramTest.runs(of: manifest) where run.id != ProgramTest.firstRunID {
+            for edition in (run.fixtures ?? [:]).keys {
+                let test = try ProgramTest.load(bundleFolder: folder, modulesRoot: modulesRoot, run: run.id, edition: edition)
+                #expect(test.fixture != nil, "\(slug) \(run.id) in \(edition): no fixture")
+                let goalTags = test.scenario.stages.compactMap { stage -> String? in
+                    if case .seen(let tag) = stage.goal { tag } else { nil }
+                }
+                for tag in test.scenario.handlers.map(\.when) + goalTags where tag != "blank" {
+                    #expect(!test.needles.tagged(tag).isEmpty, "\(slug) \(run.id): nothing is tagged \(tag)")
+                }
+            }
+        }
+    }
+
     @Test("A game's own splash screens join the shared ones, and no other game's")
     func splashesByBundle() throws {
         let oldClock = try test("old-clock").needles.tagged("splash").map(\.name)

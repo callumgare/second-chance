@@ -198,6 +198,11 @@ struct ScenarioStagesTests {
         #expect(runs[1].runs(in: "cd"))
         #expect(!runs[1].runs(in: "steam"))
         #expect(runs[0].runs(in: "steam"))
+        // What an integration run launches after the menu test.
+        #expect(ProgramTest.extraRuns(of: manifest, tiers: ["smoke"], edition: "cd").isEmpty)
+        #expect(ProgramTest.extraRuns(of: manifest, tiers: ["play"], edition: "cd").map(\.id) == ["play"])
+        #expect(ProgramTest.extraRuns(of: manifest, tiers: ["all"], edition: "cd").map(\.id) == ["play"])
+        #expect(ProgramTest.extraRuns(of: manifest, tiers: ["all"], edition: "steam").isEmpty)
 
         let menu = try ProgramTest.load(bundleFolder: tree.bundle, modulesRoot: tree.modules)
         #expect(menu.id == "menu")
