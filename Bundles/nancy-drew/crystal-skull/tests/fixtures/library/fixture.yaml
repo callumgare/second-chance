@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "The Bolets' library after the opening, Nancy sitting in the armchair after Renée's drink"
+save-name: "SC TEST"
+scene: "s1707"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Game.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Game.exe", sha256: "02674a6c3d138331ab5a13e1834abdbc5cc844cf5f816547b2e6e87309470c37" }

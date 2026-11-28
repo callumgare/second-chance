@@ -1,0 +1,6 @@
+# The Bolets' library, Nancy sitting in the armchair after Renée's drink,
+# where the play test's saved game is (scene s1707): clicked on the arrow
+# low in the middle, which stands her up (scene s2650).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.49, y: 0.78 }

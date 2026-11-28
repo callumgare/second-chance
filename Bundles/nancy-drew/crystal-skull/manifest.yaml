@@ -50,6 +50,16 @@ tests:
     - disc: "cd/disc-1"
       installer: "setup.exe"
       files: ["CRYAutoDisk1.exe", "ISSetup.dll", "_setup.dll", "autorun.inf", "data1.cab", "setup.exe", "setup.ini"]
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "library" }
+      parameters:
+        log: "Legend of the Crystal Skull/debug.LOG"
+        arrives: "LOADING SCENE s1707\\b"
+        acted: "LOADING SCENE s2650\\b"
+        new-save-file: "Legend of the Crystal Skull/SC TEST 2.HiCrySave"
 
 notes:
   installer: "installshield"
