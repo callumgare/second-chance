@@ -73,7 +73,7 @@ extension ScenarioRunner {
 
         case .type(let text):
             logger.notice("  ✓ \(handler.id): typing \"\(text)\"...")
-            let step = press(Scenario.keys(typing: text), handler: handler)
+            let step = press(Scenario.keys(typing: text), handler: handler, typing: true)
             if case .next = step {
                 remembered.acted = true
                 remembered.actedAt = Date()
@@ -219,7 +219,9 @@ extension ScenarioRunner {
     /// (a program's own menu, for one that ignores ⌘Q), a press at a time:
     /// between two, the `wait=` or `gap=` the keys give, or else until the
     /// screen changes; a held step is held by the helper.
-    private func press(_ keys: String, handler: Scenario.Handler) -> Step {
+    /// `typing`: text into a box, which changes the picture too little to
+    /// wait on, so nothing is waited for but the gaps the keys give.
+    private func press(_ keys: String, handler: Scenario.Handler, typing: Bool = false) -> Step {
         let sequence: KeySequence
         do {
             sequence = try KeySequence(parsing: keys)
@@ -253,15 +255,17 @@ extension ScenarioRunner {
                     return .finished(notFound)
                 }
             }
-            logger.notice("  ✓ \(handler.id): found its \(handler.when), pressing \(pressing)...")
-            before = session.pictureProbe()
+            if !typing {
+                logger.notice("  ✓ \(handler.id): found its \(handler.when), pressing \(pressing)...")
+                before = session.pictureProbe()
+            }
             guard session.game.press(pressing) else {
                 session.forceQuit()
                 return .finished("Couldn't press \(pressing) in the program (its helper may predate keys)")
             }
             last = pressing
         }
-        if let last { session.waitForChange(from: before, after: last) }
+        if let last, !typing { session.waitForChange(from: before, after: last) }
         return .next
     }
 

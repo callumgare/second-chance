@@ -279,9 +279,11 @@ public nonisolated struct Scenario: Sendable, Equatable {
             } catch {
                 throw ScenarioError(description: "\(place): /\(pattern)/ isn't a regular expression: \(error.localizedDescription)")
             }
-            return .log(store: store, path: try substitute(path, parameters: parameters, in: place), matches: pattern)
+            return .log(store: try substitute(store, parameters: parameters, in: place),
+                        path: try substitute(path, parameters: parameters, in: place), matches: pattern)
         case .file(let store, let path):
-            return .file(store: store, path: try substitute(path, parameters: parameters, in: place))
+            return .file(store: try substitute(store, parameters: parameters, in: place),
+                         path: try substitute(path, parameters: parameters, in: place))
         }
     }
 

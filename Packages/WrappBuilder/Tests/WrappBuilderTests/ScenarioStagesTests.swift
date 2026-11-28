@@ -42,6 +42,7 @@ struct ScenarioStagesTests {
                 timeout: 100
                 parameters:
                   save-name: "SC TEST"
+                  store: "docs"
                 stages:
                   - id: "to-menu"
                     until: { after: "load-game" }
@@ -54,7 +55,7 @@ struct ScenarioStagesTests {
                     handlers:
                       - { id: "save", when: "fixture-save", do: ["click", { type: "${save-name}" }] }
                   - id: "save"
-                    until: { file: { store: "docs", path: "Game/*.sav" } }
+                    until: { file: { store: "${store}", path: "Game/*.sav" } }
                     handlers:
                       - { id: "save-game", when: "save-game", do: ["click"] }
                   - id: "quit"
