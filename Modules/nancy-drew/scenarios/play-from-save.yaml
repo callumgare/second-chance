@@ -1,7 +1,7 @@
 # Play a Nancy Drew game from a test's saved game: load it through the
 # game's own Load, see the game arrive in the scene it was saved in, do one
 # thing there and see the scene it leads to, save it again under a new name
-# and see the file written, then quit (docs/testing.md#tests-and-tiers).
+# and see the file written, then quit, not saving again (docs/testing.md#tests-and-tiers).
 # Where the game says which scene it's in (a log beside its saves), the
 # bundle's parameters name it; its needles say what to click.
 timeout: 300
@@ -36,4 +36,6 @@ stages:
       - { id: "confirm-save", when: "save-confirm", retry-after: 5, do: ["click"] }
   - id: "quit"
     handlers:
-      - { id: "quit", when: "quit", repeat-where-last-seen: 3, do: ["click", "expect-end"] }
+      # Some games ask whether to save first, even just after saving.
+      - { id: "quit", when: "quit", retry-after: 5, do: ["click", "expect-end"] }
+      - { id: "dont-save", when: "exit-no-save", repeat-where-last-seen: 3, do: ["click", "expect-end"] }
