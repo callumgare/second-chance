@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "At Thornton Hall's gate on Blackrock Island, after the opening, Savannah's call and the ferry ride, with Find Jessalyn the first task"
+save-name: "SC TEST"
+difficulty: "master"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Thornton.exe", sha256: "af9da71dee78f08205b73c88cdd36ff9791f3d0e1e39e0a605b45d725bcef417" }

@@ -1,0 +1,11 @@
+# The words THORNTON HALL on the arch over the gate, close up, where the play
+# test's saved game is: clicked on the phone at the bar's left, which opens
+# Nancy's phone over the arch (phone.png). Region needles, not screen ones:
+# the island's night scenes are too alike for a whole picture to tell apart
+# (fingerprints all within 0.08 of each other).
+kind: "region"
+tags: ["arrived"]
+click: { x: -0.568, y: 8.571 }
+region:
+  search: { x: 0.2555, y: 0, width: 0.493, height: 0.2847 }
+  height-fraction: 0.0972

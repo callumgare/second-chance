@@ -1,0 +1,9 @@
+# The phone's PHONE, CAMERA and SETTINGS icons, Nancy's phone open over the
+# gate, where clicking it on the bar leads: clicked on MENU, at the bar's left
+# end, for the menu, which opens over the phone.
+kind: "region"
+tags: ["acted"]
+click: { x: -1.311, y: 6.278 }
+region:
+  search: { x: 0.275, y: 0.0458, width: 0.3836, height: 0.325 }
+  height-fraction: 0.125
