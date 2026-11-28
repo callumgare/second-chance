@@ -49,7 +49,7 @@ tests:
   window: "fullscreen"
   runs:
     - id: "play"
-      scenario: "./play"
+      scenario: "nancy-drew/play-from-save-named-pictures"
       tier: "play"
       fixtures: { cd: "bar-car" }
       parameters:

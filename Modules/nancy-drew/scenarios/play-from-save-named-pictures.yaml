@@ -1,13 +1,14 @@
-# Play Last Train to Blue Moon Canyon from a test's saved game: load it from
-# the title menu, see the game arrive in the scene it was saved in, do one
-# thing there and see where it leads, save it again under a new name from the
-# MENU button and see the file written, then quit, not saving again
-# (docs/testing.md#tests-and-tiers). Its menus are nancy-drew/play-from-save-
-# named's (Danger by Design's), but the game reads its Game.ini, and so
-# DebugOutput, only from beside the program, where a fixture can't reach, so
-# it logs no scene and the scenes are told by pictures, as
-# play-from-save-classic's are: `arrived` (clicked where acting is) and
-# `acted` (clicked to close what acting opened).
+# Play a Nancy Drew game with play-from-save-named's menus (the title menu's
+# Load & Save Game listing saves by name, with a "Name Your Game" box; MENU on
+# the bar) whose scenes no log names (Last Train to Blue Moon Canyon and the
+# games before it, which read their .ini only from their own folder, where a
+# fixture can't put one), from a test's saved game: load it, see the game
+# arrive in the scene it was saved in, do one thing there and see what it
+# leads to, save it again under a new name and see the file written, then
+# quit, not saving again (docs/testing.md#tests-and-tiers). The scenes are
+# told by pictures, as play-from-save-classic's are: the bundle's `arrived`
+# (clicked where acting is) and `acted` (clicked to close what acting opened,
+# or on MENU when nothing needs closing).
 timeout: 300
 parameters:
   saves-store: "wine-documents"      # the store the game saves in

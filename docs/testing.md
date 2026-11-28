@@ -1039,6 +1039,7 @@ for where it leads, saves again and sees the file written, then quits:
 | --- | --- | --- |
 | `play-from-save` | A bar below the picture with Load (a folder) and Save (a floppy) beside the red quit button; saves named in a box | White Wolf, Warnings at Waverly Academy |
 | `play-from-save-named` | A title menu whose Load & Save Game lists saves by name, with a "Name Your Game" box; MENU on the bar | Danger by Design |
+| `play-from-save-named-pictures` | `play-from-save-named`'s menus, in a game whose scenes no log names (it reads its `.ini` only from its own folder) | Last Train to Blue Moon Canyon |
 | `play-from-save-classic` | A title menu whose Load & Save Game has seven rows of Load and Save; MENU beside the picture | Treasure in the Royal Tower (ScummVM) |
 | `play-from-save-box` | A title menu with LOAD GAME; MENU down the side of the bar opening a box of SAVE GAME, LOAD GAME and MAIN MENU; scenes logged by no line | Tomb of the Lost Queen, The Deadly Device |
 
@@ -1058,7 +1059,7 @@ what to do there:
   clicked where acting is. `play-from-save-named` takes `closes-after-act:
   true` and a `close-act` needle when acting opens something (a journal) to
   close before the menu.
-- **`play-from-save-classic`** and **`play-from-save-box`** go by pictures: an `arrived` needle of the
+- **`play-from-save-classic`**, **`play-from-save-box`** and **`play-from-save-named-pictures`** go by pictures: an `arrived` needle of the
   saved scene, clicked where acting is, and an `acted` needle of where it
   leads, clicked on MENU. Its parameter `save-file` is the file saving in the
   first row writes (`play-from-save-box`'s, `new-save-file`, the file a save
