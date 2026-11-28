@@ -1018,7 +1018,9 @@ tests:
 - **Every edition is tested** that has a fixture: `fixtures` maps edition ids
   (or `*`, any) to the fixture each starts from. One fixture serves the
   editions whose builds take the same save; an edition with none skips the
-  test.
+  test. A Big Fish free trial (`--source big-fish-trial`) runs only the menu
+  test: it's built as the full game's edition, but stops partway into the
+  game, and after a few launches.
 - **Each launch starts as on a fresh Mac**, with only its fixture laid in, so
   one test never sees another's saves.
 - `sc bundle check` reads every run as a launch would: its scenario,

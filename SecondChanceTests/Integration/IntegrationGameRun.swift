@@ -137,7 +137,7 @@ struct IntegrationGameRun {
             // each a launch of its own from its own saved games: a game that
             // starts but can't be played fails here, having passed above.
             if exitCode == 0 {
-                for run in IntegrationTiers.runs(of: game, wrapp: wrapp) {
+                for run in IntegrationTiers.runs(of: game, wrapp: wrapp, source: source) {
                     outcome.phase("launching for its \(run.id) test")
                     let runExit = try await outcome.timed(.launch) {
                         try await AppPuppetRunner.run(wrappURL: wrapp, game: game, testID: run.id) { outcome.warn($0) }

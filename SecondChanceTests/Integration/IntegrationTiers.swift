@@ -22,9 +22,11 @@ enum IntegrationTiers {
 
     /// The game's tests to launch after its menu test, which every run
     /// launches: in a tier this run takes, and with saved games for the
-    /// edition `wrapp` was built from.
-    static func runs(of game: GameInfo, wrapp: URL, tiers: Set<String> = current) -> [ProgramTest.Listed] {
-        guard let manifest = TestPaths.manifests.first(where: { $0.id == game.programID }) else { return [] }
+    /// edition `wrapp` was built from. None for a Big Fish free trial, which
+    /// is built as the full game's edition but stops partway into the game
+    /// and after a few launches.
+    static func runs(of game: GameInfo, wrapp: URL, source: String, tiers: Set<String> = current) -> [ProgramTest.Listed] {
+        guard source != "big-fish-trial", let manifest = TestPaths.manifests.first(where: { $0.id == game.programID }) else { return [] }
         let edition = (try? WrappLock(of: WrappLayout(app: wrapp)))??.edition
         return ProgramTest.extraRuns(of: manifest, tiers: tiers, edition: edition)
     }

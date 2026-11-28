@@ -41,6 +41,8 @@ package in `Tools/sc/` — [docs/dev-cli.md](docs/dev-cli.md)). The project uses
 ./sc test unit DocsTableTests      # Only the suites named (or Suite/test())
 ./sc lint                          # SwiftLint (strict), markdownlint and the Wrappfile format check, as CI runs them
 ./sc test integration <game-slug>  # Integration test for one game
+./sc test integration <game-slug> --tier play  # ...and its play test, from saved games
+./sc test scenario <game-slug> --test play     # One test on the wrapp already built, no suite
 ./sc test integration              # All games (hours, needs real installers)
 
 ./sc release                       # Version, changelog, notes and a Release build
