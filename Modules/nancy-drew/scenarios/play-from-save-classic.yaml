@@ -12,9 +12,10 @@ parameters:
   save-file: ""                      # the file saving in the first row writes, a glob in the store
 stages:
   - id: "to-load"
-    until: { after: "open-load" }
+    # Until the Load box is up: a click on the way in, in the intro, can come too early.
+    until: { seen: "load-confirm" }
     handlers:
-      - { id: "open-load", when: "load-save-menu", do: ["click"] }
+      - { id: "open-load", when: "load-save-menu", retry-after: 8, do: ["click"] }
       - include: "nancy-drew/splash-screens"
   - id: "load"
     until: { seen: "arrived" }
