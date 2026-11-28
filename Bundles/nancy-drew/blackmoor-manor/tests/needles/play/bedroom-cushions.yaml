@@ -1,0 +1,9 @@
+# The cushions on the window seat in the corner of Nancy's bedroom, a step on
+# from the fireplace, where clicking by the carved face leads: clicked on
+# MENU, at the bar's left end.
+kind: "region"
+tags: ["acted"]
+click: { x: -3.524, y: 2.313 }
+region:
+  search: { x: 0.6227, y: 0.3514, width: 0.3445, height: 0.4083 }
+  height-fraction: 0.2083

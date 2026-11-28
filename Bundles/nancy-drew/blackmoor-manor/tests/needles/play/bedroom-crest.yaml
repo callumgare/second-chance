@@ -1,0 +1,13 @@
+# The crest on the fireplace's hood in Nancy's bedroom at Blackmoor Manor (the
+# room with the moon on the door), where the play test's saved game is,
+# facing the fireplace: clicked by the carved face on the wall to its right,
+# which steps Nancy forward into the room's corner by her luggage and the
+# window seat (bedroom-cushions.png). Region needles, not screen ones: the
+# two dark views of the room are too alike for a whole picture to tell apart
+# (fingerprints 0.05 apart, within 0.08).
+kind: "region"
+tags: ["arrived"]
+click: { x: 2.361, y: 1.346 }
+region:
+  search: { x: 0.2086, y: 0, width: 0.3406, height: 0.3222 }
+  height-fraction: 0.1806

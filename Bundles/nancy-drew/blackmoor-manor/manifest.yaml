@@ -46,6 +46,13 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save-named-pictures"
+      tier: "play"
+      fixtures: { cd: "bedroom" }
+      parameters:
+        new-save-file: "SC TEST 2.SAV"
   layouts: # the top level of real discs and installed copies, which its installed signs are checked against
     - disc: "cd/disc-1"
       installer: "Setup.exe"

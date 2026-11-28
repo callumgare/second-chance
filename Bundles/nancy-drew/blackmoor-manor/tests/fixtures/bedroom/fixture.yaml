@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "In Nancy's bedroom facing the fireplace, just after Mrs. Drake lets her in, before unpacking"
+save-name: "SC TEST"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Game.exe", sha256: "6986dc489689ec4625472ef6453b9ff6ffae3ecf8f5aa9e46d8ec8dbf1b77004" }
