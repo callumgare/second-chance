@@ -52,6 +52,23 @@ public nonisolated struct Manifest: Decodable, Hashable, Sendable {
         /// The top level of real discs and installed copies, which its
         /// `installed` signs are checked against.
         public let layouts: [Layout]?
+        /// Its tests beyond the menu test `scenario` names
+        /// (`ProgramTest.runs(of:)`).
+        public let runs: [Run]?
+    }
+
+    /// One of a program's tests beyond its menu test: its own scenario,
+    /// parameters, tier and the saved games it starts from.
+    public struct Run: Decodable, Hashable, Sendable {
+        public let id: String
+        /// `<module>/<scenario>`, or `./<scenario>` for the bundle's own.
+        public let scenario: String
+        /// Which runs of the integration suite it's in: `smoke` or `play`.
+        public let tier: String?
+        public let parameters: [String: TestValue]?
+        /// The fixture it starts from in each edition, by edition id, or
+        /// `*` for any; an edition with none doesn't run it.
+        public let fixtures: [String: String]?
     }
 
     /// What a real disc, or a folder holding the program installed, has at

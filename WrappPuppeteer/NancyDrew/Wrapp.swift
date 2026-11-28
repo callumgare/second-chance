@@ -18,6 +18,8 @@ struct Wrapp {
     let appPath: String
     /// The engine setting, for logging.
     let engineSetting: String
+    /// Its bundle id, which names where it keeps the person's files.
+    let bundleID: String
     /// The modules the wrapp runs; nil when its settings can't be read.
     let composition: Composition?
     /// What each of them means under test.
@@ -75,6 +77,7 @@ struct Wrapp {
     init(appPath: String) {
         self.appPath = appPath
         let layout = WrappLayout(app: URL(fileURLWithPath: appPath))
+        bundleID = Bundle(path: appPath)?.bundleIdentifier ?? "unknown"
         let settings: WrappSettings?
         do {
             settings = try WrappSettings(of: layout)

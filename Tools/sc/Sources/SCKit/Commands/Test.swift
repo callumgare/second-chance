@@ -9,9 +9,10 @@ struct TestCommand: AsyncParsableCommand {
         discussion: """
         `sc test unit` runs the unit tests, the fast loop (or only the suites named). \
         `sc test integration` installs games for real and takes hours for all of them; \
-        `sc test all` runs both. A bare `sc test` runs nothing: it shows this.
+        `sc test all` runs both. `sc test scenario` runs one program's test on its wrapp as it is, \
+        for trying a scenario. A bare `sc test` runs nothing: it shows this.
         """,
-        subcommands: [TestAllCommand.self, TestUnitCommand.self, TestIntegrationCommand.self, TestResultsCommand.self]
+        subcommands: [TestAllCommand.self, TestUnitCommand.self, TestIntegrationCommand.self, TestScenarioCommand.self, TestResultsCommand.self]
     )
 
     /// Bare `sc test`: this help, and a failure, so a script that still runs
@@ -94,6 +95,14 @@ struct IntegrationOptions: ParsableArguments {
     /// How long a kept recording may run, in seconds.
     static let keptRecordingLimit = 300
 
+    @Option(help: ArgumentHelp(
+        "Which of each game's tests to run beyond its menu test: smoke (none), play (those that play from saved games), or all — comma-separated. Default: smoke.",
+        discussion: "Every game's menu test always runs. A game's other tests are launches of their own, each from the saved games its bundle "
+            + "keeps for the edition built; an edition with none for a test skips it (docs/testing.md#tests-and-tiers).",
+        valueName: "tiers"
+    ))
+    var tier = "smoke"
+
     @OptionGroup var wrapps: WrappsDirOptions
 
     /// The sources `--source` names, in their canonical order.
@@ -106,6 +115,10 @@ struct IntegrationOptions: ParsableArguments {
 
     func validate() throws {
         _ = try Self.parseSources(source)
+        for name in tier.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) })
+        where !["smoke", "play", "all"].contains(name) {
+            throw ValidationError("Unknown tier '\(name)'. Tiers: smoke, play, all.")
+        }
         guard (buildConcurrency ?? 1) >= 1 else { throw ValidationError("--build-concurrency must be at least 1.") }
         guard diskMargin >= 0 else { throw ValidationError("--disk-margin can't be negative.") }
     }
@@ -184,7 +197,7 @@ struct TestAllCommand: AsyncParsableCommand {
             games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
             ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
             buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
-            keepRecordings: integration.keepRecordings, launcher: integration.launcher, stamp: stamp
+            keepRecordings: integration.keepRecordings, launcher: integration.launcher, tiers: integration.tier, stamp: stamp
         )
         try await TestCommandSupport.finish([unit, integrationRun], stamp: stamp, policy: report.openReport, session: session)
     }
@@ -313,7 +326,7 @@ struct TestIntegrationCommand: AsyncParsableCommand {
             games: games, sources: integration.sources, refresh: integration.refreshWrapp, wrappsDir: integration.wrapps.resolve(session.repo),
             ignoreLoad: integration.ignoreLoad, keepFailedBuilds: integration.keepFailedBuilds, sound: integration.sound,
             buildConcurrency: integration.resolvedBuildConcurrency, diskMargin: integration.diskMargin,
-            keepRecordings: integration.keepRecordings, launcher: integration.launcher, stamp: stamp
+            keepRecordings: integration.keepRecordings, launcher: integration.launcher, tiers: integration.tier, stamp: stamp
         )
         if let resultsJSON { try TestCommandSupport.writeShardResult(run, to: resultsJSON, repo: session.repo) }
         try await TestCommandSupport.finish([run], stamp: stamp, policy: report.openReport, session: session)

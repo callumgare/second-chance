@@ -19,7 +19,9 @@ nonisolated public enum TextRecognizer {
     ///
     /// Every recognised line is logged, unless `app` is given and isn't
     /// frontmost — that keeps the log quiet once the target has gone away.
-    public static func findText(_ searchTexts: [String], in imagePath: String, loggingWhileFrontmost app: NSRunningApplication? = nil) -> [String: CGRect] {
+    /// `wholeLines`: those of `searchTexts` a line must be all of, not only hold.
+    public static func findText(_ searchTexts: [String], wholeLines: Set<String> = [], in imagePath: String,
+                                loggingWhileFrontmost app: NSRunningApplication? = nil) -> [String: CGRect] {
         guard let image = NSImage(contentsOfFile: imagePath),
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             logger.error("⚠️  Failed to load image for OCR")
@@ -56,7 +58,7 @@ nonisolated public enum TextRecognizer {
         for searchText in searchTexts {
             for observation in observations {
                 guard let candidate = observation.topCandidates(1).first,
-                      lineContains(candidate.string, searchText) else { continue }
+                      lineMatches(candidate.string, searchText, wholeLine: wholeLines.contains(searchText)) else { continue }
 
                 // Vision's bounding box is normalised with a bottom-left origin
                 let box = observation.boundingBox
@@ -82,6 +84,13 @@ nonisolated public enum TextRecognizer {
     /// needle's strings are looked for: anywhere in the line, ignoring case.
     public static func lineContains(_ line: String, _ searchText: String) -> Bool {
         line.lowercased().contains(searchText.lowercased())
+    }
+
+    /// Whether a line holds `searchText`, or with `wholeLine` is it, spaces
+    /// at its ends and case aside.
+    public static func lineMatches(_ line: String, _ searchText: String, wholeLine: Bool) -> Bool {
+        guard wholeLine else { return lineContains(line, searchText) }
+        return line.trimmingCharacters(in: .whitespaces).lowercased() == searchText.lowercased()
     }
 
     /// Box the found text on a copy of the screenshot (`<name>-annotated.png`).

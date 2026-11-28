@@ -106,6 +106,11 @@ public nonisolated final class ProgramBundleLoader {
         var messages = Self.problems(with: manifest, in: folder, checkFolder: !anyFolder)
         if let modules {
             messages += wrappfileProblems(manifest, in: folder, modules: modules)
+            // Its tests' scenarios, fragments and fixtures, read as a run
+            // would (docs/testing.md#tests-and-tiers).
+            if let modulesRoot = modules.first?.folder.deletingLastPathComponent(), manifest.tests != nil {
+                messages += ProgramTest.problems(bundleFolder: folder, manifest: manifest, modulesRoot: modulesRoot).map { "tests: \($0)" }
+            }
         }
         if !messages.isEmpty { return problems(messages) }
         return .success(ProgramBundle(folder: folder, manifest: manifest))

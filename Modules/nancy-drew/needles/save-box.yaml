@@ -1,0 +1,4 @@
+# The Save Game box, its name box ready to type into.
+kind: "text"
+tags: ["save-box"]
+text: { strings: ["Save Game"] }

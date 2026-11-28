@@ -430,7 +430,7 @@ enum PuppetScreens {
     private static func text(_ needle: Needle, _ frame: PuppetFrame) -> NeedleResult {
         let strings = needle.spec.text?.strings ?? []
         for string in strings {
-            if let line = frame.lines.first(where: { TextRecognizer.lineContains($0.text, string) }) {
+            if let line = frame.lines.first(where: { needle.spec.text?.line($0.text, matches: string) == true }) {
                 return NeedleResult(needle: needle, found: true, rect: line.box,
                                     detail: "\"\(string)\" in \"\(line.text)\" at \(PuppetFrame.describe(line.box))", score: 1)
             }
@@ -465,7 +465,7 @@ enum PuppetScreens {
             // The first of its strings found, as a scenario takes it; every
             // line holding that one.
             for string in needle.spec.text?.strings ?? [] {
-                let lines = frame.lines.filter { TextRecognizer.lineContains($0.text, string) }
+                let lines = frame.lines.filter { needle.spec.text?.line($0.text, matches: string) == true }
                 if !lines.isEmpty {
                     return lines.map { PuppetTarget(rect: $0.box, point: needle.clickPoint(in: $0.box),
                                                     description: "\(needle.id): \"\($0.text)\" at \(PuppetFrame.describe($0.box))") }

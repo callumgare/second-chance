@@ -60,6 +60,12 @@ build failure. AGENTS.md's *Build, Run, Test* section has the full story.
 # Integration tests — all games (hours)
 ./sc test integration
 
+# Play each game from its saved games too, not only reach its menu
+./sc test integration white-wolf --tier play
+
+# One program's test on the wrapp already built, no build or test suite
+./sc test scenario white-wolf --test play
+
 # Build three games at a time (they still launch one at a time)
 ./sc test integration --build-concurrency 3
 
@@ -634,8 +640,9 @@ whatever app was behind it. Positions found in a capture are window points
 (its pixels over its scale), clicked by the game in its own window, so the
 display's shape — a notch, the window's position — never comes into it. The
 game's fullscreen state comes from the game too. A failed run logs
-`WRAPP_PUPPETEER: run_failed: <reason>`, and the integration test quotes that
-reason in its failure. A click that can't land because the game has already
+`WRAPP_PUPPETEER: run_failed: <reason>`, and writes it in its result
+([below](#reading-a-runs-result)), which the integration test quotes in its
+failure. A click that can't land because the game has already
 gone, before the run has clicked anything that ends it (a splash screen, or
 the menu's Quit itself), fails the run: "The game quit by itself before it
 could be clicked". Waiting for the game to exit would otherwise take that for
@@ -666,7 +673,7 @@ and the wrapp it was driving, Steam and all — running. The test passes
 `--parent-pid <its own pid>`, and WrappPuppeteer kills what it launched and
 exits once that process has gone.
 
-### Core and the Nancy Drew scenario
+### Core and the scenario runner
 
 The game draws its menus with DirectX inside Wine (or with ScummVM), so there
 is no accessibility tree to query: WrappPuppeteer finds things on screen with OCR
@@ -688,13 +695,22 @@ dependency only runs one way:
   (`ProcessControl`, `ProcessFinder`, `ProcessCleanup`), the click ring
   (`InputAutomation`), the optional full-screen screenshot (`ScreenCapture`)
   and exit codes.
-- **`WrappPuppeteer/NancyDrew/`** — everything specific to driving a game: reading
-  the wrapp's `AppSettings.plist` (`WrappSettings`) and mapping its engine to process names, kill
-  commands and a focus strategy (`Wrapp`); the wrapp's "save regularly" window
-  (`InfoWindow`); reading the game's test from its bundle (`TestData`);
-  finding a scenario's `text` and `region` needles (`MainMenuScreen`) and its
-  `screen` ones (`SplashScreen`); and the launch, then the scenario's
-  handlers until the game ends (`NancyDrewQuitScenario`).
+- **`WrappPuppeteer/`** — everything specific to driving a wrapp's program:
+  - `Run/`: launching the wrapp and bringing its program up — the save
+    warning, its window found, in front and fullscreen or not — then its
+    test's scenario, and seeing the program end (`ProgramRun`), the program
+    up and what every part of a run does with it (`Session`), and what
+    happened, for its result (`RunJournal`);
+  - `Scenario/`: running the scenario's stages (`ScenarioRunner`), its
+    actions (`ScenarioRunner+Actions`), the menu check (`MenuCheck`) and
+    goals that don't need the window (`GoalWatch`);
+  - `NancyDrew/`, named for the games it was first written for though little
+    in it is theirs now: reading the wrapp's `AppSettings.plist`
+    (`WrappSettings`) and mapping its engine to process names, kill commands
+    and a focus strategy (`Wrapp`); the wrapp's "save regularly" window
+    (`InfoWindow`); reading the program's test from its bundle (`TestData`);
+    finding a scenario's `text` and `region` needles (`MainMenuScreen`) and
+    its `screen` ones (`SplashScreen`).
 
 What it looks for and what it does when it sees it are data, not Swift
 ([needles](#needles), [scenarios](#scenarios)), read by the builder
@@ -817,13 +833,63 @@ module's `scenarios/quit-from-menu.yaml`, which every game's manifest names
 (`tests: { scenario: "nancy-drew/quit-from-menu" }`):
 
 ```yaml
+goal: "program-ends"
+timeout: 300
+handlers:
+  - { id: "main-menu", when: "quit", repeat-where-last-seen: 3, do: [{ check: "menu" }, "click", "expect-end"] }
+  - include: "nancy-drew/splash-screens"
+```
+
+and the splash screens' handlers it includes are a **fragment**, the
+module's `scenarios/fragments/splash-screens.yaml`, which any scenario that
+starts from a launch includes rather than copies:
+
+```yaml
+parameters:
+  splash-retry: 2
+  blank-start-takes-click: false
 handlers:
   - { id: "black-start", when: "blank", if: "blank-start-takes-click", retry-after: "${splash-retry}",
       do: [{ click: { x: 0.2, y: 0.12 } }] }
   - { id: "splash", when: "splash", retry-after: "${splash-retry}", do: ["click"] }
-  - { id: "main-menu", when: "quit", repeat-where-last-seen: 3, do: [{ check: "menu" }, "click", "expect-end"] }
   - { id: "her-logo", when: "her-logo", once: true, do: ["click"] }
 ```
+
+A fragment's parameters join the scenario's, which a bundle sets alike; a
+fragment can include another. Where it's included matters only among the
+handlers read off the screen, which run in order: the Her logo's "interactive"
+can show on a menu too, so its fragment goes after the menu's handlers.
+
+**A scenario can go in stages**, each with its handlers, its own goal
+(`until:`) and timeout (or the scenario's), the next stage's handlers taking
+over once it's reached, each starting afresh:
+
+```yaml
+timeout: 300
+stages:
+  - id: "to-menu"
+    until: { after: "load-game" }
+    handlers:
+      - { id: "load-game", when: "load-game", do: ["click"] }
+      - include: "nancy-drew/splash-screens"
+  - id: "load"
+    until: { log: { store: "wine-documents", path: "Game/Debug.LOG", matches: "LOADING SCENE ([0-9]+)" } }
+    handlers: [...]
+  - id: "quit"
+    handlers: [...]
+```
+
+- **Goals**: `{ seen: <tag> }` (a needle with the tag found on the window,
+  before the stage's handlers act on that look), `{ after: <handler> }` (that
+  handler has acted), `{ log: { store, path, matches } }` (a line added since
+  the stage began to a file in one of the program's stores matches the
+  regular expression; its first group, if it has one, is the scene the
+  program says it loaded, which the run's result keeps), `{ file: { store,
+  path } }` (a file in a store matching the glob was made or changed since the
+  stage began) and `program-ends`, the last stage's, which it has without
+  saying. A scenario without `stages:` is one stage, `main`, whose goal can
+  only be `program-ends`. A stage that times out fails the run with what it
+  was waiting for: "The scenario's load stage didn't get as far as …".
 
 - **Handlers on whole screens first.** One whose tag has `screen` needles,
   or that waits for `blank` (a capture with nothing on it), is tried in
@@ -834,6 +900,9 @@ handlers:
   point of the window), `{ check: "menu" }` (the picture's bars, and
   switching away and back, below), `expect-end` (the click before it
   should end the game: once it has, only that handler runs again),
+  `{ type: "SC TEST" }` (type text, a key for each character, 120 ms
+  apart, as into a box asking for a saved game's name; a character no key
+  types is refused when the scenario is loaded),
   `{ key: "escape" }` (press keys, in the
   [key notation](wrappfile.md#key-sequences), checked when the scenario is
   loaded: each press held 150 ms, the steps in turn and a `*N` step's presses
@@ -877,7 +946,11 @@ handlers:
   `up return*2` at a main menu that shows by itself after a minute's
   loading, which no key skips.
 - **`retry-after`** is how long a screen still showing after its handler
-  clicked it waits before another click; **`once`** runs a handler once;
+  clicked it waits before another click (a whole-screen handler's, when the
+  picture hasn't moved on; one read off the screen acts on nothing found for
+  that long after it acted, as a box it opened may still show its button);
+  without it a handler read off the screen acts on every look its needle is
+  found; **`once`** runs a handler once;
   **`repeat-where-last-seen`** clicks where its needle was last found when
   it isn't found this time, after that many seconds, but not after a
   `check` has sent the run to look again (the picture framed wrongly, or
@@ -889,8 +962,8 @@ handlers:
   refused.
 - **Launching and quitting are WrappPuppeteer's**, as are the save warning,
   the first-click check and the checks a handler can ask for; a scenario
-  only says what to wait for and do in between. `goal` is `program-ends`,
-  the only one so far, and `timeout` the seconds it has.
+  only says what to wait for and do in between, and when each stage is
+  done.
 - **The window the game must end up in** is the bundle's `tests.window`,
   which WrappPuppeteer holds it to (`ProgramTest.window`): `fullscreen`, it
   must reach a fullscreen Space, or `windowed`, it must stay out of one,
@@ -911,8 +984,115 @@ Director game), the module's own `unsupported-warning` needle: the warning
 is kept for the player, so they know to save often.
 
 An edition with another title screen adds a needle under the same tag, and
-leaves the scenario alone. Handler patches by id and shared fragments of
-handlers aren't written yet; they come when a game first needs them.
+leaves the scenario alone. Handler patches by id aren't written yet; they
+come when a game first needs them. A program whose test can't be the
+module's with its own needles and parameters has a scenario of its own, in
+its bundle's `tests/scenarios/`, named `./<name>`.
+
+### Tests and tiers
+
+**A program can have more than one test.** Its manifest's `tests.scenario`
+is its **menu test**, `menu`, which every program has: launch, get to the
+menu, quit. `tests.runs` lists the rest, each with an id, a scenario, the
+**tier** of integration runs it's in, its parameters and the saved games it
+starts from:
+
+```yaml
+tests:
+  scenario: "nancy-drew/quit-from-menu"
+  window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "after-lodge", her-windows: "after-lodge", steam: "after-lodge-steam" }
+      parameters: { save-name: "SC TEST" }
+```
+
+- **Tiers**: `smoke` (the default, which the menu test is in) and `play`.
+  `sc test integration --tier play` (or `all`) launches each game again for
+  each of its tests in that tier once its menu test has passed, on the same
+  build; the default, `smoke`, runs only the menu test. A test that fails
+  after the menu test passed reads as a game that starts but can't be played
+  (`IntegrationTiers`).
+- **Every edition is tested** that has a fixture: `fixtures` maps edition ids
+  (or `*`, any) to the fixture each starts from. One fixture serves the
+  editions whose builds take the same save; an edition with none skips the
+  test.
+- **Each launch starts as on a fresh Mac**, with only its fixture laid in, so
+  one test never sees another's saves.
+- `sc bundle check` reads every run as a launch would: its scenario,
+  fragments and needles, and its fixture for each edition named.
+
+### Fixtures
+
+**A fixture is saved games a test starts from**, in the bundle's
+`tests/fixtures/<id>/`: a folder for each of the program's stores holding
+what goes in it, as the wrapp keeps it in `stores/app/<store>/`, and
+`fixture.yaml` saying what it is:
+
+```text
+Bundles/nancy-drew/white-wolf/tests/fixtures/after-lodge/
+  fixture.yaml
+  wine-documents/
+    The White Wolf of Icicle Creek/
+      <the saved game's files>
+```
+
+```yaml
+description: "In the lodge's lobby, just after arriving, the first conversation over"
+save-name: "SC TEST"                 # as the game lists it
+scene: "2310"                        # the scene it loads into, where the game logs one
+difficulty: "senior"
+made-by: "played by hand from a new game"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Game.exe", sha256: "…" }
+```
+
+WrappPuppeteer copies each store's folder into the launch's own app support
+folder before it starts the wrapp (`Fixture.lay`), where the wrapp mounts the
+store. `made-with` names the program file a fixture was made with and its
+hash, so one made on the disc's build isn't taken on trust for Steam's
+patched one: check an edition loads it before naming it in `fixtures`.
+
+**Make fixtures by playing.** Saves found online have no licence, so every
+fixture is one we made: in a puppet session, play to the point (or set it up
+with the game's own developer tools, then save as a player would), and copy
+the save out with `sc puppet fixture` ([dev-cli.md](dev-cli.md#fixtures)).
+Leave out settings files the game writes for itself, such as a game's `.ini`
+beside its saves, unless the test needs one of their settings: the menu and
+fullscreen checks depend on them.
+
+**Never remake a fixture to make a failing test pass** without finding out
+why it failed: a save that no longer loads after a change of engine is
+exactly what these tests are for.
+
+### Trying a scenario
+
+`sc test scenario <program>` runs a program's test on its wrapp in the wrapps
+dir as it is, as the integration test's launch would, with no xcodebuild test
+run and no build: WrappPuppeteer reads the scenario, needles and fixtures
+from the checkout, so an edit is tried in seconds plus the program's launch.
+
+```bash
+./run-in --purpose "White Wolf's play test" -- test scenario white-wolf --test play
+./sc test scenario white-wolf --test play --record /tmp/frames   # its window, four frames a second
+```
+
+It takes the screen, so run it in a slot. It says how each stage went, and
+fails with the stage the run failed at.
+
+### Reading a run's result
+
+WrappPuppeteer writes what a run came to as JSON to the file `--result-file`
+names (`ProgramTestResult`): its outcome (`passed`, `failed` or
+`forced-quit`) and why, the program, test and scenario, each stage with
+whether it was reached and how long it took, the stage and handler it failed
+at, the last scene the program said it loaded, its warnings and the captures
+it kept. The integration test judges a launch by it and attaches it
+(`wrapp-puppeteer-result-<attempt>-<slug>.json`); a launch through
+`--launcher`, or by a WrappPuppeteer from before results, is judged by its
+log's `WRAPP_PUPPETEER:` lines instead.
 
 ### Splash screens
 

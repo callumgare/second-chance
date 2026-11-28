@@ -608,6 +608,10 @@ direct assignment.
   `SECOND_CHANCE_WINE_SYNC=esync` or `none` turns off Wine's msync, or msync
   and esync both, so every wait goes through wineserver — for every Wine
   program, the build's too.
+  `SECOND_CHANCE_SCUMMVM_DEBUG=<channels>` (`Scene`) writes a ScummVM
+  game's debug channels to `scummvm-debug.log` beside its saves, which
+  WrappPuppeteer turns on for every launch so a test can wait on a scene
+  ([docs/testing.md](docs/testing.md#tests-and-tiers)).
   `SECOND_CHANCE_MUTE=1` silences whatever a wrapp or build runs, its
   sound still measured; every test run sets it unless told `--sound`
   ([docs/testing.md](docs/testing.md#muted)).

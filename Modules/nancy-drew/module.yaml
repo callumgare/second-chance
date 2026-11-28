@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "nancy-drew"
-release: 17
+release: 18
 native: "nancy-drew"                         # its Swift: Packages/Modules/nancy-drew
 versions:
   - { version: "1" }
@@ -15,7 +15,7 @@ assets:
   - "assets/nancy-drew.icon"
   - "assets/rosetta-fixes/comdlg32.dll"                  # the games' sound and particles at speed under Rosetta (DO nancy-drew.rosetta-fixes)
   - "needles"                                            # WrappPuppeteer's: what its scenario looks for, by tag
-  - "scenarios/quit-from-menu.yaml"                      # and the scenario every game's bundle names
+  - "scenarios"                                          # and its scenarios: quit-from-menu, which every game's bundle names, and their fragments
 allow-paths: ["assets/"]                     # its functions read its AutoIt scripts and icon
 functions: ["functions/patch", "functions/configure-ini", "functions/set-icon", "functions/rosetta-fixes", "functions/native-d3dx9"]   # DO nancy-drew.<name>
 notes:

@@ -905,14 +905,14 @@ none.
 | `nancy-drew` | `ini.yaml`: what every `.ini` in a game's folder has changed once it's installed (LCD mode, saves in Documents) | the nancy-drew module's executor, for `NANCY-DREW.CONFIGURE-INI` (`DO nancy-drew.configure-ini`) |
 | `nancy-drew` | `clean-exit-log.yaml`: the log Her's later engine writes, and its clean-exit line | the wrapp (`HerEngineLog`), compiled in by `sc generate` |
 | `nancy-drew` | `assets/*.au3`: the AutoIt scripts that click through an installer that won't run silently, and patchers with no silent mode | `GameInstallerRunner` |
-| `nancy-drew` | `needles/`: the splash screens many games share and the main menu's Exit, and `scenarios/quit-from-menu.yaml`, the test every game's bundle names ([testing.md](testing.md#scenarios)) | WrappPuppeteer (`TestData`), from the source tree or its bundle's copy |
+| `nancy-drew` | `needles/`: the splash screens many games share and the main menu's Exit, and `scenarios/`: `quit-from-menu.yaml`, the test every game's bundle names, and the fragments scenarios include (`fragments/splash-screens.yaml`) ([testing.md](testing.md#scenarios)) | WrappPuppeteer (`TestData`), from the source tree or its bundle's copy |
 | `nancy-drew` | `functions/rosetta-fixes` and `assets/rosetta-fixes/comdlg32.dll`: the DLL that makes a game's sound and snow fast under Rosetta, and the function that lays it in (`DO nancy-drew.rosetta-fixes`, Waverly Academy's stages) ([above](#rosetta-fixes)) | the Wrappfile checker and planner, and the game, which loads it |
 | `nancy-drew` | `functions/native-d3dx9`: the game's own Direct3D helpers (`d3dx9_30` to `d3dx9_43`, beside its program or from its DirectX prerequisites) loaded before Wine's, as Wine 10 always did (`DllOverrides`, `native,builtin`), written by every Direct3D game's stages (`DO nancy-drew.native-d3dx9`). Wine 11 loads its own, whose `ID3DXFont::DrawText` wraps text in a loop that never ends when a line has no room for a single letter: White Wolf's subtitles at its peg-board puzzle | the Wrappfile checker and planner, and the game, which loads them |
 | `nancy-drew` | `functions/patch`, `functions/configure-ini`, `functions/set-icon`: Wrappfile functions (`DO nancy-drew.patch --id=… --into=…`), the first two written by each stage that installs a Wine game, the last (the games' icon, `COPY` and `APP --icon`) by every game's; `assets/installshield-custom-dialog-automate.au3`, the script `INSTALLER.RUN --automation` names for an InstallShield installer that won't exit by itself; `assets/nancy-drew.icon`, the games' icon, and `assets/nancy-drew.icns` compiled from it by `sc generate` for their `APP --icon` | the Wrappfile checker and planner, and the builders carrying the plan out |
 
 Second Chance's app finds the nancy-drew module through `NancyDrewModule`.
-The quit scenario itself is still Swift (`NancyDrewQuitScenario`), until
-scenarios are data.
+Its scenarios are data, run by WrappPuppeteer's `ScenarioRunner`
+([testing.md](testing.md#scenarios)).
 
 The wrapp reads no YAML, as only the builder does, so what it needs of a
 module's data is generated as Swift by `sc generate` and checked in; a test

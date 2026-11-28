@@ -156,7 +156,7 @@ struct TestRunner {
     func integration(
         games requested: [CatalogGame], sources: [IntegrationSource] = [.disk], refresh: WrappRefresh, wrappsDir: URL,
         ignoreLoad: Bool = false, keepFailedBuilds: Bool = false, sound: Bool = false, buildConcurrency: Int = 1, diskMargin: Double = 10,
-        keepRecordings: Bool = false, launcher: String? = nil, stamp: String
+        keepRecordings: Bool = false, launcher: String? = nil, tiers: String = "smoke", stamp: String
     ) async throws -> TestRun {
         let games = requested.isEmpty ? Catalog.games : requested
         // Each source tests the games it can build: the Steam suite, those on
@@ -218,6 +218,8 @@ struct TestRunner {
         if !requested.isEmpty { env["TEST_RUNNER_TEST_GAMES"] = requested.map(\.slug).joined(separator: ",") }
         if refresh != .full { env["TEST_RUNNER_SKIP_BUILD"] = "1" }
         if ignoreLoad { env["TEST_RUNNER_IGNORE_LOAD"] = "1" }
+        // Which of each game's tests beyond its menu test (IntegrationTiers).
+        env["TEST_RUNNER_TIERS"] = tiers
         if keepFailedBuilds { env["TEST_RUNNER_SECOND_CHANCE_KEEP_FAILED_BUILD"] = "1" }
         // Muted unless asked: the builds' Wine programs inherit it from the
         // test host, and WrappPuppeteer passes it on to each wrapp it starts.

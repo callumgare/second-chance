@@ -86,6 +86,22 @@ public nonisolated struct Needle: Sendable, Equatable {
     /// The strings a `text` needle matches, the first found winning.
     public struct Text: Decodable, Sendable, Equatable {
         public let strings: [String]
+        /// Whether a line must be one of the strings, not only hold it: a
+        /// box's Load button, not its "Load Game" title.
+        public let wholeLine: Bool?
+
+        public init(strings: [String], wholeLine: Bool? = nil) {
+            self.strings = strings
+            self.wholeLine = wholeLine
+        }
+
+        /// Whether `line`, read off the screen, is `string` as this looks for
+        /// it: holding it anywhere, or with `wholeLine` all of it, spaces at
+        /// its ends and case aside (as `TextRecognizer.lineMatches`).
+        public func line(_ line: String, matches string: String) -> Bool {
+            let lowered = line.lowercased(), wanted = string.lowercased()
+            return wholeLine == true ? lowered.trimmingCharacters(in: .whitespaces) == wanted : lowered.contains(wanted)
+        }
     }
 
     /// What makes a `region` needle slow to look for, for `sc bundle check`

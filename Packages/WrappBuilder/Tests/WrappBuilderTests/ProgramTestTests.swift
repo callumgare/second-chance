@@ -52,7 +52,10 @@ struct ProgramTestTests {
     @Test("The scenario's handlers say what to do")
     func handlers() throws {
         let scenario = try test("old-clock").scenario
-        #expect(scenario.handlers.map(\.id) == ["black-start", "splash", "main-menu", "her-logo"])
+        // The menu's handler, then the splash screens' fragment laid in.
+        #expect(scenario.handlers.map(\.id) == ["main-menu", "black-start", "splash", "her-logo"])
+        #expect(scenario.stages.count == 1)
+        #expect(scenario.stages[0].goal == .programEnds)
         let menu = try #require(scenario.handlers.first { $0.id == "main-menu" })
         #expect(menu.actions == [.check("menu"), .click, .expectEnd])
         #expect(menu.repeatWhereLastSeen == 3)

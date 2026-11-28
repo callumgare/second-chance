@@ -1,0 +1,38 @@
+# Play a Nancy Drew game from a test's saved game: load it through the
+# game's own Load, see the game arrive in the scene it was saved in, do one
+# thing there and see the scene it leads to, save it again under a new name
+# and see the file written, then quit (docs/testing.md#tests-and-tiers).
+# Where the game says which scene it's in (a log beside its saves), the
+# bundle's parameters name it; its needles say what to click.
+timeout: 300
+parameters:
+  saves-store: "wine-documents"      # the store the game saves and logs in
+  log: ""                            # its log in that store (Game/debug.LOG)
+  arrives: ""                        # the line it logs on loading the save's scene
+  acted: ""                          # the line it logs on reaching the scene acting leads to
+  new-save-name: "SC TEST 2"         # what the game's saved again as
+  new-save-file: ""                  # the file that saving writes, a glob in the store
+stages:
+  - id: "to-load"
+    until: { after: "open-load" }
+    handlers:
+      - { id: "open-load", when: "load-game", do: ["click"] }
+      - include: "nancy-drew/splash-screens"
+  - id: "load"
+    until: { log: { store: "${saves-store}", path: "${log}", matches: "${arrives}" } }
+    handlers:
+      - { id: "choose-save", when: "fixture-save", once: true, do: ["click"] }
+      - { id: "confirm-load", when: "load-confirm", retry-after: 5, do: ["click"] }
+  - id: "act"
+    until: { log: { store: "${saves-store}", path: "${log}", matches: "${acted}" } }
+    handlers:
+      - { id: "act", when: "act", retry-after: 5, do: ["click"] }
+  - id: "save"
+    until: { file: { store: "${saves-store}", path: "${new-save-file}" } }
+    handlers:
+      - { id: "open-save", when: "save-game", retry-after: 10, do: ["click"] }
+      - { id: "name-save", when: "save-box", once: true, do: [{ type: "${new-save-name}" }] }
+      - { id: "confirm-save", when: "save-confirm", retry-after: 5, do: ["click"] }
+  - id: "quit"
+    handlers:
+      - { id: "quit", when: "quit", repeat-where-last-seen: 3, do: ["click", "expect-end"] }

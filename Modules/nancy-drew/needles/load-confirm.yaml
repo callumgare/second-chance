@@ -1,0 +1,4 @@
+# The Load Game box's Load button: the line "Load" alone, not the box's title.
+kind: "text"
+tags: ["load-confirm"]
+text: { strings: ["Load"], whole-line: true }

@@ -32,11 +32,19 @@ enum TestData {
         return bundled
     }
 
-    /// The test of `program` (`nancy-drew/old-clock`).
-    static func test(forProgram program: String) throws -> ProgramTest {
+    /// The test of `program` (`nancy-drew/old-clock`) called `run`, or its
+    /// first, with its fixture for `edition`.
+    static func test(forProgram program: String, run: String? = nil, edition: String? = nil) throws -> ProgramTest {
         guard let bundles, let modules else { throw ScenarioError(description: "no Bundles or Modules folder beside WrappPuppeteer") }
         // An extra bundle's (`sc --bundle`) in place of the shipped one.
-        return try ProgramTest.load(bundleFolder: ExtraBundles.folder(of: program, shippedRoot: bundles), modulesRoot: modules)
+        return try ProgramTest.load(bundleFolder: ExtraBundles.folder(of: program, shippedRoot: bundles), modulesRoot: modules,
+                                    run: run, edition: edition)
+    }
+
+    /// The edition a wrapp was built from, from its lock; nil for a wrapp
+    /// from before locks.
+    static func edition(of wrapp: Wrapp) -> String? {
+        (try? WrappLock(of: WrappLayout(app: URL(fileURLWithPath: wrapp.appPath))))??.edition
     }
 
     /// The program a wrapp is of: its lock's bundle, or, for a wrapp from

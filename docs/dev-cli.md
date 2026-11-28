@@ -24,6 +24,8 @@ nearest command's help.
 ./sc test unit                         # Unit tests (seconds) + sc's own tests
 ./sc test unit DocsTableTests          # Just that suite, wherever it's declared
 ./sc test integration stay-tuned       # Install, launch and quit one game for real
+./sc test integration --tier play      # ...and play each from its saved games too
+./sc test scenario white-wolf --test play  # One program's test on its wrapp as it is, no build or suite
 ./sc installers list                   # The disc images and downloads in this Mac's installers store
 ./sc test                              # Runs nothing: says to name unit, integration or all
 ./sc test all                          # Unit, then integration: hours
@@ -256,6 +258,7 @@ They map onto the app's and wrapp's own switches:
 | `no-rosetta-fixes`        | `SECOND_CHANCE_ROSETTA_FIXES=0`       |           |               | ✓           |
 | `no-basilisk-display`     | `SECOND_CHANCE_BASILISK_DISPLAY=0`    |           |               | ✓           |
 | `no-host-windows`         | `SECOND_CHANCE_HOST_WINDOWS=0`        |           |               | ✓           |
+| `scummvm=<channels>`      | `SECOND_CHANCE_SCUMMVM_DEBUG=<channels>` |        |               | ✓           |
 | `record-input`            | `SECOND_CHANCE_RECORD_INPUT=<file>`   |           |               | ✓           |
 | `no-cocoa-start-wait`     | `SECOND_CHANCE_COCOA_START_WAIT=0`    | ✓         | ✓             | ✓           |
 | `no-prestart-desktop`     | `SECOND_CHANCE_PRESTART_DESKTOP=0`    |           |               | ✓           |
@@ -788,6 +791,28 @@ Beyond a single picture:
 
 Run it in a background login, `./run-in puppet …` ([run-in](#run-in)), to
 leave the Mac's screen free.
+
+### Fixtures
+
+**`sc puppet fixture <name> <id>` makes a session's saved games into a
+test's fixture** ([testing.md](testing.md#fixtures)): every file in the
+session's stores, but what a program writes for itself beside its saves (a
+`.log`, ScummVM's `timestamps`, and an `.ini` of settings unless
+`--keep-settings`), or only the files `--only <glob>` names, laid out as a
+bundle's `tests/fixtures/<id>/` holds them, with a `fixture.yaml` naming the
+edition and the program it was made with (a Wine game's program file and its
+SHA-256, or ScummVM's version). `--description`, `--save-name` and
+`--difficulty` fill those in; otherwise it leaves a TODO for the
+description, and the scene is for you to add. With `--into <bundle folder>`
+it writes straight into the bundle; otherwise into the session's folder,
+printing each file's path, which `./run-in puppet fixture …` copies back
+from a slot into `.run/puppet/<slot>/<name>/fixtures/<id>/`, to copy into
+the bundle by hand.
+
+Save in the program under the name every fixture uses, `SC TEST`, which the
+play scenario looks for in the program's list of saves. To have a Her
+Interactive game log the scenes it loads, keep its `.ini` beside the saves
+(`--keep-settings`) with `DebugOutput=1`.
 
 ### Replaying a recording
 

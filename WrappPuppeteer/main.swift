@@ -19,7 +19,7 @@ RunContext.logHeader(logger)
 
 func printUsage() {
     logger.notice("""
-    WrappPuppeteer - drives a Nancy Drew wrapp from launch to quit
+    WrappPuppeteer - drives a wrapp's program through its bundle's test, from launch to quit
 
     Usage:
         WrappPuppeteer <app-path> [options]
@@ -32,6 +32,9 @@ func printUsage() {
                                after <s> seconds (default: 2700)
         --exit-code-file <f>   Write the exit code to <f> as the run ends, for a
                                caller that launched this through LaunchServices
+        --test <id>            Run the bundle's test with this id (menu, play), not its first
+        --result-file <f>      Write the run's result to <f> as JSON (ProgramTestResult):
+                               its outcome, stages, warnings and captures
         --debug                Launch the wrapp in debug mode
         --parent-pid <pid>     Stop, killing the wrapp, once this process exits
         --analyze <path>       Look for the nancy-drew module's needles on a
@@ -66,7 +69,7 @@ func printUsage() {
 }
 
 var appPath: String?
-var options = NancyDrewQuitScenario.Options()
+var options = ProgramRun.Options()
 var analyzePath: String?
 var screenRecording: URL?
 var screenRecordingLimit: TimeInterval = 120
@@ -95,6 +98,20 @@ while i < CommandLine.arguments.count {
             exit(1)
         }
         ExitCodeFile.set(CommandLine.arguments[i])
+    case "--test":
+        i += 1
+        guard i < CommandLine.arguments.count else {
+            logger.critical("--test needs one of the bundle's tests' ids")
+            exit(1)
+        }
+        options.testID = CommandLine.arguments[i]
+    case "--result-file":
+        i += 1
+        guard i < CommandLine.arguments.count else {
+            logger.critical("--result-file needs a path")
+            exit(1)
+        }
+        options.resultFile = CommandLine.arguments[i]
     case "--debug":
         options.debugMode = true
     case "--parent-pid":
@@ -279,8 +296,7 @@ let recorder = screenRecording.flatMap {
         RecordingEvents.annotate(file, firstFrame: firstFrame, gameSlug: gameSlug)
     }
 }
-let scenario = NancyDrewQuitScenario(wrapp: wrapp, options: options)
-let result = scenario.run()
+let result = ProgramRun(wrapp: wrapp, options: options).run()
 recorder?.stop()
 switch result {
 case .passed:

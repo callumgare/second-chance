@@ -1,0 +1,4 @@
+# The Save Game box's Save button: the line "Save" alone, not the box's title.
+kind: "text"
+tags: ["save-confirm"]
+text: { strings: ["Save"], whole-line: true }

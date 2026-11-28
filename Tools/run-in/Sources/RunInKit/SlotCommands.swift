@@ -11,6 +11,8 @@ struct SCNeeds: Equatable {
     static func of(_ arguments: [String]) -> SCNeeds {
         var needs = SCNeeds()
         switch arguments.first {
+        // A scenario on a wrapp needs only WrappPuppeteer, which the app's build makes.
+        case "test" where arguments.dropFirst().first == "scenario": needs.build = "app"
         case "test": needs.build = "tests"
         case "app", "wrapp", "puppet", "screenshot": needs.build = "app"
         default: needs.build = "none"

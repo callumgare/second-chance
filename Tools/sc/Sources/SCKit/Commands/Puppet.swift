@@ -22,7 +22,7 @@ struct PuppetCommand: AsyncParsableCommand {
             PuppetWaitCommand.self, PuppetLogCommand.self, PuppetSavesCommand.self, PuppetServeCommand.self,
             PuppetControlsCommand.self, PuppetAutoItCommand.self,
             PuppetRecordCommand.self, PuppetReplayCommand.self, PuppetSheetCommand.self, PuppetAudioCommand.self,
-            PuppetScreenCommand.self, PuppetNameCommand.self, PuppetExpectCommand.self,
+            PuppetScreenCommand.self, PuppetNameCommand.self, PuppetExpectCommand.self, PuppetFixtureCommand.self,
         ]
     )
 }

@@ -64,6 +64,7 @@ struct SlotTests {
     @Test("What sc's copy needs follows the command", arguments: [
         (["test", "integration", "old-clock"], "tests", nil),
         (["test", "integration", "--source", "steam,big-fish"], "tests", "steam,big-fish"),
+        (["test", "scenario", "old-clock"], "app", nil),
         (["wrapp", "build", "iji"], "app", nil),
         (["puppet", "start", "x"], "app", nil),
         (["bundle", "check"], "none", nil),

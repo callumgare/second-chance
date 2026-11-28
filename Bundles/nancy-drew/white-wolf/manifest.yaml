@@ -46,6 +46,16 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "lodge-room" }
+      parameters:
+        log: "The White Wolf of Icicle Creek/debug.LOG"
+        arrives: "LOADING SCENE 4134"
+        acted: "LOADING SCENE 4139"
+        new-save-file: "The White Wolf of Icicle Creek/SC TEST 2.HiIceSave"
   layouts: # the top level of real discs and installed copies, which its installed signs are checked against
     - installed: "cd"
       files: ["Ciftree/", "DirectX/", "Game.exe", "Game.ini", "Nancy.cid", "Ndui.dll", "Sound/", "Video/", "binkw32.dll", "d3dx9_30.dll"]

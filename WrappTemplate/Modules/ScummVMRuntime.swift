@@ -65,6 +65,7 @@ final class ScummVMRuntime: GameStarting {
             "--initial-cfg=\(scummvmIni)",                   // Configuration template to copy into configPath if there's no existing config
             "--path=\(dataDir)",                             // Game files location
             "--savepath=\(config.appSupportPath.path)",      // Save files location
+        ] + debugArguments(logFolder: config.appSupportPath) + [
             game,                                            // The game to start
         ]
         return GameLaunchInfo(
@@ -75,6 +76,21 @@ final class ScummVMRuntime: GameStarting {
             gameExePath: nil
         )
     }
+
+    /// `SECOND_CHANCE_SCUMMVM_DEBUG=<channels>` (`Scene`, `Scene,ActionRecord`):
+    /// the engine's debug channels written to `scummvm-debug.log` beside the
+    /// saves, where a test reads which scene the game loaded
+    /// (docs/testing.md#tests-and-tiers). Off unless set; a player never sets it.
+    nonisolated static func debugArguments(logFolder: URL,
+                                           environment: [String: String] = ProcessInfo.processInfo.environment) -> [String] {
+        guard let channels = environment[debugVariable], !channels.isEmpty, channels != "0" else { return [] }
+        return ["--debuglevel=1", "--debugflags=\(channels)",
+                "--logfile=\(logFolder.appendingPathComponent(debugLogName).path)"]
+    }
+
+    nonisolated static let debugVariable = "SECOND_CHANCE_SCUMMVM_DEBUG"
+    /// The log `SECOND_CHANCE_SCUMMVM_DEBUG` writes, in the saves store.
+    nonisolated static let debugLogName = "scummvm-debug.log"
 
     var findsGame: GameDiscovery { .ownProcess }
 

@@ -445,7 +445,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "scenario": { "type": "string", "minLength": 1 },
+        "scenario": { "description": "The menu test's scenario, <module>/<scenario>: the test called menu.", "type": "string", "minLength": 1 },
         "parameters": { "type": "object" },
         "window": { "description": "The window its program is expected to end up in, which WrappPuppeteer holds it to.", "enum": ["fullscreen", "windowed"] },
         "layouts": {
@@ -453,6 +453,34 @@
           "type": "array",
           "items": { "$ref": "#/$defs/layout" },
           "minItems": 1
+        },
+        "runs": {
+          "description": "Its tests beyond the menu test, each run by the integration suite in its tier (docs/testing.md#tests-and-tiers).",
+          "type": "array",
+          "items": { "$ref": "#/$defs/test-run" },
+          "minItems": 1
+        }
+      }
+    },
+    "test-run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "scenario"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "scenario": {
+          "description": "<module>/<scenario>, or ./<scenario> for the bundle's own tests/scenarios/<scenario>.yaml.",
+          "type": "string",
+          "pattern": "^(\\./[a-z0-9]+(-[a-z0-9]+)*|[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*)$"
+        },
+        "tier": { "description": "Which runs of the integration suite it's in: smoke (the default) or play.", "enum": ["smoke", "play"] },
+        "parameters": { "type": "object" },
+        "fixtures": {
+          "description": "The fixture (tests/fixtures/<id>/) it starts from in each edition, by edition id, or * for any. An edition with none doesn't run it.",
+          "type": "object",
+          "propertyNames": { "pattern": "^(\\*|[a-z0-9]+(-[a-z0-9]+)*)$" },
+          "additionalProperties": { "$ref": "#/$defs/name" },
+          "minProperties": 1
         }
       }
     }

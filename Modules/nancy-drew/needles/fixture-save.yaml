@@ -1,0 +1,5 @@
+# A test's saved game in a list of them, by the name every fixture is saved
+# under (docs/testing.md#fixtures).
+kind: "text"
+tags: ["fixture-save"]
+text: { strings: ["SC TEST"] }

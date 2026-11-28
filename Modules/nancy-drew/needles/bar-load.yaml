@@ -1,0 +1,12 @@
+# The Load button (a folder) on the bar below the picture in the games from
+# White Wolf on, found by the red quit button beside it, which looks the same
+# in every one of them while the others are drawn lit or dim: two buttons to
+# its left (docs/testing.md#needles).
+kind: "region"
+tags: ["load-game"]
+click: { x: -2.02, y: 0.5 }
+region:
+  search: { x: 0.6667, y: 0.8333, width: 0.3333, height: 0.1667 }
+  height-fraction: 0.0662
+  scales: [1.0]
+  grayscale: "red-emphasis"

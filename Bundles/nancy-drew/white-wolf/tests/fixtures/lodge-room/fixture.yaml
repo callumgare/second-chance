@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Nancy's room at the lodge on the first morning, after the truck ride and Chantal's call"
+save-name: "SC TEST"
+scene: "4134"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Game.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Game.exe", sha256: "48bbea4c22127fc75c35e7521b8823a0197ca99acabe1c7018125e7529b33dcd" }

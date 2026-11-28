@@ -1,0 +1,5 @@
+# Nancy's room at the lodge, where the play test's saved game is (scene
+# 4134): clicked on the wardrobe, which opens its close-up (scene 4139).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.92, y: 0.58 }

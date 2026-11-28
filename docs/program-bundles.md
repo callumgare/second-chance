@@ -78,9 +78,10 @@ installed:                      # what a folder holding it already installed has
   - { file-exists: "Game.exe" }
 
 tests:                          # what WrappPuppeteer does with it
-  scenario: "nancy-drew/quit-from-menu"
+  scenario: "nancy-drew/quit-from-menu"   # its menu test
   window: "fullscreen"          # the window its program must end up in: fullscreen or windowed
   layouts: [...]                # real discs' and installed copies' top levels, for checking installed
+  runs: [...]                   # its other tests, in tiers, from saved games in tests/fixtures/
 
 notes:                          # for people only; nothing reads these
   installer: "installshield"
@@ -111,8 +112,10 @@ answer file are, allows nothing.
 The schema describes every field. `updates` is read when an old wrapp is updated
 ([wrapp-build.md](wrapp-build.md#updating-a-wrapp)), and `tests` (the
 scenario, its parameters, and `window`, the window the program is expected to
-end up in) by WrappPuppeteer, with the needles in the
-bundle's `tests/needles/` ([testing.md](testing.md#needles)). `window` is
+end up in, and `runs`, its tests beyond the menu test) by WrappPuppeteer, with
+the needles in the bundle's `tests/needles/` ([testing.md](testing.md#needles)),
+its own scenarios in `tests/scenarios/` and the saved games its tests start
+from in `tests/fixtures/` ([testing.md](testing.md#tests-and-tiers)). `window` is
 `fullscreen`, which every Nancy Drew bundle, Lure of the Temptress and Tyrian
 2000 say, or `windowed`, which LaserTank's does
 ([testing.md](testing.md#scenarios)). What today's code reads

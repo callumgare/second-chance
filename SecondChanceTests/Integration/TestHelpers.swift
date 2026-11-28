@@ -386,6 +386,7 @@ enum AppPuppetRunner {
         wrappURL: URL,
         game: GameInfo,
         quitFromMenu: Bool = false,
+        testID: String? = nil,
         onWarning: @escaping (String) -> Void = { _ in }
     ) async throws -> Int32 {
         guard let bundle = WrappInfo.wrappPuppeteerBundle() else {
@@ -432,8 +433,8 @@ enum AppPuppetRunner {
             appBundle: bundle,
             wrappURL: wrappURL,
             gameSlug: slug,
-            attemptLabel: quitFromMenu ? "menu-quit" : "initial",
-            extraArguments: quitFromMenu ? ["--quit-from-menu"] : [],
+            attemptLabel: testID ?? (quitFromMenu ? "menu-quit" : "initial"),
+            extraArguments: (quitFromMenu ? ["--quit-from-menu"] : []) + (testID.map { ["--test", $0] } ?? []),
             requiredHelpers: requiredHelpers,
             requiredLines: requiredLines,
             onWarning: onWarning
@@ -481,6 +482,10 @@ enum AppPuppetRunner {
             .appendingPathComponent("wrapp-puppeteer-screen-\(UUID().uuidString).mp4")
         // The same, with what happened marked in it.
         let annotatedRecording = screenRecording.deletingPathExtension().appendingPathExtension("mov")
+        // What the run came to, as WrappPuppeteer writes it (`ProgramTestResult`).
+        let resultFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wrapp-puppeteer-result-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: resultFile) }
         defer {
             try? FileManager.default.removeItem(at: screenRecording)
             try? FileManager.default.removeItem(at: annotatedRecording)
@@ -491,6 +496,7 @@ enum AppPuppetRunner {
                 // So a stopped or crashed test run takes the puppeteer, and the
                 // wrapp it's driving, down with it.
                 arguments: [wrappURL.path, "--max-runtime", String(Int(Self.maxRuntime)), "--exit-code-file", exitCodeFile.path,
+                            "--result-file", resultFile.path,
                             "--parent-pid", String(getpid()), "--screen-recording", screenRecording.path]
                     + recordingLimitArguments + extraArguments,
                 // Muted unless the run says otherwise (`sc test integration --sound`).
@@ -505,7 +511,15 @@ enum AppPuppetRunner {
             let gameLogData = SystemLogReader.gameLog(slug: gameSlug, since: launchTime)
             attachScreenshots(loggedIn: String(decoding: logData, as: UTF8.self), gameSlug: gameSlug, attemptLabel: attemptLabel)
             var warned = false
-            try judge(puppeteerLog: logData, gameLog: gameLogData, exitCode: observedExitCode, gameSlug: gameSlug,
+            let result: ProgramTestResult?
+            do {
+                result = try ProgramTestResult.read(from: resultFile)
+            } catch {
+                result = nil
+                TestConsole.echo(Data("WrappPuppeteer wrote no result (\(error.localizedDescription)); judging the run from its log\n".utf8),
+                                 title: "WrappPuppeteer result (\(attemptLabel)) — \(gameSlug)")
+            }
+            try judge(puppeteerLog: logData, gameLog: gameLogData, result: result, exitCode: observedExitCode, gameSlug: gameSlug,
                       attemptLabel: attemptLabel, requiredHelpers: requiredHelpers, requiredLines: requiredLines) { warning in
                 warned = true
                 onWarning(warning)
@@ -520,13 +534,16 @@ enum AppPuppetRunner {
         }
     }
 
-    /// Judge a run from WrappPuppeteer's log and the game's (compact lines,
-    /// as `SystemLogReader` gives them), attaching and echoing both. Throws
-    /// the reason a run failed; a local run and one through a
-    /// launcher (`ExternalLaunch`) are judged alike.
+    /// Judge a run from WrappPuppeteer's result and log and the game's log
+    /// (compact lines, as `SystemLogReader` gives them), attaching and
+    /// echoing both. Throws the reason a run failed; a local run and one
+    /// through a launcher (`ExternalLaunch`) are judged alike. Without a
+    /// result (a launcher's run, or a WrappPuppeteer from before results),
+    /// its log's `WRAPP_PUPPETEER:` lines say how it went.
     static func judge(
         puppeteerLog logData: Data,
         gameLog gameLogData: Data,
+        result: ProgramTestResult? = nil,
         exitCode observedExitCode: Int32,
         gameSlug: String,
         attemptLabel: String,
@@ -545,7 +562,7 @@ enum AppPuppetRunner {
         }
 
         Attachment.record(logData, named: "wrapp-puppeteer-\(attemptLabel)-\(gameSlug).txt")
-        for warning in warnings(in: String(decoding: logData, as: UTF8.self)) { onWarning(warning) }
+        for warning in result?.warnings ?? warnings(in: String(decoding: logData, as: UTF8.self)) { onWarning(warning) }
         TestConsole.echo(logData, title: "WrappPuppeteer log (\(attemptLabel)) — \(gameSlug)")
 
         if !gameLogData.isEmpty {
@@ -576,7 +593,20 @@ enum AppPuppetRunner {
             )
         }
 
-        if let logText = String(data: logData, encoding: .utf8) {
+        if let result {
+            if let data = try? JSONEncoder().encode(result) {
+                Attachment.record(data, named: "wrapp-puppeteer-result-\(attemptLabel)-\(gameSlug).json")
+            }
+            guard result.outcome == "passed" else {
+                let stage = result.failedStage.map { " at its \($0) stage" } ?? ""
+                let reason = result.reason ?? (result.outcome == "forced-quit" ? "the game had to be force-quit" : result.outcome)
+                throw NSError(
+                    domain: "AppPuppetRunner",
+                    code: Int(observedExitCode),
+                    userInfo: [NSLocalizedDescriptionKey: "WrappPuppeteer failed\(stage): \(reason) (exit code: \(observedExitCode), attempt: \(attemptLabel))"]
+                )
+            }
+        } else if let logText = String(data: logData, encoding: .utf8) {
             let runSucceeded = logText.contains("WRAPP_PUPPETEER: run_succeeded")
 
             if !runSucceeded {

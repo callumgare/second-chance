@@ -14,6 +14,7 @@ import Testing
 @testable import WineKit
 @testable import WrappLogging
 import GameCatalog
+import WrappBuilder
 
 struct IntegrationGameRun {
     let game: GameInfo
@@ -131,6 +132,18 @@ struct IntegrationGameRun {
                     try await AppPuppetRunner.run(wrappURL: wrapp, game: game, quitFromMenu: true) { outcome.warn($0) }
                 }
                 outcome.expect(menuExit == 0, "WrappPuppeteer exited with \(menuExit) quitting \(label) from its menu")
+            }
+            // The bundle's other tests in the tiers this run takes (`--tier`),
+            // each a launch of its own from its own saved games: a game that
+            // starts but can't be played fails here, having passed above.
+            if exitCode == 0 {
+                for run in IntegrationTiers.runs(of: game, wrapp: wrapp) {
+                    outcome.phase("launching for its \(run.id) test")
+                    let runExit = try await outcome.timed(.launch) {
+                        try await AppPuppetRunner.run(wrappURL: wrapp, game: game, testID: run.id) { outcome.warn($0) }
+                    }
+                    outcome.expect(runExit == 0, "WrappPuppeteer exited with \(runExit) for \(label)'s \(run.id) test")
+                }
             }
             await InstalledGameCheck.run(wrapp: wrapp, game: game, outcome: outcome)
             outcome.completed = true
