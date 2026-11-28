@@ -1,0 +1,6 @@
+# The gate of Big Mike's Immersion Excursion, where the play test's saved game
+# is (scene 2917): clicked on the path ahead, under the sign by the door,
+# which walks Nancy up to the office (scene 2937).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.35, y: 0.38 }

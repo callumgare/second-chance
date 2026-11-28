@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Outside Big Mike's Immersion Excursion on arriving, at its gate, just after the opening"
+save-name: "SC TEST"
+scene: "2917"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Game.INI beside it turns on the game's debug log"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Game.exe", sha256: "61eb0070f3dd261707e4e157a23c179d89ffd2fb297e0e0d1b8f0c0752028978" }

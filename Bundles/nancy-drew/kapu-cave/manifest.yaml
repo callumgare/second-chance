@@ -46,6 +46,16 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save-named"
+      tier: "play"
+      fixtures: { cd: "big-mikes" }
+      parameters:
+        log: "The Creature of Kapu Cave/debug.LOG"
+        arrives: "LOADING SCENE 2917"
+        acted: "LOADING SCENE 2937"
+        new-save-file: "The Creature of Kapu Cave/SC TEST 2.HiCreSave"
 
 notes:
   installer: "installshield"
