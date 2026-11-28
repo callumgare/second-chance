@@ -1,0 +1,6 @@
+# Outside the storm chasers' farmhouse in the rain, where the play test's
+# saved game is (scene s3520): clicked on the front door, which steps up
+# to it (scene s3512).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.27, y: 0.43 }

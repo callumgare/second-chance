@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Outside the storm chasers' farmhouse in the rain, just after the opening, before going in"
+save-name: "SC TEST"
+scene: "s3520"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Twister.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Twister.exe", sha256: "7ca3d53c6ef67a23a0a6715ef4fd7720870a62b64b649c9af788ee3ffab79cdf" }
