@@ -263,7 +263,8 @@ if let arguments = checkFramesArguments {
             guard let list = screens[tag], !list.isEmpty else { continue }
             if let fingerprint, let match = SplashScreen.match(fingerprint, among: list) {
                 let point = match.clickFraction
-                print("  \(tag): screen \(match.screen.name) (distance \(String(format: "%.3f", match.distance))), click at \(String(format: "%.3f,%.3f", point.x, point.y)) of the window")
+                let distance = String(format: "%.3f", match.distance), at = String(format: "%.3f,%.3f", point.x, point.y)
+                print("  \(tag): screen \(match.screen.name) (distance \(distance)), click at \(at) of the window")
             } else if let fingerprint, let nearest = SplashScreen.closest(fingerprint, among: list) {
                 print("  \(tag): -  nearest \(nearest.screen.name) at \(String(format: "%.3f", nearest.distance)) (a match is within \(SplashScreen.matchDistance))")
             }

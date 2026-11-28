@@ -1024,6 +1024,44 @@ tests:
 - `sc bundle check` reads every run as a launch would: its scenario,
   fragments and needles, and its fixture for each edition named.
 
+### The Nancy Drew play tests
+
+The nancy-drew module has a play scenario for each of the interfaces Her
+Interactive's games have had. Each loads the fixture through the game's own
+menus, waits for the scene it was saved in, does one thing there and waits
+for where it leads, saves again and sees the file written, then quits:
+
+| Scenario | Interface | Games so far |
+| --- | --- | --- |
+| `play-from-save` | A bar below the picture with Load (a folder) and Save (a floppy) beside the red quit button; saves named in a box | White Wolf, Warnings at Waverly Academy |
+| `play-from-save-named` | A title menu whose Load & Save Game lists saves by name, with a "Name Your Game" box; MENU on the bar | Danger by Design |
+| `play-from-save-classic` | A title menu whose Load & Save Game has seven rows of Load and Save; MENU beside the picture | Treasure in the Royal Tower (ScummVM) |
+
+The module's needles find what every game of an interface shares (the bar's
+buttons by the quit button beside them, `bar-load` and `bar-save`; the boxes'
+Load and Save, whole-line `load-confirm` and `save-confirm`; the fixture's
+save by its name, `fixture-save`). A bundle adds where its fixture is and
+what to do there:
+
+- **`play-from-save` and `play-from-save-named`** wait on the game's own scene
+  log: a fixture keeps the game's `.ini` beside its saves with
+  `DebugOutput=1`, which these games read from there, and they write
+  `Debug.LOG` (or `debug.LOG`) beside the saves, a `** LOADING SCENE <id>` line
+  for each scene. The bundle's parameters name the log, the line on arriving
+  (`arrives`) and on acting (`acted`), and the file saving writes
+  (`new-save-file`); its `act` needle is a `screen` needle of the saved scene,
+  clicked where acting is. `play-from-save-named` takes `closes-after-act:
+  true` and a `close-act` needle when acting opens something (a journal) to
+  close before the menu.
+- **`play-from-save-classic`** goes by pictures: an `arrived` needle of the
+  saved scene, clicked where acting is, and an `acted` needle of where it
+  leads, clicked on MENU. Its parameter `save-file` is the file saving in the
+  first row writes.
+
+Leave the fixture's `.ini` without its `[SystemInfo]` section, which names the
+Mac it ran on, and keep its other settings as the build made them (an LCD
+game's `WindowMode=2`).
+
 ### Fixtures
 
 **A fixture is saved games a test starts from**, in the bundle's
