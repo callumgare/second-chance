@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Just inside the door of room 727 at the Glaucus Lodge in Glasgow, after the letter on Nancy's desk, the flashback, Alec Fell at Wyvern's Gate Station and the call from Cathedral, with Find the case file the first task"
+save-name: "SC TEST"
+difficulty: "master"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Spy.exe", sha256: "4bdf87f875ccbd1f0152f70685df822396dc686c48a6787d9c6001db7355a2c5" }

@@ -51,6 +51,13 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save-box"
+      tier: "play"
+      fixtures: { cd: "hotel-room" }
+      parameters:
+        new-save-file: "The Silent Spy/SC TEST 2.HiSpySave"
 
 notes:
   quirks:

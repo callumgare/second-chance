@@ -1,0 +1,5 @@
+# Room 727 with the bed and the windows, where stepping forward from the
+# door leads: clicked on MENU, at the bar's left end, for the menu.
+kind: "screen"
+tags: ["acted"]
+click: { x: 0.021, y: 0.917 }

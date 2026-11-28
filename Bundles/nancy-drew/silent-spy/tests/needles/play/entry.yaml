@@ -1,0 +1,7 @@
+# Room 727 at the Glaucus Lodge, from just inside its door, where the play
+# test's saved game is: clicked on the way forward, on the floor before the
+# round table, which steps into the room with the bed and the windows
+# (room.png).
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.385, y: 0.694 }
