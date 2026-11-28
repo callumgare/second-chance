@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "In Nancy's hotel room in Captain's Cove, facing the window and the desk with the laptop, just after the opening news clipping"
+save-name: "SC TEST"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Game.exe", sha256: "52c0e85166451e0119b73c4f5b180f2a3c4c4e105aa7dee60d251fff33f00cd1" }

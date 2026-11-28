@@ -1,0 +1,11 @@
+# The desk with the laptop, phone and lamp in Nancy's hotel room, where the
+# play test's saved game is, facing the window: clicked on the floor in the
+# middle of the picture, below the desk chair, where the U-turn arrow turns
+# Nancy round to the room's door (room-door.png). A region needle, as the
+# other named-menu games without a scene log use.
+kind: "region"
+tags: ["arrived"]
+click: { x: 1.136, y: 1.5625 }
+region:
+  search: { x: 0.2672, y: 0.15, width: 0.3719, height: 0.4222 }
+  height-fraction: 0.2222

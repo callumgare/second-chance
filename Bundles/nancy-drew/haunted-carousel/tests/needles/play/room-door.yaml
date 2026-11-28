@@ -1,0 +1,9 @@
+# The hotel room's door at the end of the short passage, where turning round
+# from the desk leads: clicked on MENU, at the top of its oval (menu-oval.yaml
+# says why).
+kind: "region"
+tags: ["acted"]
+click: { x: -3.852, y: -0.185 }
+region:
+  search: { x: 0.5172, y: 0.0736, width: 0.3211, height: 0.4778 }
+  height-fraction: 0.2778

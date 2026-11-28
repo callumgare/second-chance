@@ -1,0 +1,10 @@
+# The MENU oval at the top of the frame's left side. Its letters run down the
+# oval, which OCR doesn't read, so the module's menu-button never finds it.
+# Clicked at the top of the M, as Deception Island's is: that game takes
+# clicks on MENU only in the oval's upper part.
+kind: "region"
+tags: ["menu"]
+click: { x: 0.439, y: 0.281 }
+region:
+  search: { x: 0.0867, y: 0, width: 0.1336, height: 0.3569 }
+  height-fraction: 0.1875
