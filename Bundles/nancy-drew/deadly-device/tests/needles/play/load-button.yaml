@@ -1,0 +1,4 @@
+# The Load Game box's LOAD button.
+kind: "text"
+tags: ["load-confirm"]
+text: { strings: ["LOAD"], whole-line: true }

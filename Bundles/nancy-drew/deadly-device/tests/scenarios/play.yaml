@@ -1,0 +1,46 @@
+# Play The Deadly Device from a test's saved game: load it from the
+# title menu, see the game arrive in the scene it was saved in, do one thing
+# there and see where it leads, save it again under a new name from the MENU
+# button and see the file written, then go back to the title menu, not
+# saving again, and quit (docs/testing.md#tests-and-tiers). Its own rather
+# than one of the nancy-drew module's, as Tomb of the Lost Queen's is, the
+# interface being the same: its title menu has LOAD GAME, and
+# MENU on the bar opens a box with SAVE GAME and MAIN MENU, which none of
+# theirs has; and the game logs no scene it loads, so the scenes are told by
+# pictures, as play-from-save-classic's are: `arrived` (clicked where acting
+# is), `acted` (clicked on MENU).
+timeout: 300
+parameters:
+  saves-store: "wine-documents"      # the store the game saves in
+  new-save-name: "SC TEST 2"         # what the game's saved again as
+  new-save-file: ""                  # the file that saving writes, a glob in the store
+stages:
+  - id: "to-load"
+    # Until the Load box is up: a click on the way in, in the intro, can come too early.
+    until: { seen: "load-confirm" }
+    handlers:
+      - { id: "open-load", when: "load-game", retry-after: 8, do: ["click"] }
+  - id: "load"
+    until: { seen: "arrived" }
+    handlers:
+      - { id: "choose-save", when: "fixture-save", once: true, do: ["click"] }
+      - { id: "confirm-load", when: "load-confirm", retry-after: 5, do: ["click"] }
+  - id: "act"
+    until: { seen: "acted" }
+    handlers:
+      - { id: "act", when: "arrived", retry-after: 5, do: ["click"] }
+  - id: "save"
+    until: { file: { store: "${saves-store}", path: "${new-save-file}" } }
+    handlers:
+      - { id: "open-menu", when: "acted", retry-after: 5, do: ["click"] }
+      - { id: "name-save", when: "save-box", once: true, do: [{ key: "gap=60ms delete*16" }, { type: "${new-save-name}" }] }
+      - { id: "confirm-save", when: "save-confirm", retry-after: 5, do: ["click"] }
+      # The Save Game box's title reads SAVE GAME too: no second click while saving.
+      - { id: "open-save", when: "save-game", retry-after: 15, do: ["click"] }
+  - id: "quit"
+    handlers:
+      - { id: "open-menu", when: "acted", retry-after: 5, do: ["click"] }
+      - { id: "main-menu", when: "main-menu", retry-after: 5, do: ["click"] }
+      # Going back to the title menu asks whether to save first.
+      - { id: "dont-save", when: "exit-no-save", retry-after: 5, do: ["click"] }
+      - { id: "quit", when: "quit", retry-after: 5, do: ["click", "expect-end"] }

@@ -1,0 +1,6 @@
+# Niko Jovic's office, from its door, where the play test's saved game is:
+# clicked on the way forward, by the desk's right end, which steps up to the
+# corner with the pigeon and the diplomas (corner.png).
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.763, y: 0.764 }
