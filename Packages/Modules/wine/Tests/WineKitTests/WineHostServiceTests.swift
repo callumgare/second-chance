@@ -119,6 +119,32 @@ struct WineHostServiceTests {
 
     // MARK: - Helpers
 
+    @Test("A resize's size answer can be taken while the main thread is held up, without the main queue")
+    func answersWithoutMainQueue() async throws {
+        let service = WineHostService(name: Self.name()) { _, _ in true }
+        service.onMessage = { _, _ in true }
+        try service.start()
+        defer { service.stop() }
+        let driver = try FakeDriver(service: service.name)
+        defer { driver.close() }
+        _ = try #require(await driver.hello(exe: "Game.exe", features: WMH_FEATURE_INPUT))
+
+        let kind = UInt32(WMH_KIND_RESIZE_SIZE_REPLY)
+        WineHostAnswers.forget(kind: kind, from: getpid())
+        driver.send(kind, wmh_resize_size_reply(serial: 7, reserved: 0, frame: wmh_rect(x: 1, y: 2, width: 640, height: 480)))
+        // Waited for on the main thread without letting the main queue run,
+        // as askResizeSize does inside windowWillResize.
+        let deadline = Date().addingTimeInterval(2)
+        var reply: wmh_resize_size_reply?
+        while reply == nil, Date() < deadline {
+            reply = WineHostAnswers.take(kind: kind, from: getpid())?.read(wmh_resize_size_reply.self)
+            if reply == nil { usleep(1000) }
+        }
+        #expect(reply?.serial == 7)
+        #expect(reply?.frame.width == 640)
+        #expect(WineHostAnswers.take(kind: kind, from: getpid()) == nil)
+    }
+
     private static func name() -> String { "au.gare.callum.second-chance.test.wine-host.\(getpid()).\(UUID().uuidString)" }
 
     /// Until `condition` holds, for up to 5 s: the service hands messages to

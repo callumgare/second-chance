@@ -102,6 +102,11 @@ public final class WineWindowHost {
     /// Drags passed on, and the driver's answers by the drag's serial.
     private var dragSerial: UInt32 = 0
     private var dragAnswers: [UInt32: wmh_drag_done] = [:]
+    /// The live resize step asked about (`askResizeSize`).
+    private var resizeSizeSerial: UInt32 = 0
+    /// Programs whose driver let a resize question go unanswered: one that
+    /// doesn't know it, not asked again.
+    private var resizeSizeUnanswered: Set<mach_port_t> = []
     /// While a quit request is out: the processes yet to answer, and whether any refused.
     private var quitAnswers: (waiting: Set<mach_port_t>, refused: Bool)?
 
@@ -119,6 +124,11 @@ public final class WineWindowHost {
         /// When a held window that only waits for the game's picture is
         /// shown regardless (`pictureWaitSeconds` after it began waiting).
         var pictureDeadlines: [wmh_window_id: Date] = [:]
+        /// Windows held back while the program places them, with the order
+        /// that would have shown them (`placing`).
+        var placing: [wmh_window_id: wmh_window_order] = [:]
+        /// Of those, the ones the program focused meanwhile.
+        var focusWhenPlaced: Set<wmh_window_id> = []
         /// Whether it has asked for the displays, so is told when they change.
         var askedForDisplays = false
         init(connection: WineHostConnection) { self.connection = connection }
@@ -139,6 +149,15 @@ public final class WineWindowHost {
         /// Its frame changed size since its last frame: what it shows was
         /// drawn for the old size.
         var awaitingFrame = false
+        /// Where its layer shows it: its frame, or, while it awaits a frame
+        /// and the window's picture is held (`drawnFor`), the frame its
+        /// picture was drawn for.
+        var placedFrame: wmh_rect?
+        /// The program hid it (VIEW_HIDDEN); not yet told either way, it's
+        /// on its way to being shown.
+        var hiddenByProgram = false
+        /// When the program last hid it, once it had a picture.
+        var hiddenAt: Date?
         init() {
             layer.isHidden = true
             layer.backgroundColor = CGColor(gray: 0, alpha: 1)
@@ -337,6 +356,9 @@ public final class WineWindowHost {
         case WMH_KIND_QUIT_REPLY: quitReply(message, program)
         case WMH_KIND_DRAG_DONE:
             if let done = message.read(wmh_drag_done.self) { dragAnswers[done.serial] = done }
+        case WMH_KIND_RESIZE_SIZE_REPLY:
+            // Taken by the wait as it arrives (`WineHostAnswers`); nothing more to do.
+            break
         case WMH_KIND_WINDOW_GET_FRAME:
             let window = message.read(wmh_window_get_frame.self).flatMap { program.windows[$0.window] }
             if let window {
@@ -398,6 +420,8 @@ public final class WineWindowHost {
             program.windows[ref.window] = nil
             program.held[ref.window] = nil
             program.pictureDeadlines[ref.window] = nil
+            program.placing[ref.window] = nil
+            program.focusWhenPlaced.remove(ref.window)
             closesInSpace(window)
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
             updatePresentation()
@@ -418,6 +442,8 @@ public final class WineWindowHost {
         case WMH_KIND_WINDOW_HIDE:
             logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) hidden")
             program.held[ref.window] = nil
+            program.placing[ref.window] = nil
+            program.focusWhenPlaced.remove(ref.window)
             closesInSpace(window)
             window.parent?.removeChildWindow(window)
             window.orderOut(nil)
@@ -431,6 +457,7 @@ public final class WineWindowHost {
                     program.drawnSinceSized.remove(ref.window)
                 }
                 window.setDriverFrame(frame.frame)
+                if program.placing[ref.window] != nil, beingPlaced(window) == nil { showPlaced(window, program) }
             }
             releaseIfHeld(window, program)
         case WMH_KIND_WINDOW_FOCUS:
@@ -438,6 +465,11 @@ public final class WineWindowHost {
             // (WMH_FOCUS_ACTIVATE); otherwise the window just takes key.
             // A window held back takes focus when it's shown.
             guard program.held[ref.window] == nil else { break }
+            // Being placed: focused once it's shown.
+            if program.placing[ref.window] != nil {
+                program.focusWhenPlaced.insert(ref.window)
+                break
+            }
             let size = "\(Int(window.frame.width))x\(Int(window.frame.height))"
             logger.debug("[WineHost] \(program.connection.exeName) focuses window \(ref.window) (\(size)\(window.isKeyWindow ? ", key already" : ""))")
             if ref.reserved & WMH_FOCUS_ACTIVATE != 0 { NSApp.activate() }
@@ -467,10 +499,25 @@ public final class WineWindowHost {
         return true
     }
 
-    private func order(_ window: WineProgramWindow, _ order: wmh_window_order, _ program: Program) {
+    private func order(_ window: WineProgramWindow, _ order: wmh_window_order, _ program: Program, placed: Bool = false) {
         let position = order.position == WMH_ORDER_BELOW ? "below" : "above"
         let activating = order.activate != 0 ? ", activating" : ""
         logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) ordered \(position) \(order.relative)\(activating); app active \(NSApp.isActive)")
+        // A window without a title bar the program hasn't placed yet waits
+        // a moment for it to (`beingPlaced`).
+        if !placed, !window.isVisible, let wait = beingPlaced(window) {
+            if program.placing.updateValue(order, forKey: window.id) == nil {
+                logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) not placed yet: held back till it's moved")
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self, weak window] in
+                    MainActor.assumeIsolated {
+                        guard let self, let window, let program = self.programs[window.connection.port] else { return }
+                        self.showPlaced(window, program)
+                    }
+                }
+            }
+            return
+        }
+        program.placing[window.id] = nil
         if !window.isVisible, holdsBack(window, program) {
             if program.held.updateValue(order, forKey: window.id) == nil {
                 logger.notice("[WineHost] \(program.connection.exeName) window \(window.id) covers the screen without a title bar: held back until it's sized and drawn in")
@@ -501,12 +548,62 @@ public final class WineWindowHost {
         }
         followOwner(window, program)
         if !wasVisible, window.isVisible {
+            let frame = window.frame
+            let covers = NSScreen.screens.contains { frame.contains($0.frame) }
+            let place = "\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))"
+            let titled = window.styleMask.contains(.titled)
+            logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) shown at \(place), covering the screen \(covers), title bar \(titled)")
             onWindowShown(window)
             if gameWantsFullScreen { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.followGameFullScreen() } } }
         }
         if window.state & WMH_WS_FLOATING == 0 { keepTopmostInFront() }
         updatePresentation()
         followCoveringWindows()
+    }
+
+    /// How long a view the program hid still counts as its picture.
+    static let viewHiddenGrace: TimeInterval = 0.25
+
+    /// How long a window placed mostly off the screen waits to be moved,
+    /// and one at the picture's size waits to be made to cover the screen.
+    static let placingSeconds: TimeInterval = 0.25
+    static let growingSeconds: TimeInterval = 1.5
+
+    /// How long a window without a title bar about to be shown waits for
+    /// the program to place it, or nil for one shown as it is:
+    /// - mostly off the screen: Iji makes its fullscreen window at the
+    ///   screen's bottom right and moves it to cover the screen 25 ms
+    ///   later, which showed as a black rectangle in the corner first;
+    /// - at the program's picture size (`programPicture`) in the screen's
+    ///   corner, not covering it: White Wolf shows its window at the
+    ///   emulated mode's 800x600 before Wine grows it to cover the screen
+    ///   0.65 s later, a black rectangle in the corner.
+    private func beingPlaced(_ window: WineProgramWindow) -> TimeInterval? {
+        guard window.features & WMH_WF_TITLE_BAR == 0 else { return nil }
+        if mostlyOffScreen(window) { return Self.placingSeconds }
+        let frame = window.driverFrame
+        if let picture = programPicture, frame.x == 0, frame.y == 0,
+           frame.width == picture.width, frame.height == picture.height,
+           !NSScreen.screens.contains(where: { window.frame.contains($0.frame) }) {
+            return Self.growingSeconds
+        }
+        return nil
+    }
+
+    /// Whether less than half of a window's frame is on any screen.
+    private func mostlyOffScreen(_ window: WineProgramWindow) -> Bool {
+        let frame = window.frame
+        guard frame.width > 0, frame.height > 0 else { return false }
+        let onScreen = NSScreen.screens.map { frame.intersection($0.frame) }.filter { !$0.isNull }
+            .map { $0.width * $0.height }.max() ?? 0
+        return onScreen < frame.width * frame.height / 2
+    }
+
+    /// A window held back while the program placed it, shown as it asked.
+    private func showPlaced(_ window: WineProgramWindow, _ program: Program) {
+        guard let order = program.placing.removeValue(forKey: window.id) else { return }
+        window.showAsPlaced { self.order(window, order, program, placed: true) }
+        if program.focusWhenPlaced.remove(window.id) != nil, window.isVisible { window.focusForProgram() }
     }
 
     /// Whether a window about to be shown is held back: one without a title
@@ -594,6 +691,7 @@ public final class WineWindowHost {
         window.surfaceLayer.frame = WineHostGeometry.layerFrame(ready.rect, contentHeight: window.pictureLayer.bounds.height)
         window.surfaceLayer.contents = entry.surface
         CATransaction.commit()
+        if window.shownSurface == 0 { updateSurfaceShown(window, program) }
         let previous = window.shownSurface
         window.shownSurface = ready.surface
         program.drawnSinceSized.insert(window.id)
@@ -616,17 +714,46 @@ public final class WineWindowHost {
         followCoveringWindows()
         decidePointer()
         guard let program = programs[window.connection.port] else { return }
-        let shownViews = program.views.values.filter { $0.window == window.id && !$0.layer.isHidden }
-        let coversScreen = !window.scaledFullScreen && window.screen.map { window.contentRect(forFrameRect: window.frame) == $0.frame } ?? false
-        // Or a view covers the program's whole window, which the GDI surface
-        // beneath it (white under an emulated mode) would otherwise show
-        // around while the window grows into its Space.
-        let drawn = window.drawnFor ?? window.driverFrame
-        let viewCoversWindow = shownViews.contains { $0.frame.width >= drawn.width && $0.frame.height >= drawn.height }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        window.surfaceLayer.isHidden = !shownViews.isEmpty && (coversScreen || viewCoversWindow)
+        updateSurfaceShown(window, program)
         for view in program.views.values where view.window == window.id { place(view, program) }
+        CATransaction.commit()
+    }
+
+    /// A fullscreen window showing a view shows nothing of its GDI surface
+    /// (white under an emulated mode) outside it, as the plain driver
+    /// doesn't; nor does a window a view covers. Decided again at every
+    /// frame and view change, not only the window's: Iji's covering window
+    /// showed a white stripe beside its view, not yet at its new size, as
+    /// it went into its Space. Covering as the program placed it counts, so
+    /// a notched display's window, below the notch, counts too.
+    private func updateSurfaceShown(_ window: WineProgramWindow, _ program: Program) {
+        // A view not yet shown counts, unless the program hid it: Iji's
+        // surface showed white beside its new view before Wine showed it.
+        // Nor does one the program hid a moment ago: Wine hides Iji's view
+        // for 80 ms as it resizes it on the way into its Space, and the
+        // surface, shown meanwhile, flashed white where Iji never drew.
+        let now = Date()
+        let shownViews = program.views.values.filter { view in
+            view.window == window.id && view.frame.width > 0
+                && (!view.hiddenByProgram || view.hiddenAt.map { now.timeIntervalSince($0) < Self.viewHiddenGrace } == true)
+        }
+        guard !shownViews.isEmpty else {
+            window.surfaceLayer.isHidden = false
+            return
+        }
+        let fillsScreen = !window.scaledFullScreen && window.screen.map { window.contentRect(forFrameRect: window.frame) == $0.frame } ?? false
+        let drawn = window.drawnFor ?? window.driverFrame
+        let viewCoversWindow = shownViews.contains {
+            let frame = $0.placedFrame ?? $0.frame
+            return frame.width >= drawn.width && frame.height >= drawn.height
+        }
+        let hidden = fillsScreen || viewCoversWindow || coversScreen(window, program)
+        guard window.surfaceLayer.isHidden != hidden else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        window.surfaceLayer.isHidden = hidden
         CATransaction.commit()
     }
 
@@ -869,13 +996,29 @@ public final class WineWindowHost {
             view.frame = frame.frame
             let rect = frame.frame
             logger.debug("[WineHost] \(program.connection.exeName) view \(ref.view) in window \(frame.window): \(rect.x),\(rect.y) \(rect.width)x\(rect.height)")
-            if let window = program.windows[frame.window] { window.pictureDrawn(size: (frame.frame.width, frame.frame.height)) }
+            // Its picture drawn already, if it's the size it was.
+            if !view.awaitingFrame, let window = program.windows[frame.window] {
+                window.pictureDrawn(size: (frame.frame.width, frame.frame.height))
+            }
             place(view, program)
             if let window = program.windows[frame.window] { windowLayoutChanged(window) }
         case WMH_KIND_VIEW_HIDDEN:
             guard let hidden = message.read(wmh_view_hidden.self) else { return }
             view.layer.isHidden = hidden.hidden != 0
-            if let window { windowLayoutChanged(window) }
+            view.hiddenByProgram = hidden.hidden != 0
+            view.hiddenAt = hidden.hidden != 0 && view.shownSurface != 0 ? Date() : nil
+            if let window {
+                windowLayoutChanged(window)
+                // Still hidden after a moment: the surface is decided again.
+                if view.hiddenAt != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.viewHiddenGrace + 0.02) { [weak self, weak window] in
+                        MainActor.assumeIsolated {
+                            guard let self, let window else { return }
+                            self.windowLayoutChanged(window)
+                        }
+                    }
+                }
+            }
         case WMH_KIND_VIEW_FRAME_READY:
             guard let ready = message.read(wmh_view_frame_ready.self) else { return }
             guard let entry = program.surfaces[ready.surface], entry.width == ready.width, entry.height == ready.height else {
@@ -893,9 +1036,13 @@ public final class WineWindowHost {
                 releaseIfHeld(window, program)
             }
             if let window, leavingSpace === window { leaveSpaceIfWaiting(window) }
+            if previous == 0, let window { updateSurfaceShown(window, program) }
             if view.awaitingFrame {
                 view.awaitingFrame = false
                 view.layer.contentsGravity = .resize
+                if let window { window.pictureDrawn(size: (view.frame.width, view.frame.height)) }
+                place(view, program)
+                if let window { updateSurfaceShown(window, program) }
             }
         default:
             break
@@ -909,12 +1056,25 @@ public final class WineWindowHost {
         }
         let content = window.pictureLayer
         if view.layer.superlayer !== content { content.addSublayer(view.layer) }
-        // A picture drawn for the view's old size fitted to its new one,
-        // until a frame of its new size comes: not stretched over it.
-        view.layer.contentsGravity = view.awaitingFrame ? .resizeAspect : .resize
+        // While the window's picture is held as it was (`drawnFor`), a view
+        // resized for the window's new size stays where its picture was
+        // drawn for till a frame of its new size comes: out of its Space,
+        // Old Clock's view, moved to 640x480 with its 2560x1440 frame still
+        // in it, showed it small in the corner over the grey surface.
+        let frame: wmh_rect
+        if view.awaitingFrame, window.drawnFor != nil, let placed = view.placedFrame {
+            frame = placed
+            view.layer.contentsGravity = .resize
+        } else {
+            frame = view.frame
+            // A picture drawn for the view's old size fitted to its new one,
+            // until a frame of its new size comes: not stretched over it.
+            view.layer.contentsGravity = view.awaitingFrame ? .resizeAspect : .resize
+        }
+        view.placedFrame = frame
         let transform = view.layer.affineTransform()
         view.layer.setAffineTransform(.identity)
-        view.layer.frame = WineHostGeometry.layerFrame(view.frame, contentHeight: content.bounds.height)
+        view.layer.frame = WineHostGeometry.layerFrame(frame, contentHeight: content.bounds.height)
         view.layer.setAffineTransform(transform)
     }
 
@@ -1210,6 +1370,23 @@ public final class WineWindowHost {
         return CGRect(x: topLeft.x, y: bottomRight.y, width: bottomRight.x - topLeft.x, height: topLeft.y - bottomRight.y)
     }
 
+    /// The part of a window the program draws its picture in, in the
+    /// protocol's space: its clip where it's inside the window (cnc-ddraw
+    /// clips to the picture it centres in its fullscreen window), kept to
+    /// the picture the launch names; nil for the whole window.
+    func picturePart(of window: WineProgramWindow) -> wmh_rect? {
+        let frame = window.driverFrame
+        var part = coversScreenAsPlaced(window) ? pictureRect(in: frame) : nil
+        if let clip, clipOwner == window.connection.port,
+           clip.x >= frame.x, clip.y >= frame.y, clip.x + clip.width <= frame.x + frame.width, clip.y + clip.height <= frame.y + frame.height {
+            let rect = CGRect(x: clip.x, y: clip.y, width: clip.width, height: clip.height)
+            let kept = part.map { rect.intersection(CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height)) } ?? rect
+            if !kept.isEmpty { part = wmh_rect(x: kept.minX, y: kept.minY, width: kept.width, height: kept.height) }
+        }
+        guard let part, part.width < frame.width || part.height < frame.height else { return nil }
+        return part
+    }
+
     /// The program's clip in screen points (Cocoa's), through the scaling in
     /// a scaled fullscreen.
     private func clipOnScreen(of window: WineProgramWindow) -> CGRect? {
@@ -1360,6 +1537,51 @@ public final class WineWindowHost {
         }
         let answer = dragAnswers.removeValue(forKey: serial)
         logger.debug("[WineHost] Drag \(type) over window \(window.id): \(answer.map { $0.accepted != 0 ? "accepted, ops \($0.ops)" : "refused" } ?? "no answer")")
+        return answer
+    }
+
+    // MARK: - Live resize
+
+    /// How long a live resize step waits for the program's answer, as the
+    /// plain driver waits for its own query.
+    static let resizeSizeWait: TimeInterval = 0.1
+
+    /// The content frame the program wants for one step of the person's
+    /// live resize of `window` (WM_SIZING, through the driver's
+    /// QUERY_RESIZE_SIZE), dragged by `edge` (WMSZ_*), in the protocol's
+    /// space; nil when it doesn't answer in time, or its driver never does.
+    /// cnc-ddraw keeps its window at least its game's size only there.
+        func askResizeSize(_ window: WineProgramWindow, proposed: wmh_rect, edge: UInt32) -> wmh_rect? {
+        let port = window.connection.port
+        guard !resizeSizeUnanswered.contains(port) else { return nil }
+        resizeSizeSerial &+= 1
+        if resizeSizeSerial == 0 { resizeSizeSerial = 1 }
+        var event = wmh_event()
+        event.type = UInt32(WMH_EV_QUERY_RESIZE_SIZE)
+        event.window = window.id
+        event.time = ProcessInfo.processInfo.systemUptime
+        event.frame = proposed
+        event.flags = edge
+        let kind = UInt32(WMH_KIND_RESIZE_SIZE_REPLY), pid = window.connection.pid
+        WineHostAnswers.forget(kind: kind, from: pid)
+        guard window.connection.send(UInt32(WMH_KIND_EVENT), serial: resizeSizeSerial, event) else { return nil }
+        // The answer can't come through the main queue: AppKit calls
+        // windowWillResize inside it, and it delivers nothing till that
+        // returns. Taken as the receive thread keeps it.
+        let deadline = Date().addingTimeInterval(Self.resizeSizeWait)
+        var answer: wmh_rect?
+        while answer == nil, Date() < deadline {
+            if let reply = WineHostAnswers.take(kind: kind, from: pid)?.read(wmh_resize_size_reply.self), reply.serial == resizeSizeSerial {
+                answer = reply.frame
+            } else {
+                usleep(1000)
+            }
+        }
+        guard let answer else {
+            resizeSizeUnanswered.insert(port)
+            logger.debug("[WineHost] \(window.connection.exeName) didn't answer a live resize's size: not asked again")
+            return nil
+        }
         return answer
     }
 

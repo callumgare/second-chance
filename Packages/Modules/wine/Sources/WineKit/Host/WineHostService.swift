@@ -367,6 +367,7 @@ private nonisolated final class Receiver: Sendable {
             let payload = message.payload.map { Data(bytes: $0, count: message.payload_size) } ?? Data()
             let received = Received(pid: message.pid, euid: message.euid, local: message.local, msgID: message.msg_id,
                                     kind: message.kind, serial: message.serial, payload: payload, ports: Self.ports(of: message))
+            if WineHostAnswers.kinds.contains(received.kind) { WineHostAnswers.keep(received.payload, kind: received.kind, from: received.pid) }
             let deliver = self.deliver
             DispatchQueue.main.async { MainActor.assumeIsolated { deliver(received) } }
         }
@@ -374,5 +375,31 @@ private nonisolated final class Receiver: Sendable {
 
     private static func ports(of message: whw_message) -> [mach_port_t] {
         withUnsafeBytes(of: message.ports) { raw in Array(raw.bindMemory(to: mach_port_t.self).prefix(Int(message.port_count))) }
+    }
+}
+
+/// Answers the main thread waits for while it holds its own queue up, kept
+/// as they arrive on the receive thread as well as delivered as usual: a
+/// live resize's size (RESIZE_SIZE_REPLY), asked for inside AppKit's
+/// windowWillResize, where the main queue, which delivers everything else,
+/// doesn't run till it returns.
+public nonisolated enum WineHostAnswers {
+    static let kinds: Set<UInt32> = [UInt32(WMH_KIND_RESIZE_SIZE_REPLY)]
+    private static let kept = Mutex<[Key: Data]>([:])
+    private struct Key: Hashable { let pid: pid_t, kind: UInt32 }
+
+    static func keep(_ payload: Data, kind: UInt32, from pid: pid_t) {
+        kept.withLock { $0[Key(pid: pid, kind: kind)] = payload }
+    }
+
+    /// The newest answer of `kind` from `pid`, taken: nil if none came since.
+    public static func take(kind: UInt32, from pid: pid_t) -> WineHostMessage? {
+        guard let payload = kept.withLock({ $0.removeValue(forKey: Key(pid: pid, kind: kind)) }) else { return nil }
+        return WineHostMessage(kind: kind, serial: 0, payload: payload, ports: [])
+    }
+
+    /// Forgets any answer of `kind` from `pid`, before asking again.
+    public static func forget(kind: UInt32, from pid: pid_t) {
+        _ = kept.withLock { $0.removeValue(forKey: Key(pid: pid, kind: kind)) }
     }
 }

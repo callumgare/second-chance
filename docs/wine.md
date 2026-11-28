@@ -109,7 +109,22 @@ The rules a host must keep, each learnt the hard way:
   every click 66 points off.
 - A window's own picture goes at its frame-ready rect's origin at its own
   size, over black; a fullscreen window that shows a view shows nothing of
-  it outside the view, as the plain driver doesn't.
+  it outside the view, as the plain driver doesn't. That's decided again at
+  each frame and view change, a view not yet shown counts, and so does one
+  the program hid less than 0.25 s ago (`viewHiddenGrace`): Wine hides Iji's
+  view for 80 ms as it resizes it on the way into its Space, and the GDI
+  surface beneath (white under an emulated mode where Iji never drew)
+  flashed as a stripe.
+- A window without a title bar that would show mostly off the screen waits
+  up to 0.25 s for the program to move it, and one at the picture its
+  launch names, in the screen's corner and not covering it, up to 1.5 s
+  (`beingPlaced`); a focus the program asks for meanwhile is kept for when
+  it shows; once shown, nothing AppKit does to its frame is sent back
+  (`showAsPlaced`). Iji makes its fullscreen window at the screen's bottom
+  right and moves it to cover the screen 25 ms later, and White Wolf shows
+  its window at its emulated mode's 800x600 before Wine grows it to cover
+  the screen 0.65 s later: shown at once, each was a black rectangle in a
+  corner. The host logs where each window is first shown (`shown at`).
 - After the person restores a minimised window, its frame goes to Wine
   even unchanged: Wine restores the window's rect from the minimised one's,
   which has no title bar.
@@ -153,10 +168,19 @@ The rules a host must keep, each learnt the hard way:
   and Old Clock, given its window's size back as part of a resize that never
   ended, went on drawing for the whole screen in a small window. Meanwhile
   the picture the program last drew is shown fitted to the growing (or
-  shrinking) content and centred, until the program draws at the new size
-  or a second has passed (`WineProgramWindow.drawnFor`); a view whose frame
-  changed shows its old frame fitted to its new size, not stretched over it,
-  until a frame of that size comes; a view covering the program's window
+  shrinking) content and centred, until a frame of the new size comes, even
+  before AppKit has finished the change, or a second has passed
+  (`WineProgramWindow.drawnFor`). On the way out, that's the part of it the
+  program's picture is in, its clip within the window kept to the picture
+  the launch names (`picturePart`), not the whole frame: Old Clock's
+  2560x1440 frame, bars and all, fitted to the shrinking window showed its
+  picture small with black around it. Meanwhile a view the program resizes
+  stays where its picture was drawn for till its first frame at the new
+  size (`View.placedFrame`): Old Clock's, moved to 640x480 with the old
+  frame still in it, showed small in the window's corner over the grey
+  surface for a second. Otherwise a view whose frame changed shows its old
+  frame fitted to its new size, not stretched over it, until a frame of
+  that size comes; a view covering the program's window
   hides the GDI surface beneath it; and the window is black where nothing is
   drawn. Old Clock's window grew white into its Space with its picture small
   in a corner, then showed it stretched over the screen, before it was
@@ -205,11 +229,19 @@ Two things the wrapp turns on for a game that draws through cnc-ddraw
 - `keepsPictureShape`: a window the player resizes keeps the shape the
   game gave it. cnc-ddraw fits its picture to the window, black around it
   (`maintas`), so any other shape only adds black. cnc-ddraw keeps its
-  window at least its game's size only in `WM_SIZING`, which the driver
-  doesn't send, so Old Clock's window could be dragged smaller and snapped
-  back once let go. A size the program puts back after a hand resize is
-  kept as the window's minimum from then on (`learnedMinimum`), so the
-  window stops there the next time.
+  window at least its game's size only in `WM_SIZING`, so each step of the
+  person's live resize is asked of the program, as the plain driver asks
+  (`windowWillResize` → `QUERY_RESIZE_SIZE` → `WM_SIZING`, the edge as
+  `WMSZ_*`), waiting up to 0.1 s for the answer (`askResizeSize`); a driver
+  that lets one go unanswered isn't asked again. AppKit calls
+  `windowWillResize` inside the main queue, which delivers every other
+  message only once it returns, so the receive thread keeps the answer for
+  the wait as well (`WineHostAnswers`): through the main queue, none could
+  ever arrive in time. Without it Old Clock's
+  window could be dragged smaller and snapped back once let go. A size the
+  program puts back after a hand resize is still kept as the window's
+  minimum from then on (`learnedMinimum`), for a driver that doesn't
+  answer.
 - `holdsCoveringWindows`: a window without a title bar covering its screen
   is held back until it stops covering it (or the game asks for
   fullscreen) and the game has drawn in it: a frame of a view in it, or, in
@@ -364,7 +396,9 @@ A game's covering window, which has no title bar of its own, is given one
 for its Space (`titledForSpace`): a title bar and close button over the
 content (`.fullSizeContentView`), added just before the move into the Space
 so the content never changes size and the program is told nothing, shown
-with the menu bar as any Space's is, and taken off again as it leaves. On
+with the menu bar as any Space's is, and taken off again as it leaves. It's
+invisible while the window moves into or out of its Space (transparent, no
+title or buttons), or it showed across the top of Iji's picture as it went. On
 its way in, the menu bar and the Dock are hidden until the pointer comes for
 them rather than hidden outright, as for a covering window outside a Space:
 AppKit carries the app's options into the Space, where, hidden outright, no

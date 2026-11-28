@@ -1,4 +1,27 @@
-/* SPDX-License-Identifier: LGPL-2.1-or-later
+/* SPDX-License-Identifier: LGPL-2.1-or-later OR MIT
+ *
+ * Copyright 2026 Callum Gare
+ *
+ * This header may be used under either licence. The MIT terms:
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the
+ * "Software"), to deal in the Software without restriction, including
+ * without limitation the rights to use, copy, modify, merge, publish,
+ * distribute, sublicense, and/or sell copies of the Software, and to permit
+ * persons to whom the Software is furnished to do so, subject to the
+ * following conditions: The above copyright notice and this permission
+ * notice shall be included in all copies or substantial portions of the
+ * Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
+ * NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+ * DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+ * USE OR OTHER DEALINGS IN THE SOFTWARE.
+ *
+ * Host apps compile this header in, so it's offered under MIT as well as
+ * Wine's LGPL (patch review decision, 2026-11-25).
  *
  * App-embedded Mac driver: host protocol wire format, version 1 (draft).
  * The design is docs/app-embedded-protocol.md; this file fixes the bytes,
@@ -92,6 +115,7 @@ enum {
     WMH_KIND_IME_RECT,                  /* struct wmh_ime_rect */
     WMH_KIND_QUIT_REPLY = 80,
     WMH_KIND_DRAG_DONE,                 /* struct wmh_drag_done: the answer to a drag */
+    WMH_KIND_RESIZE_SIZE_REPLY,         /* struct wmh_resize_size_reply: the answer to QUERY_RESIZE_SIZE */
 
     /* ---- host -> driver ---- */
     WMH_KIND_HELLO_REPLY = 1001,        /* PORTS: [0] send right to the host's port for this connection */
@@ -192,6 +216,11 @@ struct wmh_window_ref    { wmh_window_id window; uint32_t reserved; };  /* destr
  * window key without activating the app. */
 #define WMH_FOCUS_ACTIVATE 0x1u
 struct wmh_window_flags  { wmh_window_id window; uint32_t flags; };     /* features, state */
+/* window_frame: the window's whole content area, position and size. A host
+ * with Cocoa windows recomputes the origin from both on every frame
+ * (origin.y = primary display height - y - height): when only the size
+ * changes, keeping the old Cocoa origin keeps the bottom edge, not the top,
+ * and the window moves. */
 struct wmh_window_frame  { wmh_window_id window; uint32_t reserved; struct wmh_rect frame; };
 struct wmh_window_parent { wmh_window_id window; wmh_window_id parent; };
 
@@ -328,6 +357,12 @@ struct wmh_reply { uint32_t status; uint32_t reserved; };   /* then the reply st
 struct wmh_reply_rect  { struct wmh_rect rect; };           /* window_get_frame */
 struct wmh_reply_point { double x, y; };                    /* cursor_get */
 
+/* displays_get: the displays the host shows windows on, in the protocol's
+ * space. The first is the primary and must be at the origin; the driver
+ * gives Wine these as its monitors (frame, work area) and the frame's size
+ * as each one's current mode, and uses the real displays if the first
+ * isn't at the origin. A real screen with no display here is left out.
+ * The pixel sizes aren't used by the driver yet. */
 #define WMH_DISPLAYS_MAX 8u
 struct wmh_display {
     struct wmh_rect frame, work_area;
@@ -360,6 +395,11 @@ struct wmh_quit_reply { uint32_t quitting; uint32_t reserved; };
  *   input method called doCommandBySelector:, as with the plain driver.
  * - ime_rect: where the program shows its composition, in the protocol's
  *   space, for firstRectForCharacterRange: (candidate windows go below it).
+ *   Like a window's frame, it is in the virtual screen, not relative to a
+ *   window: the host maps it as it maps that window's picture before
+ *   returning it in Cocoa screen coordinates. For a window placed at its
+ *   protocol frame that is only the flip; a scaled window needs the
+ *   scaling too.
  * - ime_clear: the program closed its IME: discard the marked text
  *   ([inputContext discardMarkedText]) without sending anything.
  * The host's text input client keeps the marked text, its selection, and
@@ -448,8 +488,39 @@ enum {
     /* Questions the driver answers with messages, not a reply:
      * QUERY_MIN_MAX_INFO: send window_min_max (the program's WM_GETMINMAXINFO);
      * QUERY_RESIZE_START: the user is starting to resize or move the window
-     * (WM_ENTERSIZEMOVE; WINDOW_RESIZE_ENDED ends it); window_min_max follows. */
-    WMH_EV_QUERY_MIN_MAX_INFO = 50, WMH_EV_QUERY_RESIZE_START,
+     * (WM_ENTERSIZEMOVE; WINDOW_RESIZE_ENDED ends it); window_min_max follows;
+     * QUERY_RESIZE_SIZE: see below. */
+    WMH_EV_QUERY_MIN_MAX_INFO = 50, WMH_EV_QUERY_RESIZE_START, WMH_EV_QUERY_RESIZE_SIZE,
+};
+
+/* QUERY_RESIZE_SIZE: during a live resize, the size the user is dragging
+ * the window to, before the host applies it, as the plain driver asks in
+ * windowWillResize:toSize:. The event's header serial is nonzero; frame is
+ * the proposed content area (protocol space, as in window_frame) and flags
+ * the edge being dragged, as WM_SIZING's WMSZ_* (1 left, 2 right, 3 top,
+ * 4 top left, 5 top right, 6 bottom, 7 bottom left, 8 bottom right). The
+ * driver sends the program WM_SIZING, which may change the rect (to keep a
+ * minimum size or an aspect ratio, say), and answers with
+ * resize_size_reply carrying the serial and the frame to use: the
+ * program's, or the proposed one if the program left it alone. The host
+ * waits up to 0.1 s for it, as the plain driver waits for its own query,
+ * and uses the proposed frame if none comes; a reply that comes later
+ * carries an older serial, and is ignored. A host sends it only while
+ * the window is in a live resize (after QUERY_RESIZE_START) and not
+ * MAXIMIZED. */
+#define WMH_WMSZ_LEFT        1u
+#define WMH_WMSZ_RIGHT       2u
+#define WMH_WMSZ_TOP         3u
+#define WMH_WMSZ_TOPLEFT     4u
+#define WMH_WMSZ_TOPRIGHT    5u
+#define WMH_WMSZ_BOTTOM      6u
+#define WMH_WMSZ_BOTTOMLEFT  7u
+#define WMH_WMSZ_BOTTOMRIGHT 8u
+
+struct wmh_resize_size_reply {
+    uint32_t        serial;             /* the event's header serial */
+    uint32_t        reserved;
+    struct wmh_rect frame;              /* the content area to resize to */
 };
 
 /* WINDOW_FRAME_CHANGED flags */
@@ -478,7 +549,8 @@ struct wmh_event {
     double          scroll_x, scroll_y; /* in WHEEL_DELTA units, as the plain driver sends */
     /* frame changed, restore, quit */
     struct wmh_rect frame;
-    uint32_t        flags;              /* FRAME_CHANGED: WMH_FRAME_*; RESTORE_REQUESTED: 1 keep frame */
+    uint32_t        flags;              /* FRAME_CHANGED: WMH_FRAME_*; RESTORE_REQUESTED: 1 keep frame;
+                                         * QUERY_RESIZE_SIZE: WMH_WMSZ_* */
     uint32_t        reason;             /* APP_QUIT_REQUESTED: WMH_QUIT_REASON_* */
 };
 
@@ -507,6 +579,7 @@ WMH_ASSERT_SIZE(wmh_reply_displays, 8 + 8 * 72);
 WMH_ASSERT_SIZE(wmh_event, 104);
 WMH_ASSERT_SIZE(wmh_drag, 160);
 WMH_ASSERT_SIZE(wmh_drag_done, 16);
+WMH_ASSERT_SIZE(wmh_resize_size_reply, 40);
 #undef WMH_ASSERT_SIZE
 
 #endif /* WMH_PROTOCOL_H */

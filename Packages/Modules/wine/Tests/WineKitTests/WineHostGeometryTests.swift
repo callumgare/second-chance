@@ -16,6 +16,22 @@ struct WineHostGeometryTests {
         #expect(WineHostGeometry.cocoaRect(wmh_rect(x: 0, y: 0, width: 800, height: 600), primaryHeight: 1440).origin.y == 840)
     }
 
+    @Test("A live resize's edge is WM_SIZING's, from the sides that move")
+    func sizingEdge() {
+        func edge(_ width: Bool, _ height: Bool, left: Bool, top: Bool) -> UInt32 {
+            WineHostGeometry.sizingEdge(widthChanges: width, heightChanges: height, fromLeft: left, fromTop: top)
+        }
+        #expect(edge(true, false, left: true, top: false) == WMH_WMSZ_LEFT)
+        #expect(edge(true, false, left: false, top: true) == WMH_WMSZ_RIGHT)
+        #expect(edge(false, true, left: true, top: true) == WMH_WMSZ_TOP)
+        #expect(edge(false, true, left: false, top: false) == WMH_WMSZ_BOTTOM)
+        #expect(edge(true, true, left: true, top: true) == WMH_WMSZ_TOPLEFT)
+        #expect(edge(true, true, left: false, top: true) == WMH_WMSZ_TOPRIGHT)
+        #expect(edge(true, true, left: true, top: false) == WMH_WMSZ_BOTTOMLEFT)
+        #expect(edge(true, true, left: false, top: false) == WMH_WMSZ_BOTTOMRIGHT)
+        #expect(edge(false, false, left: false, top: false) == 0)
+    }
+
     @Test("A point is whole points, flipped; a confined one stays inside the rect")
     func points() {
         let point = WineHostGeometry.protocolPoint(NSPoint(x: 1280.6, y: 720.2), primaryHeight: 1440)

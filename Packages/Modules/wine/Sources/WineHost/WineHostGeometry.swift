@@ -53,6 +53,16 @@ nonisolated enum WineHostGeometry {
     /// Mac window does, the buttons the program lacks greyed: Wine's driver
     /// shows none for a caption without a system menu (Iji's). Close only
     /// asks the program, which decides, as Alt+F4 does for such a window.
+    /// The edge a live resize drags, as WM_SIZING's WMSZ_* (WMH_WMSZ_*):
+    /// from which sides move; 0 when neither does.
+    static func sizingEdge(widthChanges: Bool, heightChanges: Bool, fromLeft: Bool, fromTop: Bool) -> UInt32 {
+        let horizontal = widthChanges ? (fromLeft ? WMH_WMSZ_LEFT : WMH_WMSZ_RIGHT) : 0
+        let vertical = heightChanges ? (fromTop ? WMH_WMSZ_TOP : WMH_WMSZ_BOTTOM) : 0
+        // A corner is the sum of its two edges': top left 4, top right 5,
+        // bottom left 7, bottom right 8.
+        return horizontal + vertical
+    }
+
     static func styleMask(features: UInt32) -> NSWindow.StyleMask {
         var style: NSWindow.StyleMask = features & WMH_WF_TITLE_BAR != 0 ? [.titled, .closable] : .borderless
         if features & WMH_WF_MINIMIZE_BUTTON != 0 { style.insert(.miniaturizable) }
