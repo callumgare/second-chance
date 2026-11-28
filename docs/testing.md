@@ -1051,7 +1051,9 @@ made-with: { edition: "cd", program: "Game.exe", sha256: "…" }
 
 WrappPuppeteer copies each store's folder into the launch's own app support
 folder before it starts the wrapp (`Fixture.lay`), where the wrapp mounts the
-store. `made-with` names the program file a fixture was made with and its
+store. Fixtures travel in WrappPuppeteer's copy of `Bundles/`, never to
+players: Second Chance's build leaves them out of its own copy (its "Leave
+Test Fixtures Out" build phase). `made-with` names the program file a fixture was made with and its
 hash, so one made on the disc's build isn't taken on trust for Steam's
 patched one: check an edition loads it before naming it in `fixtures`.
 
