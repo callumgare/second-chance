@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "In the train's club car after the opening conversation, Charleena at her laptop by the bar"
+save-name: "SC TEST"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Game.exe", sha256: "1201b971c73e8d7dbf83fdcabb71ed8ab5e349a3c557d77432bdb140a7386f2f" }

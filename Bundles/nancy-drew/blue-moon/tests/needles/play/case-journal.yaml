@@ -1,0 +1,5 @@
+# The case journal, open over the club car: clicked on its close box at the
+# top right, back to the scene, whose MENU the journal greys out.
+kind: "screen"
+tags: ["acted"]
+click: { x: 0.958, y: 0.056 }

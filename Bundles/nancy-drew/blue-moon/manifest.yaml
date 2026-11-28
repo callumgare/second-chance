@@ -47,6 +47,13 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "./play"
+      tier: "play"
+      fixtures: { cd: "bar-car" }
+      parameters:
+        new-save-file: "SC TEST 2.SAV"
 
 notes:
   installer: "installshield"

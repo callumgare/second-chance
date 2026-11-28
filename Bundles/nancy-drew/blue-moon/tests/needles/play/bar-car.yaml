@@ -1,0 +1,7 @@
+# The train's club car with Charleena at her laptop by the bar, where the play
+# test's saved game is: clicked on the notebook on the bar, which opens the
+# case journal (case-journal.png). The scene's own hotspots (the paintings,
+# the papers on the bar) ignored clicks from the puppet.
+kind: "screen"
+tags: ["arrived"]
+click: { x: 0.5, y: 0.93 }

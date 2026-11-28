@@ -1,0 +1,7 @@
+# The nancy-drew module's needle of the same name, here as the bundle's own
+# scenario (tests/scenarios/play.yaml) gets none of the module's but the splash
+# screens'.
+kind: "text"
+tags: ["name-box"]
+text: { strings: ["Name Your Game"] }
+click: { x: 0.6, y: 2.0 }
