@@ -1,0 +1,6 @@
+# Nancy's room at Ca' Nascosta, facing the wardrobe, where the play test's
+# saved game is (scene s3553): clicked on the wardrobe, which steps up to
+# it (scene s3510).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.42, y: 0.49 }

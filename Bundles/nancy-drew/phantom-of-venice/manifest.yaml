@@ -50,6 +50,16 @@ tests:
     - disc: "cd/disc-1"  # a whole installed copy of the game sits beside its installer, a folder down
       installer: "setup.exe"
       files: ["ISSetup.dll", "Nancy Drew Central/", "The Phantom of Venice/", "VENAutoDisk1.exe", "autorun.inf", "ciftree/", "sound/", "video2/", "setup.exe", "setup.ini"]
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "bedroom" }
+      parameters:
+        log: "The Phantom of Venice/debug.LOG"
+        arrives: "LOADING SCENE s3553\\b"
+        acted: "LOADING SCENE s3510\\b"
+        new-save-file: "The Phantom of Venice/SC TEST 2.HiVenSave"
 
 notes:
   installer: "installshield"

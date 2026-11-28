@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Nancy's room at Ca' Nascosta just after she wakes there, facing the wardrobe"
+save-name: "SC TEST"
+scene: "s3553"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; PhantomOfVenice.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "PhantomOfVenice.exe", sha256: "922bc459860072a51ece6512445f9c0412fcb09a8af08fccb1e48dd32550ff6d" }
