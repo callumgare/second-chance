@@ -1,0 +1,5 @@
+# MAIN MENU in the box MENU opens, in the games from Tomb of the Lost Queen
+# on: back to the title menu, from which the game quits.
+kind: "text"
+tags: ["menu-main-menu"]
+text: { strings: ["MAIN MENU"], whole-line: true }

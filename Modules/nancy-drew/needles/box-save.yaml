@@ -1,0 +1,5 @@
+# The Save Game box's SAVE button, in the games from Tomb of the Lost Queen
+# on: the box is up, its name box ready to type into.
+kind: "text"
+tags: ["box-save"]
+text: { strings: ["SAVE"], whole-line: true }

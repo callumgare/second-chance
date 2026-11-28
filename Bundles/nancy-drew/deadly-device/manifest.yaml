@@ -53,7 +53,7 @@ tests:
   window: "fullscreen"
   runs:
     - id: "play"
-      scenario: "./play"
+      scenario: "nancy-drew/play-from-save-box"
       tier: "play"
       fixtures: { cd: "office" }
       parameters:

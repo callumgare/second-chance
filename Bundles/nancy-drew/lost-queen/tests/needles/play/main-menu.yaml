@@ -1,5 +1,0 @@
-# The menu's MAIN MENU, which asks whether to save first and goes back to
-# the title menu.
-kind: "text"
-tags: ["main-menu"]
-text: { strings: ["MAIN MENU"], whole-line: true }

@@ -1,4 +1,0 @@
-# The title menu's QUIT, which ends the game without asking.
-kind: "text"
-tags: ["quit"]
-text: { strings: ["QUIT"], whole-line: true }

@@ -1,4 +1,0 @@
-# The fixture's saved game in the Load Game box's list.
-kind: "text"
-tags: ["fixture-save"]
-text: { strings: ["SC TEST"] }

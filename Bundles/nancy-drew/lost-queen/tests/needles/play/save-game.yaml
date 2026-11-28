@@ -1,4 +1,0 @@
-# The menu's SAVE GAME (the Save Game box's title reads the same).
-kind: "text"
-tags: ["save-game"]
-text: { strings: ["SAVE GAME"], whole-line: true }

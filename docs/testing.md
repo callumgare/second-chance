@@ -1040,7 +1040,7 @@ for where it leads, saves again and sees the file written, then quits:
 | `play-from-save` | A bar below the picture with Load (a folder) and Save (a floppy) beside the red quit button; saves named in a box | White Wolf, Warnings at Waverly Academy |
 | `play-from-save-named` | A title menu whose Load & Save Game lists saves by name, with a "Name Your Game" box; MENU on the bar | Danger by Design |
 | `play-from-save-classic` | A title menu whose Load & Save Game has seven rows of Load and Save; MENU beside the picture | Treasure in the Royal Tower (ScummVM) |
-| the bundle's own (`./play`) | Anything else: Tomb of the Lost Queen's vertical MENU on the bar opening a box of SAVE GAME, LOAD GAME and MAIN MENU, its scenes logged by no line | Tomb of the Lost Queen |
+| `play-from-save-box` | A title menu with LOAD GAME; MENU down the side of the bar opening a box of SAVE GAME, LOAD GAME and MAIN MENU; scenes logged by no line | Tomb of the Lost Queen, The Deadly Device |
 
 The module's needles find what every game of an interface shares (the bar's
 buttons by the quit button beside them, `bar-load` and `bar-save`; the boxes'
@@ -1058,10 +1058,14 @@ what to do there:
   clicked where acting is. `play-from-save-named` takes `closes-after-act:
   true` and a `close-act` needle when acting opens something (a journal) to
   close before the menu.
-- **`play-from-save-classic`** goes by pictures: an `arrived` needle of the
+- **`play-from-save-classic`** and **`play-from-save-box`** go by pictures: an `arrived` needle of the
   saved scene, clicked where acting is, and an `acted` needle of where it
   leads, clicked on MENU. Its parameter `save-file` is the file saving in the
-  first row writes.
+  first row writes (`play-from-save-box`'s, `new-save-file`, the file a save
+  under the new name writes).
+
+A game none of these fit has a scenario of its own in its bundle
+(`tests/scenarios/play.yaml`, named `./play`), on the same lines.
 
 Leave the fixture's `.ini` without its `[SystemInfo]` section, which names the
 Mac it ran on, and keep its other settings as the build made them (an LCD

@@ -1,4 +1,0 @@
-# The Save Game box's SAVE button: the box is up, its name field selected.
-kind: "text"
-tags: ["save-box", "save-confirm"]
-text: { strings: ["SAVE"], whole-line: true }

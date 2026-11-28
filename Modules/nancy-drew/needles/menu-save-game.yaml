@@ -1,0 +1,6 @@
+# SAVE GAME in the box MENU opens, in the games from Tomb of the Lost Queen on.
+# The Save Game box's title reads the same, so its handler waits a while
+# before clicking it again.
+kind: "text"
+tags: ["menu-save-game"]
+text: { strings: ["SAVE GAME"], whole-line: true }

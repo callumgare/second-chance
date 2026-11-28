@@ -1,0 +1,5 @@
+# The title menu's LOAD GAME, in the games from Tomb of the Lost Queen on:
+# the line alone, not the menu box's own LOAD GAME.
+kind: "text"
+tags: ["title-load-game"]
+text: { strings: ["LOAD GAME"], whole-line: true }
