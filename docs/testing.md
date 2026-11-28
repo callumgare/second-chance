@@ -1084,6 +1084,21 @@ from the checkout, so an edit is tried in seconds plus the program's launch.
 It takes the screen, so run it in a slot. It says how each stage went, and
 fails with the stage the run failed at.
 
+**Checking needles needs no game.** `WrappPuppeteer --check-frames <program>
+<test-id> <frame.png|dir>…` says, for each saved frame (a puppet session's
+`shot`, a recording's frames), which of the test's tags it shows (each its
+handlers or goals wait for), how near the nearest `screen` needle is, and
+where each would be clicked, as a run finds them:
+
+```bash
+WP=DerivedData/Build/Products/Debug/WrappPuppeteer.app/Contents/MacOS/WrappPuppeteer
+$WP --check-frames waverly-academy play .run/puppet/slot-1/wa/shots/
+```
+
+A puppet session's shots show the fullscreen window's title bar, which a
+test's captures don't: crop it off a frame before making a `screen` needle of
+it (`sips -c <h> <w> --cropOffset <y> <x>`), then `--make-splash-reference`.
+
 ### Reading a run's result
 
 WrappPuppeteer writes what a run came to as JSON to the file `--result-file`

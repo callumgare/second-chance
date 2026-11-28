@@ -26,6 +26,7 @@ func printUsage() {
         WrappPuppeteer --analyze <screenshot-path>
         WrappPuppeteer --classify <game-slug> <frame.png|dir>...
         WrappPuppeteer --make-splash-reference <frame.png> <out.png>
+        WrappPuppeteer --check-frames <program> <test-id> <frame.png|dir>...
 
     Options:
         --max-runtime <s>      Fail, killing the wrapp, if the run is still going
@@ -59,6 +60,9 @@ func printUsage() {
         --make-splash-reference
                                Save a frame's picture, bars trimmed, as a splash
                                reference image (no launch)
+        --check-frames         Print which of a test's tags (its handlers' and
+                               goals') each frame shows, and where each would be
+                               clicked, as a run would find them (no launch)
         --help                 Show this help
 
     Exit codes:
@@ -75,6 +79,7 @@ var screenRecording: URL?
 var screenRecordingLimit: TimeInterval = 120
 var classifyArguments: [String]?
 var splashReferenceArguments: [String]?
+var checkFramesArguments: [String]?
 
 var i = 1
 while i < CommandLine.arguments.count {
@@ -148,6 +153,9 @@ while i < CommandLine.arguments.count {
         options.quitFromMenu = true
     case "--classify":
         classifyArguments = Array(CommandLine.arguments.dropFirst(i + 1))
+        i = CommandLine.arguments.count
+    case "--check-frames":
+        checkFramesArguments = Array(CommandLine.arguments.dropFirst(i + 1))
         i = CommandLine.arguments.count
     case "--make-splash-reference":
         splashReferenceArguments = Array(CommandLine.arguments.dropFirst(i + 1))
@@ -223,6 +231,59 @@ if let arguments = classifyArguments {
         print("\(name)\t\(verdict)\t\(nearest.screen.name)\t\(String(format: "%.3f", nearest.distance))\t\(frameColumn)")
     }
     exit(0)
+}
+
+// --check-frames mode: which of a test's tags each frame shows
+if let arguments = checkFramesArguments {
+    guard arguments.count >= 3 else {
+        fputs("Usage: --check-frames <program> <test-id> <frame.png|dir>...\n", stderr)
+        exit(1)
+    }
+    let program = arguments[0].contains("/") ? arguments[0] : "nancy-drew/" + arguments[0]
+    let manifestEditions: ProgramTest
+    do {
+        // Any edition with a fixture will do: the needles and scenario are the same.
+        let bundle = TestData.bundles.map { ExtraBundles.folder(of: program, shippedRoot: $0) }
+        let edition = try bundle.flatMap { try ProgramTest.runs(bundleFolder: $0).first { $0.id == arguments[1] }?.fixtures?.keys.sorted().first }
+        manifestEditions = try TestData.test(forProgram: program, run: arguments[1], edition: edition == "*" ? nil : edition)
+    } catch {
+        fputs("Couldn't read \(program)'s \(arguments[1]) test: \(error)\n", stderr)
+        exit(1)
+    }
+    let test = manifestEditions
+    let goalTags = test.scenario.stages.compactMap { stage -> String? in if case .seen(let tag) = stage.goal { tag } else { nil } }
+    let tags = Array(Set(test.scenario.handlers.map(\.when) + goalTags).subtracting(["blank"])).sorted()
+    let screens = Dictionary(uniqueKeysWithValues: tags.map { ($0, SplashScreen.screens(tagged: $0, in: test.needles)) })
+    let readNeedles = tags.filter { screens[$0]?.isEmpty != false }.flatMap { test.needles.tagged($0) }.filter { $0.spec.kind != .screen }
+    for frame in frameFiles(arguments.dropFirst(2)) {
+        print((frame as NSString).lastPathComponent)
+        guard let image = PictureFrameCheck.image(atPath: frame) else { print("  unreadable"); continue }
+        let fingerprint = ImageFingerprint(image: image)
+        for tag in tags {
+            guard let list = screens[tag], !list.isEmpty else { continue }
+            if let fingerprint, let match = SplashScreen.match(fingerprint, among: list) {
+                let point = match.clickFraction
+                print("  \(tag): screen \(match.screen.name) (distance \(String(format: "%.3f", match.distance))), click at \(String(format: "%.3f,%.3f", point.x, point.y)) of the window")
+            } else if let fingerprint, let nearest = SplashScreen.closest(fingerprint, among: list) {
+                print("  \(tag): -  nearest \(nearest.screen.name) at \(String(format: "%.3f", nearest.distance)) (a match is within \(SplashScreen.matchDistance))")
+            }
+        }
+        for (tag, found) in MainMenuScreen.analyze(screenshotPath: frame, needles: readNeedles).sorted(by: { $0.key < $1.key }) {
+            let point = found.clickPoint
+            print("  \(tag): \(found.needle.id), click at \(Int(point.x)),\(Int(point.y)) of \(image.width)x\(image.height)")
+        }
+    }
+    exit(0)
+}
+
+/// Frames named, a folder's PNGs and JPEGs in order.
+func frameFiles(_ arguments: ArraySlice<String>) -> [String] {
+    arguments.flatMap { argument -> [String] in
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: argument, isDirectory: &isDirectory), isDirectory.boolValue else { return [argument] }
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: argument)) ?? []
+        return files.filter { $0.hasSuffix(".png") || $0.hasSuffix(".jpg") }.sorted().map { (argument as NSString).appendingPathComponent($0) }
+    }
 }
 
 // --make-splash-reference mode: a frame's picture as a splash reference

@@ -69,6 +69,11 @@ public nonisolated struct ProgramTest: Sendable {
         return listed
     }
 
+    /// The runs of the bundle at `bundleFolder`, as `runs(of:)` lists them.
+    public static func runs(bundleFolder: URL) throws -> [Listed] {
+        runs(of: try Manifest.decode(YAML12.load(String(contentsOf: bundleFolder.appendingPathComponent("manifest.yaml"), encoding: .utf8))))
+    }
+
     /// The runs an integration run launches after a program's menu test,
     /// which every run launches: those in one of `tiers` (`all` for any),
     /// that can run in `edition` (docs/testing.md#tests-and-tiers).
