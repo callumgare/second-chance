@@ -54,6 +54,16 @@ tests:
     - disc: "cd/disc-1"
       installer: "Setup.exe"
       files: ["Alibi.ico", "Setup-1a.bin", "Setup-1b.bin", "Setup.exe", "autorun.inf"]
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "desk" }
+      parameters:
+        log: "Alibi in Ashes/Debug.LOG"
+        arrives: "LOADING SCENE Desk_SC\\b"
+        acted: "LOADING SCENE CaseFile_SC\\b"
+        new-save-file: "Alibi in Ashes/SC TEST 2.HiAshSave"
 
 notes:
   quirks:

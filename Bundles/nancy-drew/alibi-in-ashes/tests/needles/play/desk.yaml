@@ -1,0 +1,5 @@
+# Nancy's desk with the case file up, where the play test's saved game is
+# (Desk_SC): clicked on the case file, which opens it (CaseFile_SC).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.5, y: 0.51 }

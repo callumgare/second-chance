@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Nancy's desk before the case begins, the case file read and put up"
+save-name: "SC TEST"
+scene: "Desk_SC"
+made-by: "played by hand from a new game in a puppet session; Alibi.INI beside it turns on the game's debug log. Saved at the desk, as the note that starts the case didn't take a puppet session's clicks"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Alibi.exe", sha256: "f380be5d0c9daed0a8121e6e81fc5cc46434e5e6b4c227fe00599d981e1bacd0" }
