@@ -296,6 +296,107 @@ quit_from_menu() {
     sleep 4
 }
 
+# Frame checks (X1, X2): the slot's screen recorded at 60 frames a second
+# through a Space change (frames.swift, run in the slot), every frame the
+# window shows compared with its settled picture scaled to the window's size
+# there. They need ImageMagick and swiftc here, and put a backdrop
+# (backdrop.swift) under every window in the slot, as the slot's desktop is
+# black and so are the bars they look for.
+FRAMES=0
+FRAMES_DIR=
+if command -v magick >/dev/null && command -v swiftc >/dev/null; then
+    FRAMES_DIR=$(mktemp -d)
+    if swiftc -O "$HERE/backdrop.swift" -o "$FRAMES_DIR/pointer-checks-backdrop" >/dev/null 2>&1 &&
+        swiftc -O "$HERE/frames.swift" -o "$FRAMES_DIR/pointer-checks-frames" >/dev/null 2>&1 &&
+        screen-slots put "$SLOT" "$FRAMES_DIR/pointer-checks-backdrop" "$FRAMES_DIR/pointer-checks-frames" >/dev/null 2>&1; then
+        in_slot "pkill -x pointer-checks-backdrop; chmod +x ~/pointer-checks-backdrop ~/pointer-checks-frames" >/dev/null
+        screen-slots run "$SLOT" --no-project --detach -- sh -c 'exec ~/pointer-checks-backdrop' >/dev/null 2>&1
+        FRAMES=1
+    fi
+fi
+frames_end() {
+    ((FRAMES)) && in_slot "pkill -x pointer-checks-backdrop; rm -rf ~/pointer-checks-backdrop ~/pointer-checks-frames ~/pointer-checks-frames.d ~/pointer-checks-frames.tar" >/dev/null
+    # POINTER_CHECKS_KEEP_FRAMES=1 keeps the last capture's frames, to look at.
+    if [[ -n $FRAMES_DIR && -z ${POINTER_CHECKS_KEEP_FRAMES:-} ]]; then rm -rf "$FRAMES_DIR"; fi
+    [[ -n ${POINTER_CHECKS_KEEP_FRAMES:-} ]] && echo "frames kept in $FRAMES_DIR"
+}
+trap frames_end EXIT
+
+# frames_start <seconds>: the slot's screen recorded from now, in the
+# background; back once its first frame is in (the recorder's `started`
+# file), which took 1.3 s on a quiet Mac and longer under load.
+frames_start() {
+    ((FRAMES)) || return 0
+    in_slot "rm -rf ~/pointer-checks-frames.d ~/pointer-checks-frames.tar" >/dev/null
+    screen-slots run "$SLOT" --no-project --detach -- sh -c "exec ~/pointer-checks-frames $1 ~/pointer-checks-frames.d" >/dev/null 2>&1
+    local deadline=$((SECONDS + 30))
+    until in_slot "test -f ~/pointer-checks-frames.d/started && echo started" | grep -q started; do
+        ((SECONDS > deadline)) && break
+        sleep 0.2
+    done
+}
+
+# frames_check <label> <first|last> <limit>: once the capture has ended, every
+# frame where the window is on the desktop (not touching the screen's edges,
+# as the Space's own slide does) is within <limit> RMSE of the settled
+# picture, the capture's first or last frame's window, scaled to its size: a
+# picture shown smaller than the window with black around it (Old Clock out of
+# its Space) measured 0.18, a grey surface with the picture small in its corner
+# 0.72; fitted, 0.11 at most. Into a Space, AppKit cross-fades its snapshot of
+# the Space's window (bars at its sides) over the growing one: 0.12.
+frames_check() {
+    local label=$1 settled=$2 limit=$3 frames="$FRAMES_DIR/frames" worst=0 worst_frame= bad=0 n=0
+    if ((!FRAMES)); then
+        skip "$label" "no ImageMagick or swiftc here"
+        return
+    fi
+    local deadline=$((SECONDS + 30))
+    until in_slot "pgrep -U \$(id -u) -x pointer-checks-frames >/dev/null || echo done" | grep -q done; do
+        ((SECONDS > deadline)) && break
+        sleep 0.5
+    done
+    rm -rf "$frames" "$FRAMES_DIR/pointer-checks-frames.tar"
+    mkdir -p "$frames"
+    in_slot "rm -f ~/pointer-checks-frames.d/started; tar -cf ~/pointer-checks-frames.tar -C ~/pointer-checks-frames.d ." >/dev/null
+    if ! screen-slots get "$SLOT" pointer-checks-frames.tar --to "$FRAMES_DIR" >/dev/null 2>&1 ||
+        ! tar -xf "$FRAMES_DIR/pointer-checks-frames.tar" -C "$frames" || ! ls "$frames"/f*.png >/dev/null 2>&1; then
+        fail "$label" "no capture"
+        return
+    fi
+    # Below the menu bar, above the Dock, left of the desktop's icons; the
+    # backdrop's green is what isn't a window.
+    local crop=580x300+0+16 green="srgb(140,217,140)" title=8 ref="$FRAMES_DIR/settled.png" f w h x y W H X Y
+    box() { magick "$1" -crop "$crop" +repage -alpha set -fuzz 12% -transparent "$green" -format "%@" info: 2>/dev/null | tr 'x+' '  '; }
+    if [[ $settled == first ]]; then f=$(ls "$frames"/f*.png | head -1); else f=$(ls "$frames"/f*.png | tail -1); fi
+    read -r W H X Y <<<"$(box "$f")"
+    if [[ -z ${Y:-} ]] || ((X <= 0 || Y <= 0 || X + W >= 580 || Y + H >= 300)); then
+        fail "$label" "the window isn't on the desktop in the capture's $settled frame"
+        return
+    fi
+    # The settled content, below a title bar.
+    magick "$f" -crop "$crop" +repage -crop "${W}x$((H - title))+$X+$((Y + title))" +repage "$ref"
+    for f in "$frames"/f*.png; do
+        read -r w h x y <<<"$(box "$f")"
+        [[ -n ${y:-} ]] || continue
+        ((w >= 8 && h >= 8 && x > 0 && y > 0 && x + w < 580 && y + h < 300)) || continue
+        local t=$((title * h / H)) err
+        err=$(magick "$f" -crop "$crop" +repage -crop "${w}x$((h - t))+$x+$((y + t))" +repage \
+            \( "$ref" -resize "${w}x$((h - t))!" \) -metric RMSE -compare -format "%[distortion]" info: 2>/dev/null | awk '{ printf "%d", $1 * 1000 }')
+        n=$((n + 1))
+        if ((${err:-1000} > $(awk -v l="$limit" 'BEGIN { printf "%d", l * 1000 }'))); then
+            bad=$((bad + 1))
+            if ((err > worst)); then worst=$err worst_frame=$(basename "$f"); fi
+        fi
+    done
+    if ((n == 0)); then
+        fail "$label" "no frame showed the window on the desktop"
+    elif ((bad == 0)); then
+        pass "$label"
+    else
+        fail "$label" "$bad of $n frames off the settled picture, the worst $worst_frame by $(awk -v e="$worst" 'BEGIN { printf "%.3f", e / 1000 }')"
+    fi
+}
+
 echo "Starting $PROFILE"
 start
 
@@ -317,6 +418,27 @@ if ((WAITS_FOR_PICTURE)); then
     fi
 fi
 expect "N2: the game is in a fullscreen Space" "$(state)" 'native=1'
+
+# N6: the window that went into its Space showed first covering the screen,
+# not where the program put it on its way there: White Wolf's showed at the
+# emulated mode's 800x600 in the screen's corner, a black rectangle, before
+# it grew to cover the screen.
+spaced=$(launch_log 'asks for fullscreen: window [0-9]+ into' | sed -nE 's/.*window ([0-9]+) into.*/\1/p' | head -1)
+if ((!HOST_POINTER)); then
+    skip "N6: its window showed first covering the screen" "its windows are its own, not the host's"
+elif [[ -z $spaced ]]; then
+    fail "N6: its window showed first covering the screen" "no window went into a Space in the log"
+else
+    first=$(launch_log "window $spaced shown at " | head -1)
+    if grep -qF 'title bar true' <<<"$first"; then
+        # A window the game plays in first (cnc-ddraw's), into its Space as asked.
+        skip "N6: its window showed first covering the screen" "it showed in a window first"
+    elif grep -qF 'covering the screen true' <<<"$first"; then
+        pass "N6: its window showed first covering the screen"
+    else
+        fail "N6: its window showed first covering the screen" "${first##*WineHost] }"
+    fi
+fi
 
 # K1: left at its menu, key stays where it is: Iji's runner and the host
 # passed key between its 1×1 owner window and its game window 130 times a
@@ -390,6 +512,7 @@ rounds=3
 ((TOGGLES)) || { rounds=0; skip "S6, W1, F1: out of its Space and back" "⌃⌘F doesn't reach it from a slot"; }
 for ((round = 1; round <= rounds; round++)); do
     move 1280 720
+    ((round == 1)) && frames_start 6
     key ctrl+cmd+f
     if ! line=$(wait_state 'native=0' 20); then
         fail "S6: out of its Space ($round)" "$line"
@@ -397,6 +520,10 @@ for ((round = 1; round <= rounds; round++)); do
     fi
     pass "S6: out of its Space ($round)"
     sleep 1
+    # X1: out of its Space, the picture fitted to the window in every frame:
+    # Old Clock's showed small with black around it as the window shrank,
+    # then small in the corner of a grey surface till its first new frame.
+    ((round == 1)) && frames_check "X1: out of its Space, every frame the picture fitted to the window" last 0.15
     line=$(state)   # its size once the move out has finished
     read -r WW WH <<<"$(sed -nE 's/.*size=([0-9]+)x([0-9]+).*/\1 \2/p' <<<"$line")"
     if ((MEASURE_IN_WINDOW)); then
@@ -483,6 +610,7 @@ for ((round = 1; round <= rounds; round++)); do
         fi
     fi
     move 1280 720
+    ((round == 1)) && frames_start 6
     key ctrl+cmd+f
     if ! wait_state 'native=1' 20 >/dev/null; then
         fail "S6: back into its Space ($round)" "$(state)"
@@ -490,6 +618,8 @@ for ((round = 1; round <= rounds; round++)); do
     fi
     pass "S6: back into its Space ($round)"
     sleep 1
+    # X2: into its Space, the same while the window grows from where it was.
+    ((round == 1)) && frames_check "X2: into its Space, every frame the picture fitted to the window" first 0.25
     fitted_in_space_changes "P3: out and back into its Space, the picture fitted all the way ($round)" \
         "$(launch_log 'picture during a Space change' | tail -n +$((SPACE_CHANGES + 1)))"
     SPACE_CHANGES=$(launch_count 'picture during a Space change')

@@ -1219,7 +1219,10 @@ Flicker is never sampled from the picture: the checks count what causes it
 in the log. It checks, with the spec's names:
 
 - the game holds the pointer before any click (N1, cnc-ddraw), and is in a
-  Space (N2);
+  Space (N2), its window first shown covering the screen, not where the
+  program put it on its way there (N6, from the host's `shown at` line;
+  White Wolf's once showed as a black rectangle in the screen's corner
+  first); skipped for a window the game played in first (cnc-ddraw's);
 - the window waited for the game's picture, then went into its Space (N3,
   cnc-ddraw);
 - left at its menu, key stays where it is: at most 4 key changes in 10 s
@@ -1242,6 +1245,20 @@ in the log. It checks, with the spec's names:
   window's size puts it), free with the game's cursor over it and the arrow
   off it (S1); back in its Space, the text where it was (F1) and the
   pointer held again;
+- the first time out and back in, every frame of a 60 fps recording
+  (`Tools/pointer-checks/frames.swift`, run in the slot: ScreenCaptureKit,
+  a PNG for each frame that changed, and a sign once the first is in, which
+  the check waits on before acting, as starting took 1.3 s on a quiet Mac)
+  where the window is on the desktop is close to its settled picture scaled
+  to the window's size in that frame: within 0.15 RMSE of the recording's
+  last frame on the way out (X1), and 0.25 of its first on the way in (X2),
+  where AppKit cross-fades its snapshot of the Space's window over the
+  growing one (0.12). No picture smaller than the window with black around
+  it, nor a grey surface with the picture in its corner (Old Clock's, out of
+  its Space, measured 0.18 and 0.72; fitted, 0.11 at most). They need
+  ImageMagick and `swiftc` where the checks run (skipped without), and put a
+  green backdrop (`Tools/pointer-checks/backdrop.swift`) under every window
+  in the slot while they run, as the slot's desktop is as black as the bars;
 - the first time in a window: out of it by its bottom and right edges a
   little at a time, none of the program's warps carried out (P4); then
   dragged by its corner much smaller, much bigger and back, it keeps the
