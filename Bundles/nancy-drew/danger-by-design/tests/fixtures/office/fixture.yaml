@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Minette's office on the first day, after Heather's welcome, Heather at her desk"
+save-name: "SC TEST"
+scene: "3820"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Game.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Game.exe", sha256: "d290b61734d52a5468b6f3c4730bb1171d53d2d9f08c3730adadd366beda0e49" }

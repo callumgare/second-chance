@@ -46,6 +46,17 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save-named"
+      tier: "play"
+      fixtures: { cd: "office" }
+      parameters:
+        log: "Danger by Design/debug.LOG"
+        arrives: "LOADING SCENE 3820"
+        acted: "LOADING SCENE 7110"
+        closes-after-act: true
+        new-save-file: "Danger by Design/SC TEST 2.SAV"
 
 notes:
   installer: "installshield"

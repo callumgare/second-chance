@@ -1,0 +1,46 @@
+# Play a Nancy Drew game whose Load & Save screen lists saved games by name
+# with a box to name a new one (Danger by Design's generation) from a test's
+# saved game: load it from the title menu, see the game arrive in the scene
+# it was saved in, do one thing there and see what it leads to, save it again
+# under a new name from the MENU button and see the file written, then quit,
+# not saving again (docs/testing.md#tests-and-tiers). Where the game says which
+# scene it's in (a log beside its saves), the bundle's parameters name it; its
+# needles say what to click.
+timeout: 300
+parameters:
+  saves-store: "wine-documents"      # the store the game saves and logs in
+  log: ""                            # its log in that store (Game/debug.LOG)
+  arrives: ""                        # the line it logs on loading the save's scene
+  acted: ""                          # the line it logs on what acting leads to
+  closes-after-act: false            # acting opens something to close (the bundle's close-act needles) before the menu
+  new-save-name: "SC TEST 2"         # what the game's saved again as
+  new-save-file: ""                  # the file that saving writes, a glob in the store
+stages:
+  - id: "to-load"
+    until: { after: "open-load" }
+    handlers:
+      - { id: "open-load", when: "load-save-menu", do: ["click"] }
+      - include: "nancy-drew/splash-screens"
+  - id: "load"
+    until: { log: { store: "${saves-store}", path: "${log}", matches: "${arrives}" } }
+    handlers:
+      - { id: "choose-save", when: "fixture-save", once: true, do: ["click"] }
+      - { id: "confirm-load", when: "load-confirm", retry-after: 5, do: ["click"] }
+  - id: "act"
+    until: { log: { store: "${saves-store}", path: "${log}", matches: "${acted}" } }
+    handlers:
+      - { id: "act", when: "act", retry-after: 5, do: ["click"] }
+  - id: "save"
+    until: { file: { store: "${saves-store}", path: "${new-save-file}" } }
+    handlers:
+      - { id: "close-act", when: "close-act", if: "closes-after-act", retry-after: 5, do: ["click"] }
+      - { id: "open-menu", when: "menu", retry-after: 5, do: ["click"] }
+      - { id: "open-save", when: "load-save-menu", retry-after: 5, do: ["click"] }
+      - { id: "name-save", when: "name-box", once: true, do: ["click", { key: "gap=60ms delete*16" }, { type: "${new-save-name}" }] }
+      - { id: "confirm-save", when: "save-confirm", retry-after: 5, do: ["click"] }
+  - id: "quit"
+    handlers:
+      - { id: "open-menu", when: "menu", retry-after: 5, do: ["click"] }
+      # Quitting from play may ask whether to save first (not just after saving).
+      - { id: "quit", when: "quit", retry-after: 5, do: ["click", "expect-end"] }
+      - { id: "dont-save", when: "exit-no-save", repeat-where-last-seen: 3, do: ["click", "expect-end"] }

@@ -30,7 +30,8 @@ struct ProgramTestTests {
                 let goalTags = test.scenario.stages.compactMap { stage -> String? in
                     if case .seen(let tag) = stage.goal { tag } else { nil }
                 }
-                for tag in test.scenario.handlers.map(\.when) + goalTags where tag != "blank" {
+                let on = test.scenario.handlers.filter { $0.applies(with: test.scenario.parameters) }
+                for tag in on.map(\.when) + goalTags where tag != "blank" {
                     #expect(!test.needles.tagged(tag).isEmpty, "\(slug) \(run.id): nothing is tagged \(tag)")
                 }
             }

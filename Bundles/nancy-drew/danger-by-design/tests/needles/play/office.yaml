@@ -1,0 +1,6 @@
+# Minette's office with Heather at her desk, where the play test's saved game
+# is (scene 3820): clicked on the notebook on the bar, which opens the case
+# journal (scene 7110).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.5, y: 0.93 }

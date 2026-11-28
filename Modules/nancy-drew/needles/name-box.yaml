@@ -1,0 +1,6 @@
+# The box a saved game's name is typed into, in the games whose Load & Save
+# screen asks "Name Your Game:": clicked below the question, in the box.
+kind: "text"
+tags: ["name-box"]
+text: { strings: ["Name Your Game"] }
+click: { x: 0.6, y: 2.0 }

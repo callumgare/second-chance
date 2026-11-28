@@ -219,8 +219,9 @@ extension ScenarioRunner {
     /// (a program's own menu, for one that ignores ⌘Q), a press at a time:
     /// between two, the `wait=` or `gap=` the keys give, or else until the
     /// screen changes; a held step is held by the helper.
-    /// `typing`: text into a box, which changes the picture too little to
-    /// wait on, so nothing is waited for but the gaps the keys give.
+    /// `typing`: text into a box, which, like keys with a `gap=` of their own,
+    /// changes the picture too little to wait on, so nothing is waited for
+    /// but the gaps the keys give.
     private func press(_ keys: String, handler: Scenario.Handler, typing: Bool = false) -> Step {
         let sequence: KeySequence
         do {
@@ -229,6 +230,9 @@ extension ScenarioRunner {
             session.forceQuit()
             return .finished("The scenario's keys \(keys) can't be pressed: \(error)")
         }
+        // Keys that give their own pace (`gap=`, or typing) change the picture
+        // too little to wait on: only their gaps are waited for.
+        let paced = typing || sequence.gapMilliseconds != nil
         var before: ImageFingerprint?
         var last: String?
         for press in sequence.presses() {
@@ -255,7 +259,7 @@ extension ScenarioRunner {
                     return .finished(notFound)
                 }
             }
-            if !typing {
+            if !paced {
                 logger.notice("  ✓ \(handler.id): found its \(handler.when), pressing \(pressing)...")
                 before = session.pictureProbe()
             }
@@ -265,7 +269,8 @@ extension ScenarioRunner {
             }
             last = pressing
         }
-        if let last, !typing { session.waitForChange(from: before, after: last) }
+        if let last, !paced { session.waitForChange(from: before, after: last) }
+        if paced { logger.notice("  ✓ \(handler.id): pressed \(keys)") }
         return .next
     }
 

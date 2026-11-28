@@ -1,0 +1,6 @@
+# The case journal, open over the scene: clicked on its close box, beyond
+# the end of its title.
+kind: "text"
+tags: ["close-act"]
+text: { strings: ["CASE JOURNAL"] }
+click: { x: 1.37, y: -0.2 }

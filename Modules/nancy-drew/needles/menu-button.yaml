@@ -1,0 +1,5 @@
+# The MENU button on the bar below the picture in the games that write it
+# there (Danger by Design's generation): the line "MENU" alone.
+kind: "text"
+tags: ["menu"]
+text: { strings: ["MENU"], whole-line: true }
