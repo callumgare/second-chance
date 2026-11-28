@@ -1,0 +1,9 @@
+# The poster on the piling by the walkway along the dock, a step on from the
+# toolbox, where clicking the arrow at the picture's left edge leads: clicked
+# on MENU, at the top of its oval (menu-oval.yaml says why).
+kind: "region"
+tags: ["acted"]
+click: { x: -5.76, y: 0.156 }
+region:
+  search: { x: 0.6133, y: 0, width: 0.293, height: 0.6 }
+  height-fraction: 0.4444

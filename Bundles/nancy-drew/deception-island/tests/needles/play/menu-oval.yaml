@@ -1,0 +1,10 @@
+# The MENU oval at the top of the frame's left side. Its letters run down the
+# oval, which OCR doesn't read, so the module's menu-button never finds it.
+# Clicked at the top of the M: the game takes clicks on MENU only in the
+# oval's upper part, though it shows the pointer as a hotspot over all of it.
+kind: "region"
+tags: ["menu"]
+click: { x: 0.367, y: 0.286 }
+region:
+  search: { x: 0.0844, y: 0, width: 0.1406, height: 0.3639 }
+  height-fraction: 0.1944

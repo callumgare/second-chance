@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "On the dock below Katie's houseboat by the open toolbox, just after Nancy arrives and finds the boat ransacked"
+save-name: "SC TEST"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Game.exe", sha256: "23dcb5cb072ec582c7acd3526074539935a79f48b970819678175c5a2ee79854" }

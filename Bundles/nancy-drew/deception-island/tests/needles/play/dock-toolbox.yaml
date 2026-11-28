@@ -1,0 +1,11 @@
+# The open wooden toolbox on the dock below Katie's houseboat, where the play
+# test's saved game is, facing the stairs up to the boardwalk: clicked on the
+# arrow at the picture's left edge, which steps Nancy along the dock to the
+# walkway by the poster (dock-poster.png). A region needle, as the other
+# named-menu games without a scene log use.
+kind: "region"
+tags: ["arrived"]
+click: { x: -0.914, y: 0.625 }
+region:
+  search: { x: 0.3609, y: 0.0597, width: 0.4734, height: 0.4778 }
+  height-fraction: 0.2778
