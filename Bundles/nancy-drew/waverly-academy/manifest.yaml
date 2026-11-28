@@ -46,6 +46,16 @@ installed: # what a folder holding it already installed has: its disc's build ca
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "dorm-room" }
+      parameters:
+        log: "Warnings at Waverly Academy/Debug.LOG"
+        arrives: "LOADING SCENE s2002\\b"
+        acted: "LOADING SCENE s2007\\b"
+        new-save-file: "Warnings at Waverly Academy/SC TEST 2.HiWacSave"
 
 notes:
   quirks:

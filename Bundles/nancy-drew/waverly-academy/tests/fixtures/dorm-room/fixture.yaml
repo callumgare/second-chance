@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Nancy's dorm room on the first day, after meeting Corine, who's at her desk"
+save-name: "SC TEST"
+scene: "s2002"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Waverly.INI beside it turns on the game's debug log"
+made: "2026-11-28"
+made-with: { edition: "cd", program: "Waverly.exe", sha256: "1b173ffdd687720637a07da962872906c6e205a40637e42c6b4e58f53c70ec4f" }

@@ -1,0 +1,6 @@
+# Nancy's dorm room with Corine at her desk, where the play test's saved game
+# is (scene s2002): clicked on the left window, which shows it close up
+# (scene s2007).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.03, y: 0.43 }
