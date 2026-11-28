@@ -1,0 +1,6 @@
+# The hallway of Aunt Eloise's house, by the table with the mirror and her
+# note, where the play test's saved game is (scene s4100): clicked on the
+# table, which steps up to it (scene s4108).
+kind: "screen"
+tags: ["act"]
+click: { x: 0.73, y: 0.67 }

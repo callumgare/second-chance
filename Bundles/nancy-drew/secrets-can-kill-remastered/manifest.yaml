@@ -53,6 +53,16 @@ tests:
   window: "fullscreen"
   parameters:
     blank-start-takes-click: true # black for 5 s, then logo and title for 15 s; a click 1.5 s in brings the menu up
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save"
+      tier: "play"
+      fixtures: { cd: "hall-table" }
+      parameters:
+        log: "Secrets Can Kill REMASTERED/Debug.LOG"
+        arrives: "LOADING SCENE s4100\\b"
+        acted: "LOADING SCENE s4108\\b"
+        new-save-file: "Secrets Can Kill REMASTERED/SC TEST 2.HiSckSave"
   layouts: # the top level of real discs and installed copies, which its installed signs are checked against
     - disc: "cd/disc-1"
       installer: "setup.exe"

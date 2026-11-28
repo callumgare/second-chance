@@ -1,0 +1,8 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "The hallway of Aunt Eloise's house just after the opening letter, by the table with her note"
+save-name: "SC TEST"
+scene: "s4100"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session; Secrets.INI beside it turns on the game's debug log"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "Secrets.exe", sha256: "0e0688913a88c608aaebf52069b8fa1713c74c593ab39a2043c2aa73a12c39b0" }
