@@ -165,12 +165,13 @@ pointer_until() {
 }
 
 # text_at <text>: "<centre x> <centre y>" of the first line of the game's
-# picture holding it, in points within its window, as OCR reads it. A few
+# picture holding it, in any case (OCR reads Webmaster's "medium" as
+# "Medium"), in points within its window, as OCR reads it. A few
 # looks: OCR misses text over a moving background (Iji's menu) now and then.
 text_at() {
     local found try
     for try in 1 2 3 4 5 6 7 8; do
-        found=$(in_slot "./sc puppet text '$NAME'" | grep -F -- "$1" | head -1 |
+        found=$(in_slot "./sc puppet text '$NAME'" | grep -iF -- "$1" | head -1 |
             sed -nE 's/.*centre ([0-9]+),([0-9]+).*/\1 \2/p')
         [[ -n $found ]] && break
         sleep 1

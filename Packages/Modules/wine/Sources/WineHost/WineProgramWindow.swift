@@ -382,7 +382,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             // For the pointer checks: the picture stays fitted and centred.
             let content = contentView?.bounds.size ?? .zero, shown = pictureShown
             let at = "\(Int(shown.minX)),\(Int(shown.minY)) \(Int(shown.width))x\(Int(shown.height))"
-            logger.debug("[WineHost] \(connection.exeName) window \(id) picture during a Space change: content \(Int(content.width))x\(Int(content.height)), shown at \(at)")
+            let surface = surfaceLayer.frame, bounds = pictureLayer.bounds
+            let layers = "surface \(Int(surface.minX)),\(Int(surface.minY)) \(Int(surface.width))x\(Int(surface.height))"
+                + " in \(Int(bounds.width))x\(Int(bounds.height)) ×\(String(format: "%.3f", pictureLayer.affineTransform().a))"
+            let size = "\(Int(content.width))x\(Int(content.height))"
+            logger.debug("[WineHost] \(connection.exeName) window \(id) picture during a Space change: content \(size), shown at \(at) (\(layers))")
         }
         guard !styleMask.contains(.fullScreen), !scaledFullScreen, !scaledWindow, !leavingToScaledWindow else { return }
         // In a resize only when the program was told of one: the way out
@@ -447,13 +451,21 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
 
     /// Where the picture shows in the content (points, y up): the program's
     /// views shown, which are its picture where it has them, else its
-    /// surface.
+    /// surface, kept to the part the picture is in where the program names
+    /// one (`WineWindowHost.picturePart`): Webmaster's surface, its 640x480
+    /// stage as Wine scales it, reaches past its picture with black.
     var pictureShown: CGRect {
         guard let content = contentView?.layer else { return .zero }
         let shown = (pictureLayer.sublayers ?? []).filter { !$0.isHidden && $0.contents != nil }
         let views = shown.filter { $0 !== surfaceLayer }
-        return (views.isEmpty ? shown : views).reduce(CGRect.null) { $0.union(content.convert($1.frame, from: pictureLayer)) }
-            .intersection(content.bounds)
+        var rect = (views.isEmpty ? shown : views).reduce(CGRect.null) { $0.union(content.convert($1.frame, from: pictureLayer)) }
+        if let part = host.picturePart(of: self) {
+            let frame = driverFrame
+            let inLayer = CGRect(x: part.x - frame.x, y: frame.height - (part.y - frame.y) - part.height,
+                                 width: part.width, height: part.height)
+            rect = rect.intersection(content.convert(inLayer, from: pictureLayer))
+        }
+        return rect.intersection(content.bounds)
     }
 
     /// The point in the protocol's space the program is told of for a point
