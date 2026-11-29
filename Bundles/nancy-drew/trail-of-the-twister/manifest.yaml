@@ -55,7 +55,7 @@ tests:
     - id: "play"
       scenario: "nancy-drew/play-from-save"
       tier: "play"
-      fixtures: { cd: "farmhouse" }
+      fixtures: { cd: "farmhouse", her-mac: "farmhouse" }
       parameters:
         log: "Trail of the Twister/Debug.LOG"
         arrives: "LOADING SCENE s3520\\b"
