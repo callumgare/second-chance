@@ -602,6 +602,15 @@ for ((round = 1; round <= rounds; round++)); do
             # pointer is let go: the program's warps aren't carried out.
             cx=$((GX + GW / 2)) cy=$((GY + GH / 2)) right=$((GX + GW)) bottom=$((GY + GH))
             if ((HOST_POINTER)); then
+                # S1: the title bar is the window's, not the program's: the
+                # arrow, from off the window as from the picture (Iji's
+                # cursor was hidden there coming back down from above it).
+                pointer_at 60 $((SH * 9 / 10)) >/dev/null
+                expect "S1: in a window, its title bar from off it, the arrow" "$(pointer_at "$cx" $((GY + 12)))" \
+                    'held=0' 'under=other' 'cursor=arrow'
+                pointer_at "$cx" "$cy" >/dev/null
+                expect "S1: in a window, its title bar from the picture, the arrow" "$(pointer_at "$cx" $((GY + 12)))" \
+                    'held=0' 'under=other' 'cursor=arrow'
                 pointer_at "$cx" "$cy" >/dev/null
                 no_free_warps "P4: out by the bottom edge, the program doesn't move the pointer" \
                     "$cx" $((bottom - 30)) "$cx" $((bottom - 12)) "$cx" $((bottom - 3)) "$cx" $((bottom + 3)) \

@@ -1310,6 +1310,10 @@ public final class WineWindowHost {
             under = .edge
         } else if NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) != window.windowNumber {
             under = .other
+        } else if !fullScreen, !window.contentRect(forFrameRect: window.frame).contains(location) {
+            // A window's title bar is the window's, not the program's: the
+            // arrow. Back down onto it from above, Iji's hid the cursor.
+            under = .other
         } else {
             under = picture.contains(location) ? .picture : .window
         }

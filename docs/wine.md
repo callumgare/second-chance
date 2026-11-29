@@ -326,8 +326,12 @@ The host follows rules of its own for both (`PointerPolicy`, carried out by
 activation, clip or cursor):
 
 - **In a window** the pointer is free, to leave the window as any Mac
-  window's is. Over the window the program's cursor shows (cnc-ddraw's
-  hidden one, so its own drawn cursor shows), anywhere else the arrow. The
+  window's is. Over the window's content the program's cursor shows
+  (cnc-ddraw's hidden one, so its own drawn cursor shows), anywhere else,
+  its title bar included, the arrow: the host sets the cursor only when
+  what it decides changes, so a title bar counted as the program's showed
+  AppKit's arrow coming up from the picture but the hidden cursor coming
+  down onto it from above. The
   program is still told the pointer is inside its clip (`reportedPoint`), so
   its own cursor waits at the edge while the real one is outside.
 - **Fullscreen** (in a Space, or covering the screen), over the picture,
