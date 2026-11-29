@@ -3,6 +3,6 @@
 WRAPP="built-apps/Webmaster.app"
 READY_TEXT="medium"
 MARK_TEXT="medium"
-PICTURE=320,0,1920,1440
+PICTURE=4:3
 # No way out of its own: it quits from the app's menu.
 QUIT=

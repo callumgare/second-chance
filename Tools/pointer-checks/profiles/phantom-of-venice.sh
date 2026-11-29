@@ -4,7 +4,7 @@
 WRAPP="built-apps/Nancy Drew - The Phantom of Venice.app"
 READY_TEXT="DETECTIVE"
 MARK_TEXT="DETECTIVE"
-PICTURE=320,0,1920,1440
+PICTURE=4:3
 # The red Exit in the corner of its desk.
 QUIT="click --needle Modules/nancy-drew/needles/quit-button.yaml"
 # Its covering window is given a title bar in its Space.

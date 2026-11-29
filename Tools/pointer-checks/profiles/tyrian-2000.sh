@@ -5,7 +5,7 @@ WRAPP="built-apps/Tyrian 2000.app"
 # Its setup screen, which shows first and stays.
 READY_TEXT="SETUP"
 MARK_TEXT="Sound Effects"
-PICTURE=320,0,1920,1440
+PICTURE=4:3
 HOST_POINTER=0
 # Its setup goes on into the game, not out: the app's Quit is checked.
 QUIT=

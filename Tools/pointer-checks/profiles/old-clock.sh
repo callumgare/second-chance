@@ -11,9 +11,10 @@ READY_TEXT="Exit Game"
 # MARK_TEXT: a line of text in its picture whose place is checked in the
 # Space and in a window.
 MARK_TEXT="Exit Game"
-# PICTURE: x,y,width,height of its picture in the Space, in the slot's
-# points, which is what the host holds the pointer to.
-PICTURE=320,0,1920,1440
+# PICTURE: its picture in the Space, which is what the host holds the
+# pointer to: a shape (4:3), centred at the screen's full height, or
+# x,y,width,height in the slot's points.
+PICTURE=4:3
 # HOLDS_BEFORE_CLICK: it holds the pointer before any click (cnc-ddraw's
 # lock); WAITS_FOR_PICTURE: its window waits for its picture before it's
 # shown.

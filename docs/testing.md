@@ -1195,8 +1195,13 @@ Tools/pointer-checks/pointer-checks.sh <slot> <runtime copy, from the slot's hom
 
 Each profile, `Tools/pointer-checks/profiles/<name>.sh`, names its wrapp,
 how the game reaches its Space, a line of text OCR finds in its picture,
-where the picture is in the Space and how it quits from its own menu
-(`old-clock.sh` explains each). There is one for each kind of game:
+the picture's shape in the Space (4:3, centred at the screen's full height)
+and how it quits from its own menu (`old-clock.sh` explains each). Every
+position is worked out from the slot's main display, read from
+`screen-slots displays`, and the window list's screenshot pixels are turned
+into points by the desktop window's width, so any display size works: a
+slot's display follows the Mac's own, and is 1920x1080 on a Mac with no
+display attached. There is one for each kind of game:
 
 | Profile | Kind |
 | --- | --- |
@@ -1228,10 +1233,14 @@ in the log. It checks, with the spec's names:
 - left at its menu, key stays where it is: at most 4 key changes in 10 s
   (K1; Iji's runner and the host once passed key back and forth 130 times
   a second);
-- in its Space: held over the picture and the bars beside it (S2), free
-  with the arrow over the menu bar, and the title bar where the window has
-  one (S3), still free along the menu bar and down over a bar, held again
-  over the picture (S5); the hold set against the window's frame in its
+- in its Space: held over the picture and the bars beside it (S2); at the
+  top edge free with the game's cursor, the arrow only once the menu bar
+  and title bar show (the host's `menu bar and title bar shown` line comes
+  before its `cursor shown: arrow`), then free with the arrow over them and
+  the title bar where the window has one (S3); still free along the menu
+  bar and down over a bar, held again over the picture once the bars have
+  gone (S5); at the bottom edge, the way to the Dock, free with the game's
+  cursor (S4); the hold set against the window's frame in its
   Space (P1); and, moved about in the menu bar and the title bar once they
   show, none of the program's warps carried out while the pointer is free
   (P2);

@@ -18,7 +18,8 @@
 # A profile is profiles/<name>.sh beside this script: the wrapp, how to reach
 # the game in its Space, a line of text OCR finds in its picture, where its
 # picture is, and how it quits from its own menu. `all` runs every profile in
-# turn. The slot must be claimed by the caller, its display 2560x1440 points,
+# turn. The slot must be claimed by the caller (any display size: positions
+# are worked out from its main display's points),
 # and the checkout (a path from the slot's home) a runtime copy with the
 # wrapps built.
 #
@@ -66,7 +67,7 @@ READY_TEXT=
 FIRST_KEYS=
 SPACE_TEXT=
 MARK_TEXT=
-PICTURE=320,0,1920,1440
+PICTURE=4:3
 HOLDS_BEFORE_CLICK=0
 WAITS_FOR_PICTURE=0
 TITLE_BAR_IN_SPACE=0
@@ -78,7 +79,26 @@ QUIT=
 source "$HERE/profiles/$PROFILE.sh"
 WRAPP=${4:-$WRAPP}
 SPACE_TEXT=${SPACE_TEXT:-$READY_TEXT}
-IFS=, read -r PX PY PW PH <<<"$PICTURE"
+
+# The slot's main display, in points (SW x SH), its middle (CX, CY), and the
+# picture in the Space (PX PY PW PH): a shape, centred at the screen's full
+# height, or x,y,width,height.
+read -r SW SH <<<"$(screen-slots displays "$SLOT" --json 2>/dev/null | python3 -c '
+import json, sys
+main = next((d for d in json.load(sys.stdin) if d.get("isMain")), None)
+if main: print(main["points"]["width"], main["points"]["height"])')"
+if [[ -z ${SH:-} ]]; then
+    echo "Couldn't read $SLOT's display size" >&2
+    exit 1
+fi
+CX=$((SW / 2)) CY=$((SH / 2))
+if [[ $PICTURE == *:* ]]; then
+    IFS=: read -r aw ah <<<"$PICTURE"
+    PH=$SH PW=$((SH * aw / ah)) PY=0
+    PX=$(((SW - PW) / 2))
+else
+    IFS=, read -r PX PY PW PH <<<"$PICTURE"
+fi
 
 NAME=pointer-checks
 FAILED=0
@@ -127,6 +147,19 @@ pointer_at() {
         line=$(in_slot "./sc puppet status '$NAME' | grep '^pointer'")
         # A window that has only just appeared may not have seen the move.
         grep -qE "at=$1,$2( |$)" <<<"$line" && break
+    done
+    echo "$line"
+}
+
+# pointer_until <regex> <seconds>: the host's pointer line once it matches,
+# or the last one: for what the host decides once something else has
+# happened (the menu bar showing or going), not on the move itself.
+pointer_until() {
+    local deadline=$((SECONDS + $2)) line
+    while ((SECONDS < deadline)); do
+        line=$(in_slot "./sc puppet status '$NAME' | grep '^pointer'")
+        grep -qE -- "$1" <<<"$line" && break
+        sleep 0.5
     done
     echo "$line"
 }
@@ -191,14 +224,21 @@ launch_count() {
 }
 
 # game_window: "x y width height" of the game's window (its biggest), in the
-# slot's points, title bar and all.
+# slot's points, title bar and all. The window list is in the pixels of a
+# screenshot of the display, as wide as the widest window at its left edge
+# (the desktop's, in the list of every window).
 game_window() {
+    local shot
+    shot=$(screen-slots windows "$SLOT" --all --json 2>/dev/null | python3 -c '
+import json, sys
+print(max((w["width"] for w in json.load(sys.stdin).get("windows", []) if w["x"] == 0), default=0))')
     screen-slots windows "$SLOT" --json 2>/dev/null | python3 -c '
 import json, sys
+scale = int(sys.argv[1]) / int(sys.argv[2]) if int(sys.argv[2] or 0) else 2
 windows = json.load(sys.stdin).get("windows", [])
 if windows:
     w = max(windows, key=lambda w: w["width"] * w["height"])
-    print(w["x"] * 2, w["y"] * 2, w["width"] * 2, w["height"] * 2)'
+    print(*(round(w[k] * scale) for k in ("x", "y", "width", "height")))' "$SW" "${shot:-0}"
 }
 
 # no_free_warps <label> <x y>...: the pointer moved through the points, a
@@ -456,35 +496,47 @@ fi
 # is there only when the picture is narrower than the screen).
 HOLD="hold=$PX,$PY,$PW,$PH"
 if ((HOST_POINTER)); then
-expect "S2: over the picture, held to its sides, the game's cursor" "$(pointer_at 1280 720)" \
+expect "S2: over the picture, held to its sides, the game's cursor" "$(pointer_at $CX $CY)" \
     'held=1' "$HOLD" 'under=picture' 'cursor=program'
 if ((PX > 0)); then
-    expect "S2: over the bar beside it, still held" "$(pointer_at $((PX / 2)) 720)" 'held=1'
+    expect "S2: over the bar beside it, still held" "$(pointer_at $((PX / 2)) $CY)" 'held=1'
 fi
-expect "S3: over the menu bar, free, the arrow" "$(pointer_at 1280 0)" 'held=0' 'under=other' 'cursor=arrow'
+# S3: at the top edge free, the game's cursor still showing until the menu
+# bar and title bar show, then over them the arrow.
+shown=$(launch_count 'menu bar and title bar shown|cursor shown: arrow')
+expect "S3: at the top edge, free" "$(pointer_at $CX 0)" 'held=0' 'under=(edge|other)'
+expect "S3: once the menu bar shows, over it, the arrow" "$(pointer_until 'under=other' 5)" \
+    'held=0' 'under=other' 'cursor=arrow'
+first=$(launch_log 'menu bar and title bar shown|cursor shown: arrow' | tail -n +$((${shown:-0} + 1)) | head -1)
+expect "S3: the arrow only once the menu bar shows" "$first" 'menu bar and title bar shown'
 if ((TITLE_BAR_IN_SPACE)); then
-    expect "S3: over the title bar below it, free, the arrow" "$(pointer_at 1280 30)" 'held=0' 'under=other' 'cursor=arrow'
+    expect "S3: over the title bar below it, free, the arrow" "$(pointer_at $CX 30)" 'held=0' 'under=other' 'cursor=arrow'
 fi
 if ((PX > 0)); then
     # Along the menu bar to above the bar, then down it.
     expect "S3: along the menu bar, still free" "$(pointer_at $((PX / 2)) 0)" 'held=0' 'under=other'
-    expect "S5: down over a bar, still free" "$(pointer_at $((PX / 2)) 720)" 'held=0' 'cursor=arrow'
+    expect "S5: down over a bar, still free" "$(pointer_at $((PX / 2)) $CY)" 'held=0' 'cursor=arrow'
 fi
-expect "S5: over the picture again, held again" "$(pointer_at 1280 720)" 'held=1' 'under=picture' 'cursor=program'
+# Held again once the menu bar and title bar have gone.
+pointer_at $CX $CY >/dev/null
+expect "S5: over the picture again, held again" "$(pointer_until 'held=1' 5)" 'held=1' 'under=picture' 'cursor=program'
+# S4: at the bottom edge, the way to the Dock: free, the game's cursor.
+expect "S4: at the bottom edge, free, the game's cursor" "$(pointer_at $CX $((SH - 1)))" 'held=0' 'under=edge' 'cursor=program'
+pointer_at $CX $CY >/dev/null
 if ((PX > 0)); then
-    expect "S2: the right-hand bar, still held" "$(pointer_at $((2560 - PX / 2)) 720)" 'held=1'
+    expect "S2: the right-hand bar, still held" "$(pointer_at $((SW - PX / 2)) $CY)" 'held=1'
 fi
 # P1: the hold is set against the window's frame once it's in its Space.
 expect "P1: the hold set against the Space's frame" "$(launch_log 'confinement set' | tail -1)" \
-    'at 0,0 2560x1440' 'in Space true' 'changing false'
+    "at 0,0 ${SW}x$SH" 'in Space true' 'changing false'
 # P2: along the menu bar and the bars beside the picture, free, the
 # program's warps aren't carried out.
 # Up there and still while the menu bar and title bar come down, then
 # about in them.
-pointer_at 1280 0 >/dev/null
+pointer_at $CX 0 >/dev/null
 sleep 1
 no_free_warps "P2: along the menu bar, the program doesn't move the pointer" \
-    1280 4 1250 10 1200 16 1100 24 1000 30 900 36 800 44 600 50 $((PX / 2 + 10)) 12 $((PX / 2)) 6 $((PX / 2)) 2
+    $CX 4 $((CX - 30)) 10 $((CX - 80)) 16 1100 24 1000 30 900 36 800 44 600 50 $((PX / 2 + 10)) 12 $((PX / 2)) 6 $((PX / 2)) 2
 fi
 
 # P3: going into its Space, the picture stayed fitted to the window and
@@ -511,7 +563,7 @@ fi
 rounds=3
 ((TOGGLES)) || { rounds=0; skip "S6, W1, F1: out of its Space and back" "⌃⌘F doesn't reach it from a slot"; }
 for ((round = 1; round <= rounds; round++)); do
-    move 1280 720
+    move $CX $CY
     ((round == 1)) && frames_start 6
     key ctrl+cmd+f
     if ! line=$(wait_state 'native=0' 20); then
@@ -537,8 +589,8 @@ for ((round = 1; round <= rounds; round++)); do
         skip "W1: in a window, the picture scaled into it ($round)" "the window can't be pictured alone"
     fi
     if ((HOST_POINTER)); then
-        expect "S1: in a window, over it, free, the game's cursor ($round)" "$(pointer_at 1280 720)" 'held=0' 'mode=window' 'cursor=program'
-        expect "S1: in a window, off it, the arrow ($round)" "$(pointer_at 60 1300)" 'held=0' 'under=other' 'cursor=arrow'
+        expect "S1: in a window, over it, free, the game's cursor ($round)" "$(pointer_at $CX $CY)" 'held=0' 'mode=window' 'cursor=program'
+        expect "S1: in a window, off it, the arrow ($round)" "$(pointer_at 60 $((SH * 9 / 10)))" 'held=0' 'under=other' 'cursor=arrow'
     fi
     if ((round == 1)); then
         read -r GX GY GW GH <<<"$(game_window)"
@@ -609,7 +661,7 @@ for ((round = 1; round <= rounds; round++)); do
             fi
         fi
     fi
-    move 1280 720
+    move $CX $CY
     ((round == 1)) && frames_start 6
     key ctrl+cmd+f
     if ! wait_state 'native=1' 20 >/dev/null; then
@@ -625,7 +677,7 @@ for ((round = 1; round <= rounds; round++)); do
     SPACE_CHANGES=$(launch_count 'picture during a Space change')
     near "F1: in its Space, the picture fills the screen again ($round)" "$(text_at "$MARK_TEXT")" "$MX" "$MY" 30
     if ((HOST_POINTER)); then
-        expect "S6: held again over the picture ($round)" "$(pointer_at 1280 720)" 'held=1' 'mode=fullScreen' "$HOLD"
+        expect "S6: held again over the picture ($round)" "$(pointer_at $CX $CY)" 'held=1' 'mode=fullScreen' "$HOLD"
     fi
 done
 
@@ -647,7 +699,7 @@ fi
 echo "Starting $PROFILE again"
 start
 if ((TITLE_BAR_IN_SPACE)); then
-    move 1280 0
+    move $CX 0
     sleep 1
     screen-slots act --points --screenshot none "$SLOT" left-click 16 46 >/dev/null 2>&1
     sleep 1
@@ -658,12 +710,19 @@ if ((TITLE_BAR_IN_SPACE)); then
     else
         fail "N5: the close button asked, and Escape carried on" "$(host_log 'Close button' | tail -2)"
     fi
-    move 1280 0
+    move $CX 0
     sleep 1
     screen-slots act --points --screenshot none "$SLOT" left-click 16 46 >/dev/null 2>&1
     sleep 1
-    # The sheet's Quit, centred on the screen's top half (its title says Quit too).
-    screen-slots act --points --screenshot none "$SLOT" left-click 1338 774 >/dev/null 2>&1
+    # The sheet's Quit button: the line that's the word alone, as its title
+    # says Quit too.
+    read -r qx qy <<<"$(screen-slots text "$SLOT" --points --contains Quit --json 2>/dev/null | python3 -c '
+import json, sys
+for line in json.load(sys.stdin).get("lines", []):
+    if line["text"].strip() == "Quit":
+        print(*line["centre"])
+        break')"
+    screen-slots act --points --screenshot none "$SLOT" left-click "${qx:-$CX}" "${qy:-0}" >/dev/null 2>&1
     wait_ended 15
     log=$(host_log 'Close button: closing|Close button: pressing')
     if grep -qE 'Close button: (closing|pressing)' <<<"$log" && ended; then
@@ -688,7 +747,7 @@ if ((!TOGGLES)); then
 elif [[ -n $QUIT ]]; then
     echo "Starting $PROFILE a third time"
     start
-    move 1280 720
+    move $CX $CY
     key ctrl+cmd+f
     if wait_state 'native=0' 20 >/dev/null; then
         sleep 1

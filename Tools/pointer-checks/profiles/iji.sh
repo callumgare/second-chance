@@ -6,7 +6,7 @@ READY_TEXT="Enter"
 FIRST_KEYS="return"
 SPACE_TEXT="MAIN MENU"
 MARK_TEXT="MAIN MENU"
-PICTURE=320,0,1920,1440
+PICTURE=4:3
 # Up to its menu's Quit, then Yes.
 QUIT="key 'up return*2'"
 # Its covering window is given a title bar in its Space.

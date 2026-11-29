@@ -7,7 +7,7 @@ READY_TEXT=
 FIRST_KEYS="escape wait=4s escape"
 SPACE_TEXT="Are you sure"
 MARK_TEXT="Are you sure"
-PICTURE=320,0,1920,1440
+PICTURE=4:3
 HOST_POINTER=0
 QUIT="key y"
 # ⌃⌘F, ⌥Return and ⌘Return pressed from a slot leave it in its Space
