@@ -1,0 +1,9 @@
+# The four framed diplomas on the office's right-hand wall Nancy faces after
+# turning right from the map, where acting leads: clicked on MENU, at the
+# left of the frame, for the menu.
+kind: "region"
+tags: ["acted"]
+click: { x: -3.655, y: -0.091 }
+region:
+  search: { x: 0.4664, y: 0.0875, width: 0.3133, height: 0.4292 }
+  height-fraction: 0.2292

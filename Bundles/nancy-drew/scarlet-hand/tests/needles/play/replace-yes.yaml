@@ -1,0 +1,10 @@
+# YES in the box that asks "Are you sure you want to replace the existing
+# saved game?", which saving into a row that holds one brings up (the play
+# test saves over its fixture's row): clicked in its middle, which saves.
+# Tagged save-confirm so the module's confirm-save answers it; on Load & Save
+# Game itself the row's "Save" text is found instead, as a text needle wins.
+kind: "region"
+tags: ["save-confirm"]
+region:
+  search: { x: 0.2281, y: 0.4472, width: 0.3055, height: 0.2417 }
+  height-fraction: 0.0806

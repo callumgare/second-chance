@@ -1,0 +1,13 @@
+# The map of Mexico on the wall behind Joanna's desk in her office, where the
+# play test's saved game is: clicked at the picture's right edge, where the
+# pointer turns Nancy right to the framed diplomas (office-diplomas.png).
+# A region needle, not a screen one: Joanna moves about the office between
+# her microscope and the middle of the room, which a whole picture would see.
+# (Clicking her starts a conversation, where MENU does nothing, and the desk
+# ignores puppet clicks, so turning is the act.)
+kind: "region"
+tags: ["arrived"]
+click: { x: 2.741, y: 1.516 }
+region:
+  search: { x: 0.1266, y: 0.0597, width: 0.4109, height: 0.4153 }
+  height-fraction: 0.2153
