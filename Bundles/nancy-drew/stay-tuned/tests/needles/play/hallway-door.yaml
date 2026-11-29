@@ -1,0 +1,8 @@
+# The door with a wreath at the end of the hallway inside Mattie's house,
+# where acting leads: clicked on MENU, at the left of the frame, for the menu.
+kind: "region"
+tags: ["acted"]
+click: { x: -2.025, y: 0.108 }
+region:
+  search: { x: 0.3688, y: 0.025, width: 0.3563, height: 0.5611 }
+  height-fraction: 0.3611

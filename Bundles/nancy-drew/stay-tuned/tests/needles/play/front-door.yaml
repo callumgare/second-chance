@@ -1,0 +1,10 @@
+# The front of Mattie Jensen's house at 7226 Lexington Avenue, where the play
+# test's saved game is, just after the opening map: clicked on the front
+# door, which takes Nancy into the hallway (hallway-door.png). A region
+# needle, as in the other classic games.
+kind: "region"
+tags: ["arrived"]
+click: { x: 0.814, y: 0.386 }
+region:
+  search: { x: 0.2125, y: 0.0944, width: 0.5359, height: 0.5056 }
+  height-fraction: 0.3056

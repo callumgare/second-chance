@@ -1,0 +1,10 @@
+# Done at the foot of Load & Save Game. Saving here leaves the game on Load &
+# Save Game (later games go back to the scene), so the play test's quit stage
+# finds no MENU to click: this takes it back to the title menu, whose Exit
+# Game the module's quit then clicks. Tagged quit for that, and clicked in
+# its middle; nothing else shows it.
+kind: "region"
+tags: ["quit"]
+region:
+  search: { x: 0.3516, y: 0.7319, width: 0.293, height: 0.1792 }
+  height-fraction: 0.0597
