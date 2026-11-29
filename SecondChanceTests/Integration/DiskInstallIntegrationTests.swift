@@ -31,6 +31,7 @@ import Foundation
 @testable import SecondChance
 import GameCatalog
 import SecondChanceKit
+import WrappBuilder
 
 @Suite(
     "Disk install — per game",
@@ -54,9 +55,15 @@ struct DiskInstallIntegrationTests {
     // MARK: - Per-game parameterized test
 
     /// The selected games that were sold on disc: those whose bundle has a
-    /// `cd` edition (the free programs have none).
+    /// `cd` edition (the free programs have none). Asked of the manifest, not
+    /// by planning the edition: a bundle that can't be planned fails its
+    /// test, rather than leaving the run as though it had no disc.
     static let discGames: [GameInfo] = TestGameFilter.selectedGames.filter { game in
-        (try? ShippedBundles.plan(forGame: game.id, edition: "cd")) != nil
+        guard let resources = Bundle.main.resourceURL else { return true }
+        let folder = ShippedBundles.bundleFolder(ofGame: game.id, resources: resources)
+        guard let loader = try? ProgramBundleLoader(root: resources.appendingPathComponent("Bundles"), modules: nil),
+              case .success(let bundle) = loader.load(folder, anyFolder: true) else { return true }
+        return bundle.manifest.editions.contains { $0.id == "cd" }
     }
 
     @Test(
