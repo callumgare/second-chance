@@ -1,0 +1,12 @@
+# The telephone on its table at the left of Sally's living room, where the
+# play test's saved game is, facing the kitchen and the front door: clicked at
+# the picture's right edge, where the pointer turns Nancy right to the stairs
+# (stairs.png). A region needle, as in the other classic games; the phone
+# itself shows the hotspot pointer but ignores puppet clicks, so turning is
+# the act.
+kind: "region"
+tags: ["arrived"]
+click: { x: 3.568, y: 0.3 }
+region:
+  search: { x: 0.0875, y: 0.2333, width: 0.3719, height: 0.4778 }
+  height-fraction: 0.2778

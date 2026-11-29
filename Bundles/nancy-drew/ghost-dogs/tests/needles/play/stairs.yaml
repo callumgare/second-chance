@@ -1,0 +1,9 @@
+# The staircase at the right of Sally's living room Nancy faces after turning
+# right from the telephone, where acting leads: clicked on MENU, at the left
+# of the frame, for the menu.
+kind: "region"
+tags: ["acted"]
+click: { x: -3.985, y: -0.281 }
+region:
+  search: { x: 0.5797, y: 0.1361, width: 0.3328, height: 0.5472 }
+  height-fraction: 0.3472
