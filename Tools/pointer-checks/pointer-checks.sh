@@ -167,7 +167,7 @@ pointer_until() {
 # text_at <text>: "<centre x> <centre y>" of the first line of the game's
 # picture holding it, in any case (OCR reads Webmaster's "medium" as
 # "Medium"), in points within its window, as OCR reads it. A few
-# looks: OCR misses text over a moving background (Iji's menu) now and then.
+# looks, as a picture can be read while it's changing.
 text_at() {
     local found try
     for try in 1 2 3 4 5 6 7 8; do

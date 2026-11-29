@@ -308,23 +308,45 @@ enum Frames {
     /// pixels from the top left.
     ///
     /// Vision's current recogniser judges the page's orientation from all the
-    /// text it sees, and nothing overrides that. A picture full of glyph-like
-    /// shapes can tip it into reading every line upside down: on Iji's menu,
-    /// whose background rains T and ⊥, "MAIN MENU" came back as "ONEH NIHH",
-    /// or not at all, on two frames of five. Revision 2 reads upright text
-    /// only and read all five, but the current one is kept for its better
-    /// recognition elsewhere; such pictures should be rare.
+    /// text it sees, and nothing overrides that, the handler's orientation
+    /// included. A picture full of glyph-like shapes can tip it into reading
+    /// every line upside down: on Iji's menu, whose background rains T and ⊥,
+    /// "MAIN MENU" came back as "NNEW NIWW" on as many as two reads in three,
+    /// failing the pointer checks that look for it. Such a read is told by its
+    /// lines' corners, most of them running right to left, and the picture is
+    /// read again by revision 2, which reads upright text only (and read every
+    /// such frame), but is kept to these as it recognises less well
+    /// elsewhere. Reading the picture again turned half round was tried too:
+    /// Vision then read some frames upright, the wrong way up.
     static func text(in image: CGImage) throws -> [(text: String, box: CGRect)] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: image).perform([request])
+        var observations = try observations(in: image)
+        if isUpsideDown(observations) {
+            // VNRecognizeTextRequestRevision2, whose name macOS 15 deprecates
+            // in favour of revision 3, which is not the same recogniser.
+            observations = try Self.observations(in: image, revision: 2)
+        }
         let width = Double(image.width), height = Double(image.height)
-        return (request.results ?? []).compactMap { observation in
+        return observations.compactMap { observation in
             guard let best = observation.topCandidates(1).first else { return nil }
             let box = observation.boundingBox
             return (best.string, CGRect(x: box.minX * width, y: (1 - box.maxY) * height,
                                         width: box.width * width, height: box.height * height).integral)
         }
+    }
+
+    private static func observations(in image: CGImage, revision: Int? = nil) throws -> [VNRecognizedTextObservation] {
+        let request = VNRecognizeTextRequest()
+        if let revision { request.revision = revision }
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        return request.results ?? []
+    }
+
+    /// Most lines read right to left: the whole picture read upside down.
+    /// An upright read has a few such lines at most, shapes read sideways.
+    private static func isUpsideDown(_ observations: [VNRecognizedTextObservation]) -> Bool {
+        let reversed = observations.filter { $0.topLeft.x > $0.topRight.x }.count
+        return reversed * 2 > observations.count
     }
 }
