@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "By the hall table in Aunt Eloise's house, just after the opening"
+save-name: "the first row (nancy1.001)"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-30"
+made-with: { edition: "cd", program: "ScummVM 2026.4.0" }

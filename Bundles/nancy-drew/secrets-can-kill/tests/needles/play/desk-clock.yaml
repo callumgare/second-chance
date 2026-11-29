@@ -1,0 +1,8 @@
+# The close-up of the clock and Aunt Eloise's note on the hall table, where
+# acting leads: clicked on MENU, at the left of the frame, for the menu.
+kind: "region"
+tags: ["acted"]
+click: { x: -0.25, y: 0.225 }
+region:
+  search: { x: 0.1188, y: 0, width: 0.4656, height: 0.6972 }
+  height-fraction: 0.5556

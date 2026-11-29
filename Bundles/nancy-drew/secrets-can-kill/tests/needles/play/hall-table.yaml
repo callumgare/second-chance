@@ -1,0 +1,11 @@
+# The hall table with the clock, the lamp and the mirror in Aunt Eloise's
+# house, where the play test's saved game is, just after the opening: clicked
+# on Aunt Eloise's note on the table, which takes Nancy to a close-up of the
+# clock and the note (desk-clock.png). A region needle, as in the other
+# classic games.
+kind: "region"
+tags: ["arrived"]
+click: { x: 0.31, y: 0.786 }
+region:
+  search: { x: 0.2281, y: 0, width: 0.4266, height: 0.5306 }
+  height-fraction: 0.3889

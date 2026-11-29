@@ -37,6 +37,13 @@ installed: [] # ScummVM runs an installed copy's files as it runs the disc's, so
 tests:
   scenario: "nancy-drew/quit-from-menu"
   window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "nancy-drew/play-from-save-classic"
+      tier: "play"
+      fixtures: { cd: "hall-table" }
+      parameters:
+        save-file: "nancy1.001"
   layouts: # the top level of real discs and installed copies, which its installed signs are checked against
     - disc: "cd/disc-1"
       installer: "SETUP.EXE"
