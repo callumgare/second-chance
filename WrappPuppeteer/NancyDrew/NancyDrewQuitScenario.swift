@@ -969,7 +969,16 @@ struct NancyDrewQuitScenario {
                         guard !ended, found[handler.when] != nil else { continue }
                         switch runCheck(check, state: state, shotPath: shotPath, switchedAway: &switchedAway, gamePid: gamePid,
                                         app: app, context: context) {
-                        case .acted: memory[handler.id] = remembered; continue attemptLoop
+                        case .acted:
+                            // The menu is looked at again because the picture
+                            // may not have settled (framed wrongly, or coming
+                            // back from being switched away), so where its quit
+                            // was seen is forgotten: clicked there blind when a
+                            // look mid-change missed it, Waverly Academy's
+                            // quit then ignored every click.
+                            remembered.lastSeen = nil
+                            memory[handler.id] = remembered
+                            continue attemptLoop
                         case .waited: break
                         case .finished(let failure): return failure
                         }

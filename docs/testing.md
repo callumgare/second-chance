@@ -879,7 +879,9 @@ handlers:
 - **`retry-after`** is how long a screen still showing after its handler
   clicked it waits before another click; **`once`** runs a handler once;
   **`repeat-where-last-seen`** clicks where its needle was last found when
-  it isn't found this time, after that many seconds; **`if`** names a
+  it isn't found this time, after that many seconds, but not after a
+  `check` has sent the run to look again (the picture framed wrongly, or
+  just switched back to), when it must be found again; **`if`** names a
   parameter that must be set: `true`, or any value but `false` or nothing.
 - **Parameters** are the scenario's `parameters:`, which a bundle's
   `tests.parameters` set: Secrets Can Kill Remastered's
