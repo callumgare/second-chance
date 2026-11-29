@@ -54,7 +54,7 @@ tests:
     - id: "play"
       scenario: "nancy-drew/play-from-save-classic"
       tier: "play"
-      fixtures: { cd: "joanna-office" }
+      fixtures: { cd: "joanna-office", her-windows: "joanna-office" }
       parameters:
         save-file: "nancy6.001"
 
