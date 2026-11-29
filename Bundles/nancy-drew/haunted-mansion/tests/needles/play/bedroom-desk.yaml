@@ -1,0 +1,8 @@
+# The writing desk by the window in Nancy's room, where acting leads: clicked
+# on MENU, at the left of the frame, for the menu.
+kind: "region"
+tags: ["acted"]
+click: { x: -1.015, y: -0.011 }
+region:
+  search: { x: 0.3141, y: 0.0667, width: 0.4578, height: 0.45 }
+  height-fraction: 0.25

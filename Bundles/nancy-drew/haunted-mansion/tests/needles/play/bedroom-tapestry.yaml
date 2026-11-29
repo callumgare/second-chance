@@ -1,0 +1,10 @@
+# The red tapestry on the left wall of Nancy's room in the mansion, where the
+# play test's saved game is, facing the fireplace: clicked at the picture's
+# right edge, which takes Nancy to the writing desk by the window
+# (bedroom-desk.png). A region needle, as in the other classic games.
+kind: "region"
+tags: ["arrived"]
+click: { x: 3.95, y: 1.235 }
+region:
+  search: { x: 0.0875, y: 0.05, width: 0.3563, height: 0.3597 }
+  height-fraction: 0.1597

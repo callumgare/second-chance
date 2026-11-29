@@ -1,0 +1,7 @@
+# A test's saved game (docs/testing.md#fixtures).
+description: "Nancy's room in the mansion, facing the fireplace, just after the opening letter"
+save-name: "the first row (nancy3.001)"
+difficulty: "senior"
+made-by: "played by hand from a new game in a puppet session"
+made: "2026-11-29"
+made-with: { edition: "cd", program: "ScummVM 2026.4.0" }
