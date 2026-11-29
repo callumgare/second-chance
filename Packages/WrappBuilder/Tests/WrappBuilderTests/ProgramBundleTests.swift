@@ -37,13 +37,35 @@ nonisolated func shippedModules() throws -> [ModuleFolder] {
 
 struct ProgramBundleTests {
     @Test func everyBundleIsValid() throws {
-        let loader = try ProgramBundleLoader(root: bundlesRoot, modules: try shippedModules())
+        let loader = try ProgramBundleLoader(root: bundlesRoot, modules: try shippedModules(), checkTests: true)
         let folders = try loader.bundleFolders()
         #expect(folders.count >= 33)
         for folder in folders {
             if case .failure(let problems) = loader.load(folder) {
                 Issue.record("\(problems)")
             }
+        }
+    }
+
+    @Test("Second Chance's copy of a bundle, its test fixtures left out, still loads for a build")
+    func bundleWithoutItsFixturesLoads() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("bundles-\(UUID().uuidString)", isDirectory: true)
+        defer { try? files.removeItem(at: root) }
+        let folder = root.appendingPathComponent("nancy-drew/haunted-mansion", isDirectory: true)
+        try files.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try files.copyItem(at: bundlesRoot.appendingPathComponent("manifest.schema.json"), to: root.appendingPathComponent("manifest.schema.json"))
+        try files.copyItem(at: bundlesRoot.appendingPathComponent("nancy-drew/haunted-mansion"), to: folder)
+        try files.removeItem(at: folder.appendingPathComponent("tests/fixtures"))
+
+        let modules = try shippedModules()
+        if case .failure(let problems) = try ProgramBundleLoader(root: root, modules: modules).load(folder) {
+            Issue.record("\(problems)")
+        }
+        // Only a check of its tests misses the fixtures.
+        guard case .failure = try ProgramBundleLoader(root: root, modules: modules, checkTests: true).load(folder) else {
+            Issue.record("a check of the tests found nothing missing")
+            return
         }
     }
 

@@ -1026,7 +1026,9 @@ tests:
 - **Each launch starts as on a fresh Mac**, with only its fixture laid in, so
   one test never sees another's saves.
 - `sc bundle check` reads every run as a launch would: its scenario,
-  fragments and needles, and its fixture for each edition named.
+  fragments and needles, and its fixture for each edition named. Only the
+  check does (`ProgramBundleLoader`'s `checkTests`): loading a bundle for a
+  build leaves its tests alone, as Second Chance's copy has no fixtures.
 
 ### The Nancy Drew play tests
 

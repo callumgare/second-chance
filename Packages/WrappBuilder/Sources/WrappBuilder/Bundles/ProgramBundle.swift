@@ -41,12 +41,20 @@ public nonisolated final class ProgramBundleLoader {
     /// disc), as the shipped bundles were checked before they shipped.
     private let modules: [ModuleFolder]?
 
+    /// Whether loading also reads the bundles' tests: their scenarios,
+    /// fragments and fixtures. Only `sc bundle check` and lint ask: a build
+    /// never runs a test, and Second Chance's copy of the bundles has no
+    /// fixtures (`Leave Test Fixtures Out`), so checking them there would
+    /// turn down every bundle with a test that starts from a saved game.
+    private let checkTests: Bool
+
     /// A loader for the bundles under `root`, which holds
     /// `manifest.schema.json`, checking their Wrappfiles against `modules`,
-    /// or not at all when it is nil.
-    public init(root: URL, modules: [ModuleFolder]?) throws {
+    /// or not at all when it is nil, and with `checkTests` their tests too.
+    public init(root: URL, modules: [ModuleFolder]?, checkTests: Bool = false) throws {
         self.root = root
         self.modules = modules
+        self.checkTests = checkTests
         validator = try SchemaValidator()
         let schema = root.appendingPathComponent("manifest.schema.json")
         try validator.addSchema(Data(contentsOf: schema))
@@ -108,7 +116,7 @@ public nonisolated final class ProgramBundleLoader {
             messages += wrappfileProblems(manifest, in: folder, modules: modules)
             // Its tests' scenarios, fragments and fixtures, read as a run
             // would (docs/testing.md#tests-and-tiers).
-            if let modulesRoot = modules.first?.folder.deletingLastPathComponent(), manifest.tests != nil {
+            if checkTests, let modulesRoot = modules.first?.folder.deletingLastPathComponent(), manifest.tests != nil {
                 messages += ProgramTest.problems(bundleFolder: folder, manifest: manifest, modulesRoot: modulesRoot).map { "tests: \($0)" }
             }
         }

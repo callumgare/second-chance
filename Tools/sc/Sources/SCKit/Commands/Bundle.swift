@@ -89,7 +89,7 @@ struct BundleCheckCommand: AsyncParsableCommand {
 
     func run() async throws {
         let session = try Session.start(global)
-        let loader = try ProgramBundleLoader(root: session.repo.bundles, modules: try loadModules(session))
+        let loader = try ProgramBundleLoader(root: session.repo.bundles, modules: try loadModules(session), checkTests: true)
         let extras = ExtraBundles.folders()
         let folders = !paths.isEmpty ? paths.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
             : !extras.isEmpty ? extras
