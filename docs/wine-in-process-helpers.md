@@ -375,7 +375,19 @@ height is assumed, as macOS can change them. It keeps the clip the game
 asked for and decides again at each pointer move and each window entering
 or leaving a Space or becoming key: reaching the top lets the pointer go
 along the menu bar, and moving back down onto the game holds it again. The game is still
-told the pointer is inside its rect. [Cursor lock](#cursor-lock) counts a
+told the pointer is inside its rect.
+
+While the pointer is let go there, Wine's warps of it
+(`-setCursorPosition:`, the game's `SetCursorPos`) are left undone too.
+cnc-ddraw warps the pointer to its game's cursor on nearly every move while
+it has the mouse, so without this the pointer was put back onto the picture
+as soon as it left the screen's top row, and the menu bar and title bar
+could only be reached along that row. Nor are warps carried out while a
+drawing tablet moves the pointer (the move's subtype is a tablet point): a
+tablet puts the pointer under its pen, so a warp can't hold it, and the
+pointer flickered between the two. A tablet's pointer isn't held at the
+picture's sides either, as nothing holds it; the game's cursor waits at its
+edge until the pen comes back. [Cursor lock](#cursor-lock) counts a
 clip held off this way as cnc-ddraw's hold (`fullscreenCursorClipHeldOff`),
 or it would click for a lock it already has. It is armed with native
 fullscreen, and logs `the pointer is held where the game confines it only

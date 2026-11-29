@@ -47,11 +47,15 @@
 // Main thread only, as Wine's controller is.
 static IMP gStartClipping;
 static IMP gStopClipping;
+static IMP gSetCursorPosition;
 /// What the game asked for: whether it confines the pointer, and where.
 static BOOL gWanted;
 static CGRect gWantedRect;
 /// Whether this helper is calling Wine's own methods.
 static BOOL gPassing;
+/// Whether the last move came from a tablet, which places the pointer
+/// where its pen is: a warp can't hold it, and is undone by the next move.
+static BOOL gTabletMoves;
 
 static id controller(void) {
     Class controllerClass = NSClassFromString(@"WineApplicationController");
@@ -67,15 +71,22 @@ static BOOL wineClipping(id wine) {
     }
 }
 
+/// The key window, if it's fullscreen: in a Space, or covering its screen
+/// without a title bar.
+static NSWindow *fullscreenKeyWindow(void) {
+    NSWindow *window = NSApp.keyWindow;
+    NSScreen *screen = window.screen;
+    if (!window || !screen) return nil;
+    BOOL fullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0 ||
+        (!(window.styleMask & NSWindowStyleMaskTitled) && NSContainsRect(window.frame, screen.frame));
+    return fullscreen ? window : nil;
+}
+
 /// Whether Wine should hold the pointer now: the key window fullscreen, and
 /// the pointer over it, below its top edge.
 static BOOL clipNow(void) {
-    NSWindow *window = NSApp.keyWindow;
-    NSScreen *screen = window.screen;
-    if (!window || !screen) return NO;
-    BOOL fullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0 ||
-        (!(window.styleMask & NSWindowStyleMaskTitled) && NSContainsRect(window.frame, screen.frame));
-    if (!fullscreen) return NO;
+    NSWindow *window = fullscreenKeyWindow();
+    if (!window) return NO;
     NSPoint point = [NSEvent mouseLocation];
     if ([NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0] != window.windowNumber) return NO;
     return point.y < NSMaxY(window.frame) - 1;
@@ -120,6 +131,17 @@ static BOOL replacementStopClipping(id self, SEL _cmd) {
     return passStop(self);
 }
 
+/// Wine's warp of the pointer (the game's SetCursorPos), left undone while
+/// the pointer is let go in fullscreen. cnc-ddraw warps it to its game's
+/// cursor on nearly every move while it has the mouse, so over the menu bar
+/// or the Space's title bar the pointer was put back onto the picture as soon
+/// as it left the screen's top row. Nor from a tablet, whose next move puts
+/// the pointer back under the pen: the pointer flickered between the two.
+static BOOL replacementSetCursorPosition(id self, SEL _cmd, CGPoint position) {
+    if (gTabletMoves || (gWanted && fullscreenKeyWindow() && !clipNow())) return YES;
+    return ((BOOL (*)(id, SEL, CGPoint))gSetCursorPosition)(self, _cmd, position);
+}
+
 /// Called where cursor lock reads Wine's own clipping, as it reads it.
 int fullscreenCursorClipHeldOff(void) {
     id wine = controller();
@@ -140,9 +162,13 @@ static void fullscreenCursorClipInit(void) {
         }
         gStartClipping = replaceOwnMethod(controllerClass, @selector(startClippingCursor:), (IMP)replacementStartClipping);
         gStopClipping = replaceOwnMethod(controllerClass, @selector(stopClippingCursor), (IMP)replacementStopClipping);
+        if (classDefinesMethod(controllerClass, @selector(setCursorPosition:)))
+            gSetCursorPosition = replaceOwnMethod(controllerClass, @selector(setCursorPosition:),
+                                                  (IMP)replacementSetCursorPosition);
         NSEventMask moves = NSEventMaskMouseMoved | NSEventMaskLeftMouseDragged | NSEventMaskRightMouseDragged |
             NSEventMaskOtherMouseDragged;
         [NSEvent addLocalMonitorForEventsMatchingMask:moves handler:^NSEvent *(NSEvent *event) {
+            gTabletMoves = event.subtype == NSEventSubtypeTabletPoint;
             decide();
             return event;
         }];
