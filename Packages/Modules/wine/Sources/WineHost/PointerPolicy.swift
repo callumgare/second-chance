@@ -24,6 +24,10 @@ import CoreGraphics
 ///   cursor shows.
 /// - Once free, the bars beside the picture keep it free, with the arrow,
 ///   until it reaches the picture.
+/// - At the top or bottom edge, fullscreen, it's free with the program's
+///   cursor still showing: the arrow waits until the menu bar and title
+///   bar, or the Dock, show and the pointer is over them. The menu bar and
+///   title bar count as something else until they've gone again.
 /// - Nothing is held while the app is inactive or the program's window
 ///   isn't key, and the cursor is left to macOS.
 nonisolated struct PointerPolicy {
@@ -43,6 +47,10 @@ nonisolated struct PointerPolicy {
         /// Anything else: the menu bar, a Space's title bar, the Dock,
         /// another window, the desktop.
         case other
+        /// The window's top or bottom edge, fullscreen, where macOS shows
+        /// the menu bar and title bar, or the Dock, for a pointer pushed
+        /// against it (below a notch the window ends at the menu bar).
+        case edge
     }
 
     enum Cursor: Equatable {
@@ -88,6 +96,11 @@ nonisolated struct PointerPolicy {
         case .picture: held = true
         case .other: held = false
         case .window: break   // a bar: as it was
+        case .edge:
+            // Free, to push against the screen's edge, but the arrow waits
+            // for the menu bar or the Dock to show.
+            held = false
+            return Decision(hold: nil, cursor: .program)
         }
         guard held else { return Decision(hold: nil, cursor: .arrow) }
         // The picture's sides, the screen's whole height.

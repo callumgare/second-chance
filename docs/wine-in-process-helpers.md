@@ -386,8 +386,19 @@ could only be reached along that row. Nor are warps carried out while a
 drawing tablet moves the pointer (the move's subtype is a tablet point): a
 tablet puts the pointer under its pen, so a warp can't hold it, and the
 pointer flickered between the two. A tablet's pointer isn't held at the
-picture's sides either, as nothing holds it; the game's cursor waits at its
-edge until the pen comes back. [Cursor lock](#cursor-lock) counts a
+picture's sides either, as nothing holds it. Wine sends a move from where
+the pointer was, rather than where it is, whenever it seems stopped at the
+clip's edge, which a tablet's pointer only seems to be: moving the pen back
+from beyond the edge moved the game's cursor off it, until a later move put
+it back. So each tablet move sets Wine's `forceNextMouseMoveAbsolute`, and
+Wine sends where the pointer is, clamped to the clip: the game's cursor
+waits at its edge until the pen comes back.
+
+The menu bar and title bar a Space shows stay a while after the pointer
+leaves them, below them, so the pointer isn't held again until they've
+gone: AppKit's window holding the title bar in a Space slides onto the
+screen as both show and back above it as both hide, and its moves decide
+again, as the [window host](wine.md#the-pointer) does. [Cursor lock](#cursor-lock) counts a
 clip held off this way as cnc-ddraw's hold (`fullscreenCursorClipHeldOff`),
 or it would click for a lock it already has. It is armed with native
 fullscreen, and logs `the pointer is held where the game confines it only

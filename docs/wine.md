@@ -339,9 +339,22 @@ activation, clip or cursor):
   and the title bar's windows as soon as they show, so no bar's height is
   assumed) it's free and the arrow shows. Back over the picture, it's held again with the program's cursor.
   Once free, the bars beside the picture keep it free, with the arrow, until
-  it reaches the picture. The window's top edge counts as leaving: on a
-  notched display a Space's window ends below the notch, where the menu bar
-  is, and the hold can't reach past the window.
+  it reaches the picture.
+- **The screen's top and bottom edges,** fullscreen, free the pointer but
+  keep the program's cursor (`PointerPolicy.Under.edge`): macOS shows the
+  menu bar and title bar, or the Dock, only for a pointer pushed against
+  the screen's edge, which the hold would stop a row short of, and on a
+  notched display a Space's window ends below the notch, where the menu
+  bar is. The arrow waits until the bars or the Dock show and the pointer
+  is over them. The Dock keeps a window along the bottom whether it shows
+  or not, so the bottom row is an edge, not something else.
+- **While the menu bar and title bar show,** the pointer stays free with
+  the arrow, even below them: they stay a while after the pointer leaves
+  them, and it's held again only once they've gone. They're told by
+  AppKit's window holding the title bar in a Space
+  (`NSToolbarFullScreenWindow`), which slides onto the screen below the menu
+  bar as both show and back above it as both hide (`barsShown`), and its
+  moves decide again.
 - **Inactive, or the window not key,** nothing is held and the cursor is
   macOS's.
 - **The program's warps** (`SetCursorPos`) are carried out only while the
@@ -352,6 +365,13 @@ activation, clip or cursor):
   while the pointer was free, they put it back into Old Clock's window as it
   left by those edges, and back onto its picture from the menu bar. The
   first warp turned down in a run is logged at debug.
+- **A drawing tablet** puts the pointer under its pen, so nothing holds it:
+  not the confinement, not a warp, which the next move undoes (the pointer
+  flickered between the two). Its warps aren't carried out (a move whose
+  subtype is a tablet point, `tabletMoves`), and the program, told the
+  pointer is inside its clip, keeps its cursor at the edge until the pen
+  comes back. Wine's own fullscreen does the same
+  ([in-process helpers](wine-in-process-helpers.md#where-the-pointer-is-held)).
 
 A key window too small to show anything stands in for the program's biggest
 one shown (`WineWindowHost.shownWindow(standingInFor:)`): the pointer is

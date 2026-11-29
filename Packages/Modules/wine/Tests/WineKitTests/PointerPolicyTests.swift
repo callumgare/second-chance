@@ -50,6 +50,15 @@ struct PointerPolicyTests {
         #expect(policy.decide(Self.input(.picture)) == .init(hold: Self.sides, cursor: .program))
     }
 
+    @Test("At the top edge: free, the program's cursor still showing until the menu bar shows")
+    func topEdge() {
+        var policy = PointerPolicy()
+        _ = policy.decide(Self.input(.picture))
+        #expect(policy.decide(Self.input(.edge)) == .init(hold: nil, cursor: .program))
+        #expect(policy.decide(Self.input(.other)) == .init(hold: nil, cursor: .arrow))   // the bars show
+        #expect(policy.decide(Self.input(.picture)) == .init(hold: Self.sides, cursor: .program))   // and go
+    }
+
     @Test("Once free, a bar beside the picture keeps it free with the arrow until the picture")
     func barsStayFree() {
         var policy = PointerPolicy()

@@ -82,14 +82,29 @@ static NSWindow *fullscreenKeyWindow(void) {
     return fullscreen ? window : nil;
 }
 
+/// Whether a Space's menu bar and title bar are showing over `window`:
+/// AppKit's window holding the title bar in a Space, which slides down onto
+/// the screen below the menu bar as both show and back above it as both hide.
+/// They stay a while after the pointer leaves them, below them.
+static BOOL barsShown(NSWindow *window) {
+    NSScreen *screen = window.screen;
+    for (NSWindow *other in NSApp.windows) {
+        if (other == window || !other.isVisible || other.screen != screen ||
+            NSHeight(other.frame) >= NSHeight(screen.frame) / 4 ||
+            [NSStringFromClass([other class]) rangeOfString:@"FullScreen"].location == NSNotFound) continue;
+        return NSMaxY(other.frame) <= NSMaxY(screen.frame) + 0.5 && NSMinY(other.frame) < NSMaxY(screen.frame);
+    }
+    return NO;
+}
+
 /// Whether Wine should hold the pointer now: the key window fullscreen, and
-/// the pointer over it, below its top edge.
+/// the pointer over it, below its top edge, with the Space's bars gone.
 static BOOL clipNow(void) {
     NSWindow *window = fullscreenKeyWindow();
     if (!window) return NO;
     NSPoint point = [NSEvent mouseLocation];
     if ([NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:0] != window.windowNumber) return NO;
-    return point.y < NSMaxY(window.frame) - 1;
+    return point.y < NSMaxY(window.frame) - 1 && !barsShown(window);
 }
 
 static BOOL passStart(id wine, CGRect rect) {
@@ -142,6 +157,20 @@ static BOOL replacementSetCursorPosition(id self, SEL _cmd, CGPoint position) {
     return ((BOOL (*)(id, SEL, CGPoint))gSetCursorPosition)(self, _cmd, position);
 }
 
+/// Makes Wine send the game the next move as where the pointer is, clamped to
+/// the game's clip, rather than as a move from where it was. Wine sends a
+/// move from where it was whenever the pointer is at the clip's edge going
+/// outwards, as it would be stopped there; a tablet's pointer isn't, and
+/// moving back from beyond the edge moved the game's cursor off it, from the
+/// edge, until a later move put it back. A tablet's moves are all sent this
+/// way, so the game's cursor waits at the edge until the pen comes back.
+static void nextMoveAbsolute(void) {
+    id wine = controller();
+    Ivar ivar = wine ? class_getInstanceVariable(object_getClass(wine), "forceNextMouseMoveAbsolute") : NULL;
+    if (!ivar) return;
+    *(BOOL *)((char *)(__bridge void *)wine + ivar_getOffset(ivar)) = YES;
+}
+
 /// Called where cursor lock reads Wine's own clipping, as it reads it.
 int fullscreenCursorClipHeldOff(void) {
     id wine = controller();
@@ -170,12 +199,13 @@ static void fullscreenCursorClipInit(void) {
         [NSEvent addLocalMonitorForEventsMatchingMask:moves handler:^NSEvent *(NSEvent *event) {
             gTabletMoves = event.subtype == NSEventSubtypeTabletPoint;
             decide();
+            if (gTabletMoves) nextMoveAbsolute();
             return event;
         }];
         NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
         for (NSNotificationName name in @[NSWindowDidEnterFullScreenNotification, NSWindowDidExitFullScreenNotification,
                                           NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification,
-                                          NSApplicationDidBecomeActiveNotification]) {
+                                          NSApplicationDidBecomeActiveNotification, NSWindowDidMoveNotification]) {
             [center addObserverForName:name object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
                 decide();
             }];

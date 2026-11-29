@@ -206,6 +206,12 @@ public final class WineWindowHost {
                 }
             }
         }
+        // The title bar's window sliding back above the screen as a Space's
+        // bars hide, which holds the pointer again.
+        NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: nil, queue: .main) { [weak self] note in
+            guard let window = note.object as? NSWindow, NSStringFromClass(type(of: window)).contains("FullScreen") else { return }
+            MainActor.assumeIsolated { self?.decidePointer() }
+        }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             let resigned = name == NSApplication.didResignActiveNotification
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -1263,7 +1269,11 @@ public final class WineWindowHost {
     private func watchPointer() {
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         moveMonitor = NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] event in
-            MainActor.assumeIsolated { self?.decidePointer() }
+            let tablet = event.subtype == .tabletPoint
+            MainActor.assumeIsolated {
+                self?.tabletMoves = tablet
+                self?.decidePointer()
+            }
             return event
         }
     }
@@ -1286,18 +1296,26 @@ public final class WineWindowHost {
         if let clip, let named, clip.intersects(named) { held = clip.intersection(named) }
         let picture = held ?? window.contentRect(forFrameRect: window.frame)
         let fullScreen = isFullScreen(window, on: screen)
-        let under: PointerPolicy.Under
-        if NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) != window.windowNumber {
-            under = .other
-        } else if fullScreen, location.y >= window.frame.maxY - 1 {
+        var under: PointerPolicy.Under
+        if fullScreen, location.y >= window.frame.maxY - 1 {
             // The window's top edge, fullscreen, is the way to the menu bar:
             // on a notched display a Space's window ends below the notch,
             // where the menu bar is, and the window's confinement can't
             // reach past its own frame, so the pointer goes free here.
+            under = .edge
+        } else if fullScreen, location.y <= window.frame.minY + 1 {
+            // And its bottom edge the way to the Dock, which shows only for
+            // a pointer pushed against the screen's bottom; the Dock keeps a
+            // window there to show itself from, shown or not.
+            under = .edge
+        } else if NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) != window.windowNumber {
             under = .other
         } else {
             under = picture.contains(location) ? .picture : .window
         }
+        // The menu bar and title bar shown in a Space stay a while after the
+        // pointer leaves them, below them: it's held again once they've gone.
+        if fullScreen, under != .other, barsShown(over: window, on: screen) { under = .other }
         let input = PointerPolicy.Input(
             active: NSApp.isActive && (window.isKeyWindow || keyStandIn), mode: fullScreen ? .fullScreen : .window,
             clip: held, screen: screen.frame, under: under)
@@ -1315,6 +1333,27 @@ public final class WineWindowHost {
         apply(decision, in: window, cursorAgain: cursorAgain)
     }
 
+    /// Whether a Space's menu bar and title bar are showing over `window`:
+    /// AppKit's window holding the title bar in a Space, which slides down
+    /// onto the screen below the menu bar as both show and back above it as
+    /// both hide. The pointer is left free while they show, as they stay a
+    /// while after it leaves them.
+    private func barsShown(over window: NSWindow, on screen: NSScreen) -> Bool {
+        let bar = NSApp.windows.first { other in
+            other !== window && other.isVisible && other.screen == screen && other.frame.height < screen.frame.height / 4 &&
+                NSStringFromClass(type(of: other)).contains("FullScreen")
+        }
+        let shown = bar.map { $0.frame.maxY <= screen.frame.maxY + 0.5 && $0.frame.minY < screen.frame.maxY } ?? false
+        if shown != lastBarsShown {
+            lastBarsShown = shown
+            let frame = bar.map { "\(NSStringFromClass(type(of: $0))) at \(Int($0.frame.minY))–\(Int($0.frame.maxY))" } ?? "none"
+            logger.debug("[WineHost] menu bar and title bar \(shown ? "shown" : "hidden") (\(frame))")
+        }
+        return shown
+    }
+
+    private var lastBarsShown = false
+
     /// The window the program is giving key just now
     /// (`WineProgramWindow.focusForProgram`), as Wine's driver's
     /// `causing_becomeKeyWindow`: the key changes it causes aren't told back.
@@ -1323,6 +1362,11 @@ public final class WineWindowHost {
     /// Warps are being turned down (`warpsCarriedOut`), logged once a run.
     private var ignoringWarps = false
 
+    /// Whether the last move came from a drawing tablet, which puts the
+    /// pointer under its pen: a warp can't hold it, the next move undoing
+    /// it, and nor can the window's confinement.
+    private var tabletMoves = false
+
     /// Whether a program's warp of the pointer is carried out, as last
     /// decided: while the pointer is held to the picture, or, from a program
     /// that confines it nowhere, while it's over the program's window. Not
@@ -1330,9 +1374,10 @@ public final class WineWindowHost {
     /// on nearly every move, which stops short of the picture's right and
     /// bottom edges, so the pointer was put back into Old Clock's window
     /// whenever it left by those edges, and back onto its picture from the
-    /// menu bar.
+    /// menu bar. Nor while a drawing tablet moves it (`tabletMoves`): the
+    /// pointer flickered between the warp and the pen.
     private var warpsCarriedOut: Bool {
-        guard let input = lastPointerInput, input.active else { return false }
+        guard let input = lastPointerInput, input.active, !tabletMoves else { return false }
         if pointerHold != nil { return true }
         return input.mode == .window && clip == nil && input.under != .other
     }
