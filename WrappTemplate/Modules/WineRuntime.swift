@@ -178,6 +178,9 @@ final class WineRuntime: GameStarting {
             return
         }
         let host = WineWindowHost(service: service)
+        // A driver that turns event times into Wine's ticks as the plain one
+        // does is sent them on NSEvent's clock; any other, on its ticks' own.
+        host.timesOnTickClock = !(config.wine.engineHas?.contains(Wine.Has.hostEventTime) ?? false)
         // A DirectDraw game draws through cnc-ddraw, which fits its picture
         // to the window (maintas) and starts its window covering the screen.
         if config.launch.graphics == .directDraw {
@@ -211,7 +214,11 @@ final class WineRuntime: GameStarting {
         }
         host.onCloseRequested = { [weak self] window in self?.askBeforeClosing(window, host: host) }
         windowHost = host
-        if let socket = config.wineHostPuppet { WineHostPuppet.start(path: socket, host: host) }
+        if let socket = config.wineHostPuppet {
+            // A test: where the Mac's pointer can't be moved, the host's stands in.
+            host.drivenByPuppet = true
+            WineHostPuppet.start(path: socket, host: host)
+        }
         // Written once per prefix: a Wine run here starts the session before
         // Wine's desktop is pre-started, seconds on every launch.
         let exe = (config.gameExePath as NSString).lastPathComponent

@@ -318,10 +318,14 @@ game's biggest window's picture, which the wrapp captures of its own
 window with ScreenCaptureKit (a process may capture its own windows with no
 permission; the plan's capture from the shared picture wasn't needed) —
 on its display, cropped to it, once WindowServer has refused it alone, as it
-does Iji's game window, a child of GameMaker's 1×1 owner — and
+does Iji's game window, a child of GameMaker's 1×1 owner, and always for a
+window with a title bar of its own in a fullscreen Space, which macOS 15
+gives alone with its picture 44 points low — and
 hands it the clicks and keys, which go to Wine as the driver's events,
-never through the Mac's own pointer; in a scaled fullscreen both go through
-the scaling. If the game's windows turn out to be Wine's own after all (no
+never through the Mac's own pointer, with a pointer of the host's standing
+in for the Mac's
+([wine-in-process-helpers.md](wine-in-process-helpers.md#virtual-pointer));
+in a scaled fullscreen both go through the scaling. If the game's windows turn out to be Wine's own after all (no
 host answered), the helper gives puppet control back to them. `hello` names the
 wrapp as the window's process (`shownby=`), as for Basilisk II's Mac. An
 integration test runs a game this way whenever the bundle's Wine has the
@@ -459,6 +463,7 @@ AppKit's takes the title bar off).
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.22 build |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
+| [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our next 11.22 build (`host-event-time`) | The host sends its times on Wine's ticks' clock |
 
 ### WMI deadlock
 
@@ -568,6 +573,21 @@ overflows it. The helper can't put it right from outside. Wine's X11 driver
 sizes the surface to the display; a Mac driver fix that does the same makes
 White Wolf pass, and our builds have it (`gl-backing-raw-size`), so the
 Direct3D games run on them.
+
+### Host events hours old
+
+The protocol gives an event's time on `-[NSEvent timestamp]`'s clock, which
+stops while the Mac sleeps; Wine's ticks don't. The plain Mac driver turns
+one into the other (`-[WineApplicationController ticksForEventTime:]`), but
+the host mode of our 11.22 build 1 took the time as ticks as it was, so on a
+Mac that had slept since it started, every click, key and move the host
+sent reached the program as many hours old (`time … (11178720 ticks ago)`
+in a `+cursor` trace, on a laptop that had slept 3.1 hours). Back from being
+switched away from, a hosted Nancy Drew game ignored every click, as from
+before it had focus (2026-12-01); a Mac that never sleeps never showed it.
+Until the Wine has `host-event-time`, the host sends its times on the clock
+that goes on through sleep (`WineWindowHost.timesOnTickClock`), working the
+difference out for each event, so a sleep while a game runs is covered too.
 
 ### DXVK in a program's folder
 

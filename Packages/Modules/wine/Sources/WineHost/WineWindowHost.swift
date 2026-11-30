@@ -97,8 +97,63 @@ public final class WineWindowHost {
     private weak var leavingSpace: WineProgramWindow?
     /// Where the program shows an input method's composition (ime_rect).
     var imeRect: wmh_rect?
+    /// Whether the driver takes an event's time for Wine's ticks as it is
+    /// (a Wine without `host-event-time`): those count on while the Mac
+    /// sleeps, and `-[NSEvent timestamp]`'s clock doesn't, so the host's
+    /// times, sent on it, were as many hours old as the Mac had slept since
+    /// it started. A game took its input after switching back as from before
+    /// it lost focus, and ignored it: every click on a Nancy Drew game's Exit,
+    /// on a laptop that had slept 3 hours (2026-12-01).
+    public var timesOnTickClock = true
+
+    /// An event's time, from `-[NSEvent timestamp]`'s clock, as the driver
+    /// reads it.
+    func eventTime(_ timestamp: TimeInterval) -> TimeInterval {
+        guard timesOnTickClock else { return timestamp }
+        return timestamp + Self.continuousSeconds() - ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Now, as the driver reads an event's time.
+    var eventTimeNow: TimeInterval { eventTime(ProcessInfo.processInfo.systemUptime) }
+
+    /// Seconds since the Mac started, sleep included: the clock of Wine's ticks.
+    nonisolated static func continuousSeconds() -> TimeInterval {
+        var base = mach_timebase_info()
+        mach_timebase_info(&base)
+        return Double(mach_continuous_time()) * Double(base.numer) / Double(base.denom) / 1e9
+    }
+
     /// Where puppet control last put the program's pointer, in the protocol's space.
     private var postedPointer: (x: Double, y: Double)?
+    /// Puppet control drives the program (a test): set by the wrapp's
+    /// puppet control, never for players.
+    public var drivenByPuppet = false
+    /// Under puppet control, where the pointer is, in Cocoa's screen
+    /// points, as puppet control's moves and the program's warps put it:
+    /// its clicks never move the Mac's pointer, which in a background login
+    /// can't be moved at all. As the virtual pointer helper does for Wine's
+    /// own windows (docs/wine-in-process-helpers.md#virtual-pointer):
+    /// without it, the host told the program of the Mac's pointer, stuck at
+    /// the screen's corner, as the window got key back, and a cnc-ddraw game
+    /// took puppet control's clicks at its picture's corner. Nil for players.
+    private(set) var virtualPointer: NSPoint?
+    /// Where the Mac's pointer was last seen, once puppet control moved the
+    /// program's: AppKit reports it there though nothing moved it.
+    private var stuckPointer: NSPoint?
+    /// The pointer: the Mac's, or the virtual one standing in for it.
+    var pointerLocation: NSPoint { virtualPointer ?? NSEvent.mouseLocation }
+
+    /// Whether a move AppKit reports, at `location` in screen points, is
+    /// passed on: not where the Mac's pointer was last seen, which AppKit
+    /// reports again though nothing moved it. Anywhere else, someone moved
+    /// it (a viewer of the slot), and the virtual pointer follows.
+    func passesRealMove(at location: NSPoint) -> Bool {
+        guard let stuck = stuckPointer else { return true }
+        guard abs(location.x - stuck.x) > 1 || abs(location.y - stuck.y) > 1 else { return false }
+        stuckPointer = location
+        virtualPointer = location
+        return true
+    }
     /// Drags passed on, and the driver's answers by the drag's serial.
     private var dragSerial: UInt32 = 0
     private var dragAnswers: [UInt32: wmh_drag_done] = [:]
@@ -171,7 +226,7 @@ public final class WineWindowHost {
         defer { watchPointer() }
         service.onConnect = { [weak self] connection in
             self?.programs[connection.port] = Program(connection: connection)
-            Self.keyboardChanged(connection)
+            self?.keyboardChanged(connection)
         }
         service.onDisconnect = { [weak self] connection in self?.disconnected(connection) }
         service.onMessage = { [weak self] connection, message in self?.handle(message, from: connection) ?? false }
@@ -179,7 +234,7 @@ public final class WineWindowHost {
         // driver does from its own text input context.
         let inputSourceChanged = NSNotification.Name("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged")
         DistributedNotificationCenter.default().addObserver(forName: inputSourceChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.programs.values.forEach { Self.keyboardChanged($0.connection) } }
+            MainActor.assumeIsolated { self?.programs.values.forEach { self?.keyboardChanged($0.connection) } }
         }
         // Displays added, removed or rearranged: the programs that asked for
         // them ask again.
@@ -189,7 +244,7 @@ public final class WineWindowHost {
                 for program in self.programs.values where program.askedForDisplays {
                     var event = wmh_event()
                     event.type = UInt32(WMH_EV_DISPLAYS_CHANGED)
-                    event.time = ProcessInfo.processInfo.systemUptime
+                    event.time = self.eventTimeNow
                     program.connection.event(event)
                 }
             }
@@ -253,12 +308,20 @@ public final class WineWindowHost {
         var event = wmh_event()
         event.type = UInt32(WMH_EV_MOUSE_MOVED_ABSOLUTE)
         event.window = window.id
-        event.time = ProcessInfo.processInfo.systemUptime
+        event.time = eventTimeNow
         event.x = program.x
         event.y = program.y
         event.pressed = dragging ? 1 : 0
         window.connection.event(event)
         postedPointer = (event.x, event.y)
+        if drivenByPuppet {
+            if stuckPointer == nil {
+                let mac = NSEvent.mouseLocation
+                stuckPointer = mac
+                logger.notice("[WineHost] Puppet control moves the program's pointer: a pointer of the host's stands in for the Mac's, at \(Int(mac.x)),\(Int(mac.y))")
+            }
+            virtualPointer = window.screenPoint(forProgramPoint: (event.x, event.y))
+        }
     }
 
     /// A mouse button (0 the main one) down or up where the last posted
@@ -268,10 +331,10 @@ public final class WineWindowHost {
         var event = wmh_event()
         event.type = UInt32(WMH_EV_MOUSE_BUTTON)
         event.window = window.id
-        event.time = ProcessInfo.processInfo.systemUptime
+        event.time = eventTimeNow
         event.button = Int32(button)
         event.pressed = down ? 1 : 0
-        let point = postedPointer ?? reportedPoint(window.programPoint(forScreenPoint: NSEvent.mouseLocation))
+        let point = postedPointer ?? reportedPoint(window.programPoint(forScreenPoint: pointerLocation))
         event.x = point.x
         event.y = point.y
         window.connection.event(event)
@@ -289,7 +352,7 @@ public final class WineWindowHost {
         var event = wmh_event()
         event.type = UInt32(down ? WMH_EV_KEY_PRESS : WMH_EV_KEY_RELEASE)
         event.window = window.id
-        event.time = ProcessInfo.processInfo.systemUptime
+        event.time = eventTimeNow
         event.keycode = UInt32(code)
         event.modifiers = postedModifiers.reduce(0) { $0 | WineHostGeometry.modifierFlags(forKeyCode: $1) }
         window.connection.event(event)
@@ -1124,7 +1187,12 @@ public final class WineWindowHost {
             }
             ignoringWarps = false
             // Through the scaling, for a scaled fullscreen.
-            let target = WineHostGeometry.quartzPoint(window.screenPoint(forProgramPoint: (warp.x, warp.y)), primaryHeight: WineHostDisplays.quartzHeight)
+            let wanted = window.screenPoint(forProgramPoint: (warp.x, warp.y))
+            if stuckPointer != nil {
+                virtualPointer = wanted
+                return
+            }
+            let target = WineHostGeometry.quartzPoint(wanted, primaryHeight: WineHostDisplays.quartzHeight)
             let from = NSEvent.mouseLocation
             let held = pointerHold == nil ? "free" : "held"
             logger.debug("[WineHost] program warps the pointer to \(Int(target.x)),\(Int(target.y)) (Quartz) from \(Int(from.x)),\(Int(from.y)) (Cocoa), \(held)")
@@ -1196,14 +1264,14 @@ public final class WineWindowHost {
         // In the window, where the release has to be: the pointer if it's
         // there, else the middle.
         let frame = window.driverFrame
-        let pointer = reportedPoint(window.programPoint(forScreenPoint: NSEvent.mouseLocation))
+        let pointer = reportedPoint(window.programPoint(forScreenPoint: pointerLocation))
         let inside = WineHostGeometry.contains(frame, pointer)
         let point: (x: Double, y: Double) = inside ? pointer : (frame.x + floor(frame.width / 2), frame.y + floor(frame.height / 2))
         for pressed in [true, false] {
             var event = wmh_event()
             event.type = UInt32(WMH_EV_MOUSE_BUTTON)
             event.window = window.id
-            event.time = ProcessInfo.processInfo.systemUptime
+            event.time = eventTimeNow
             event.button = 2
             event.pressed = pressed ? 1 : 0
             event.x = point.x
@@ -1247,11 +1315,11 @@ public final class WineWindowHost {
 
     /// Tells the window's program where the pointer is now.
     func sendPointer(to window: WineProgramWindow) {
-        let point = reportedPoint(window.programPoint(forScreenPoint: NSEvent.mouseLocation))
+        let point = reportedPoint(window.programPoint(forScreenPoint: pointerLocation))
         var event = wmh_event()
         event.type = UInt32(WMH_EV_MOUSE_MOVED_ABSOLUTE)
         event.window = window.id
-        event.time = ProcessInfo.processInfo.systemUptime
+        event.time = eventTimeNow
         event.x = point.x
         event.y = point.y
         window.connection.event(event)
@@ -1287,7 +1355,7 @@ public final class WineWindowHost {
             apply(PointerPolicy.Decision(hold: nil, cursor: .leave), in: nil, cursorAgain: cursorAgain)
             return
         }
-        let location = NSEvent.mouseLocation
+        let location = pointerLocation
         // The program's clip, kept to its picture where the launch names
         // one: Phantom of Venice, back from being switched away from, clips
         // the pointer to the whole screen, bars and all.
@@ -1520,7 +1588,7 @@ public final class WineWindowHost {
             if current.image.size.width <= 1 { return "hidden" }
             return current.image.tiffRepresentation == NSCursor.arrow.image.tiffRepresentation ? "arrow" : "other"
         }()
-        let location = NSEvent.mouseLocation
+        let location = pointerLocation
         return "held=\(pointerPolicy.held ? 1 : 0) hold=\(hold) under=\(input.map { "\($0.under)" } ?? "none")"
             + " mode=\(input.map { "\($0.mode)" } ?? "none") active=\(input?.active == true ? 1 : 0)"
             + " cursor=\(shownCursor.map { "\($0)" } ?? "none") system=\(system) at=\(Int(location.x)),\(Int(location.y))"
@@ -1612,7 +1680,7 @@ public final class WineWindowHost {
         var event = wmh_event()
         event.type = UInt32(WMH_EV_QUERY_RESIZE_SIZE)
         event.window = window.id
-        event.time = ProcessInfo.processInfo.systemUptime
+        event.time = eventTimeNow
         event.frame = proposed
         event.flags = edge
         let kind = UInt32(WMH_KIND_RESIZE_SIZE_REPLY), pid = window.connection.pid
@@ -1640,10 +1708,10 @@ public final class WineWindowHost {
 
     // MARK: - Input methods
 
-    private static func keyboardChanged(_ connection: WineHostConnection) {
+    private func keyboardChanged(_ connection: WineHostConnection) {
         var event = wmh_event()
         event.type = UInt32(WMH_EV_KEYBOARD_CHANGED)
-        event.time = ProcessInfo.processInfo.systemUptime
+        event.time = eventTimeNow
         connection.event(event)
     }
 

@@ -172,8 +172,14 @@ nonisolated enum WineHostPuppet {
             let onDisplay = screen.map {
                 CGRect(x: content.minX - $0.frame.minX, y: $0.frame.maxY - content.maxY, width: content.width, height: content.height)
             }
+            // A window with a title bar of its own in a fullscreen Space is
+            // taken on its display too: macOS 15 gives it alone with its
+            // picture lower by the hidden title bar (44 points), and every
+            // click puppet control aimed from it missed (Shadow Ranch, its
+            // window titled once it had been switched away from).
+            let titledInSpace = window.styleMask.contains(.titled) && window.styleMask.contains(.fullScreen)
             return Target(number: CGWindowID(window.windowNumber), inWindow: inWindow, display: display, onDisplay: onDisplay,
-                          child: window.parent != nil)
+                          child: window.parent != nil, titledInSpace: titledInSpace)
         }
         guard let target else { return "error no window" }
         let result = Blocking.wait { () -> String in
@@ -197,7 +203,8 @@ nonisolated enum WineHostPuppet {
                 // display, so cropping it to the content in the window
                 // took the display's top left: Iji's game window, a child
                 // of GameMaker's hidden owner, in a window of its own.
-                if target.child || takenOnDisplay.withLock({ $0.contains(target.number) }), let taken = try await onDisplay() {
+                if target.child || target.titledInSpace || takenOnDisplay.withLock({ $0.contains(target.number) }),
+                   let taken = try await onDisplay() {
                     image = taken
                 } else {
                     do {
@@ -236,6 +243,8 @@ nonisolated enum WineHostPuppet {
         let onDisplay: CGRect?
         /// A child of another window (AppKit's), which is taken on its display.
         let child: Bool
+        /// A titled window in a fullscreen Space, which is taken on its display too.
+        let titledInSpace: Bool
     }
 
     /// One pixel a point of `rect`, without the cursor or a shadow.

@@ -351,7 +351,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         var event = wmh_event()
         event.type = UInt32(type)
         event.window = id
-        event.time = ProcessInfo.processInfo.systemUptime
+        event.time = host.eventTimeNow
         if let frame { event.frame = frame }
         event.flags = flags
         connection.event(event)
@@ -943,7 +943,7 @@ final class WineProgramView: NSView, NSTextInputClient {
         var out = wmh_event()
         out.type = UInt32(type)
         out.window = owner.id
-        out.time = event.timestamp
+        out.time = owner.host.eventTime(event.timestamp)
         out.modifiers = UInt32(truncatingIfNeeded: event.modifierFlags.rawValue)
         out.x = point.x
         out.y = point.y
@@ -960,6 +960,9 @@ final class WineProgramView: NSView, NSTextInputClient {
     }
 
     private func moved(_ event: NSEvent, dragging: Bool) {
+        // Not the stuck pointer of a background login, which AppKit reports
+        // after each warp (`WineWindowHost.virtualPointer`).
+        if let owner, !owner.host.passesRealMove(at: owner.convertPoint(toScreen: event.locationInWindow)) { return }
         guard var out = mouse(WMH_EV_MOUSE_MOVED_ABSOLUTE, event) else { return }
         out.pressed = dragging ? 1 : 0
         owner?.connection.event(out)
@@ -1079,7 +1082,7 @@ final class WineProgramView: NSView, NSTextInputClient {
         var out = wmh_event()
         out.type = UInt32(pressed ? WMH_EV_KEY_PRESS : WMH_EV_KEY_RELEASE)
         out.window = owner.id
-        out.time = event.timestamp
+        out.time = owner.host.eventTime(event.timestamp)
         out.keycode = UInt32(code)
         out.modifiers = UInt32(truncatingIfNeeded: event.modifierFlags.rawValue)
         owner.connection.event(out)
@@ -1115,7 +1118,7 @@ final class WineProgramView: NSView, NSTextInputClient {
             var out = wmh_event()
             out.type = UInt32(WMH_EV_KEY_RELEASE)
             out.window = owner.id
-            out.time = ProcessInfo.processInfo.systemUptime
+            out.time = owner.host.eventTimeNow
             out.keycode = UInt32(code)
             owner.connection.event(out)
         }
@@ -1124,9 +1127,9 @@ final class WineProgramView: NSView, NSTextInputClient {
             var out = wmh_event()
             out.type = UInt32(WMH_EV_MOUSE_BUTTON)
             out.window = owner.id
-            out.time = ProcessInfo.processInfo.systemUptime
+            out.time = owner.host.eventTimeNow
             out.button = Int32(number)
-            let point = owner.host.reportedPoint(owner.programPoint(forScreenPoint: NSEvent.mouseLocation))
+            let point = owner.host.reportedPoint(owner.programPoint(forScreenPoint: owner.host.pointerLocation))
             out.x = point.x
             out.y = point.y
             owner.connection.event(out)

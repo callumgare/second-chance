@@ -1456,6 +1456,24 @@ posts points instead (`virtualPointerNotePuppetMove`).
 
 It says `second-chance-helper[PuppetControl] notice: the pointer can't be moved
 in this login (it stays at 10,10); showing the game one that can` when it acts.
+A game whose windows the wrapp hosts ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own))
+gets its pointer from the host, not from `+[NSEvent mouseLocation]` in its own
+process, so the host stands in the same way (`WineWindowHost.virtualPointer`).
+Puppet control's clicks never move the Mac's pointer, on a console or in a
+background login, so from its first move the host keeps a pointer of its own:
+a move puppet control posts, or a warp of the program's, moves it (and the
+Mac's isn't warped); what the host tells the program of the pointer (as its
+window gets key, cursor lock's middle clicks, a button let go) is read from
+it; and a move AppKit reports where the Mac's pointer was last seen, though
+nothing moved it, isn't passed on, while one anywhere else is someone's and
+the pointer follows. Without it, a hosted cnc-ddraw game, told of the Mac's
+pointer stuck at the screen's corner as its window got key back, took puppet
+control's clicks on its Exit at its picture's top-left corner, for minutes on
+a loaded Mac (every Nancy Drew game Wine runs, in a macOS 15 Mac's slot,
+2026-12-01). The log says `[WineHost] Puppet control moves the program's
+pointer: a pointer of the host's stands in for the Mac's, at 10,1430` (Cocoa's points, from the bottom left) when it
+starts.
+
 Swapping a new `in_process_helpers.dylib` into a wrapp by hand, remove the old
 file first: written over in place, its cached code signature no longer
 matches, and dyld kills scummvm, which inserts it, at launch.

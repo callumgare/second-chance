@@ -78,6 +78,13 @@ nonisolated public struct Wine: Sendable {
         /// Its Mac driver can hand a program's windows to the app that
         /// started Wine (its host mode, docs/wine.md): `WineHostService`.
         public static let appEmbedded = "app-embedded"
+        /// Its host mode reads an event's time on `-[NSEvent timestamp]`'s
+        /// clock, as the protocol says, and turns it into Wine's ticks as the
+        /// plain driver does. Without it (11.22-macfixes.1), the driver
+        /// takes the time for Wine's ticks as it is, a clock that goes on
+        /// while the Mac sleeps, so the host sends times on that clock
+        /// (`WineWindowHost.timesOnTickClock`).
+        public static let hostEventTime = "host-event-time"
     }
 
     /// The in-process helpers, which a build's Wine executor lays into a
