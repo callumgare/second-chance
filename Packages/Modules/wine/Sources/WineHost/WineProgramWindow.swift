@@ -423,8 +423,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             let partBottom = drawn.height - (part.y - drawn.y) - part.height
             pictureLayer.setAffineTransform(.identity)
             pictureLayer.bounds = CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height)
-            pictureLayer.position = CGPoint(x: (content.bounds.width - part.width * scale) / 2 - partLeft * scale,
-                                            y: (content.bounds.height - part.height * scale) / 2 - partBottom * scale)
+            // Typed step by step: Xcode 26's compiler finds the division ambiguous in one.
+            let marginX: CGFloat = content.bounds.width - part.width * scale
+            let marginY: CGFloat = content.bounds.height - part.height * scale
+            pictureLayer.position = CGPoint(x: marginX / 2 - partLeft * scale, y: marginY / 2 - partBottom * scale)
             pictureLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
             pictureLayer.magnificationFilter = .linear
         } else if let source = scaledSource, source.width > 0, source.height > 0, driverFrame.width > 0, driverFrame.height > 0 {
@@ -435,8 +437,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             // source is centred in the content.
             let sourceLeft = source.x - driverFrame.x
             let sourceBottom = driverFrame.height - (source.y - driverFrame.y) - source.height
-            pictureLayer.position = CGPoint(x: (content.bounds.width - source.width * scale) / 2 - sourceLeft * scale,
-                                            y: (content.bounds.height - source.height * scale) / 2 - sourceBottom * scale)
+            // Typed step by step: Xcode 26's compiler finds the division ambiguous in one.
+            let marginX: CGFloat = content.bounds.width - source.width * scale
+            let marginY: CGFloat = content.bounds.height - source.height * scale
+            pictureLayer.position = CGPoint(x: marginX / 2 - sourceLeft * scale, y: marginY / 2 - sourceBottom * scale)
             pictureLayer.setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
             // As Basilisk II's Mac in the wrapp's window (MacScreenWindow):
             // sharp at a whole multiple of the screen's pixels, smoothed between.

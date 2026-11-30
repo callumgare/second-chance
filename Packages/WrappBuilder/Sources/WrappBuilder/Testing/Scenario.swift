@@ -210,17 +210,19 @@ public nonisolated struct Scenario: Sendable, Equatable {
                 throw ScenarioError(description: "\(place) has two handlers called \(handler.id)")
             }
             let isLast = index == written.count - 1
-            let goal = try stage.goal.map { try goal($0, parameters: resolved, in: place) } ?? (isLast ? .programEnds : nil)
-            guard let goal else {
+            let writtenGoal = try stage.goal.map { try goal($0, parameters: resolved, in: place) }
+            // Named apart from goal(_:parameters:in:), which a local of the
+            // same name hides from Xcode 26's compiler.
+            guard let stageGoal = writtenGoal ?? (isLast ? Goal.programEnds : nil) else {
                 throw ScenarioError(description: "\(place): only the last stage can go without a goal (until:)")
             }
-            if case .after(let handlerID) = goal, !handlerIDs.contains(handlerID) {
+            if case .after(let handlerID) = stageGoal, !handlerIDs.contains(handlerID) {
                 throw ScenarioError(description: "\(place) ends after \(handlerID), which isn't one of its handlers")
             }
-            if isLast, goal != .programEnds {
-                throw ScenarioError(description: "\(place) is the last stage, so its goal is that the program ends, not that \(goal.description)")
+            if isLast, stageGoal != .programEnds {
+                throw ScenarioError(description: "\(place) is the last stage, so its goal is that the program ends, not that \(stageGoal.description)")
             }
-            return Stage(id: stage.id, timeout: stage.timeout, goal: goal, handlers: handlers)
+            return Stage(id: stage.id, timeout: stage.timeout, goal: stageGoal, handlers: handlers)
         }
         return Scenario(id: id, parameters: resolved, stages: stages, includedTags: includedTags)
     }

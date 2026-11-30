@@ -15,7 +15,7 @@ import AppKit
 import Foundation
 import ImageIO
 import Logging
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 import Synchronization
 import SecondChanceKit
 import UniformTypeIdentifiers

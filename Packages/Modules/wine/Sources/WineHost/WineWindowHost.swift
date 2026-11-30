@@ -1403,9 +1403,13 @@ public final class WineWindowHost {
     /// for any other window.
     func shownWindow(standingInFor window: WineProgramWindow) -> WineProgramWindow? {
         guard window.frame.width < 8, window.frame.height < 8 else { return nil }
-        return programs.values.flatMap { $0.windows.values }
-            .filter { $0 !== window && $0.isVisible && !$0.isMiniaturized && $0.frame.width >= 8 && $0.frame.height >= 8 }
-            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        // In steps with their types, which Xcode 26's compiler can't infer in time as one expression.
+        let windows: [WineProgramWindow] = programs.values.flatMap { $0.windows.values }
+        let shown = windows.filter { (other: WineProgramWindow) -> Bool in
+            other !== window && other.isVisible && !other.isMiniaturized && other.frame.width >= 8 && other.frame.height >= 8
+        }
+        func area(_ shownWindow: WineProgramWindow) -> CGFloat { shownWindow.frame.width * shownWindow.frame.height }
+        return shown.max { area($0) < area($1) }
     }
 
     /// The program's picture in screen points (Cocoa's), for a window that
