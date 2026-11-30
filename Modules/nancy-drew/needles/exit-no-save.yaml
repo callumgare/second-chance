@@ -1,5 +1,7 @@
 # The question the older games ask on quitting from play, whether to save
-# first: its No, the line "NO" alone.
+# first: its No, as a word of its own. OCR reads the buttons together with
+# their ornaments on a big enough screen ("& NO & CANCEL", a 2560x1440 one),
+# and the click goes to the word, not the line's middle.
 kind: "text"
 tags: ["exit-no-save"]
-text: { strings: ["No"], whole-line: true }
+text: { strings: ["No"], whole-word: true }

@@ -35,6 +35,7 @@ enum MainMenuScreen {
         let regions = needles.filter { $0.spec.kind == .region }
         let strings = texts.flatMap { $0.spec.text?.strings ?? [] }
         let wholeLines = Set(texts.filter { $0.spec.text?.wholeLine == true }.flatMap { $0.spec.text?.strings ?? [] })
+        let wholeWords = Set(texts.filter { $0.spec.text?.wholeWord == true }.flatMap { $0.spec.text?.strings ?? [] })
 
         let dispatchGroup = DispatchGroup()
         let read = Mutex<[String: CGRect]>([:])
@@ -43,7 +44,7 @@ enum MainMenuScreen {
         if !strings.isEmpty {
             dispatchGroup.enter()
             DispatchQueue.global(qos: .userInitiated).async {
-                let found = TextRecognizer.findText(strings, wholeLines: wholeLines, in: screenshotPath, loggingWhileFrontmost: app)
+                let found = TextRecognizer.findText(strings, wholeLines: wholeLines, wholeWords: wholeWords, in: screenshotPath, loggingWhileFrontmost: app)
                 read.withLock { $0 = found }
                 dispatchGroup.leave()
             }

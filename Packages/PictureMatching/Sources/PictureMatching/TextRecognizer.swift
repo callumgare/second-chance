@@ -20,7 +20,10 @@ nonisolated public enum TextRecognizer {
     /// Every recognised line is logged, unless `app` is given and isn't
     /// frontmost — that keeps the log quiet once the target has gone away.
     /// `wholeLines`: those of `searchTexts` a line must be all of, not only hold.
-    public static func findText(_ searchTexts: [String], wholeLines: Set<String> = [], in imagePath: String,
+    /// `wholeWords`: those a line must hold as words of their own, not inside
+    /// others, found where they are in it rather than the line's middle.
+    public static func findText(_ searchTexts: [String], wholeLines: Set<String> = [], wholeWords: Set<String> = [],
+                                in imagePath: String,
                                 loggingWhileFrontmost app: NSRunningApplication? = nil) -> [String: CGRect] {
         guard let image = NSImage(contentsOfFile: imagePath),
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -57,11 +60,18 @@ nonisolated public enum TextRecognizer {
 
         for searchText in searchTexts {
             for observation in observations {
-                guard let candidate = observation.topCandidates(1).first,
-                      lineMatches(candidate.string, searchText, wholeLine: wholeLines.contains(searchText)) else { continue }
+                guard let candidate = observation.topCandidates(1).first else { continue }
+                var box = observation.boundingBox
+                if wholeWords.contains(searchText) {
+                    guard let range = wordRange(of: searchText, in: candidate.string) else { continue }
+                    // The word's own box, so a click lands on it and not on
+                    // the line's middle: "& NO & CANCEL" read as one line.
+                    if let word = try? candidate.boundingBox(for: range)?.boundingBox { box = word }
+                } else {
+                    guard lineMatches(candidate.string, searchText, wholeLine: wholeLines.contains(searchText)) else { continue }
+                }
 
                 // Vision's bounding box is normalised with a bottom-left origin
-                let box = observation.boundingBox
                 let rect = CGRect(
                     x: box.minX * imageSize.width,
                     y: (1 - box.maxY) * imageSize.height,
@@ -84,6 +94,21 @@ nonisolated public enum TextRecognizer {
     /// needle's strings are looked for: anywhere in the line, ignoring case.
     public static func lineContains(_ line: String, _ searchText: String) -> Bool {
         line.lowercased().contains(searchText.lowercased())
+    }
+
+    /// Where a line holds `searchText` as words of their own (case aside):
+    /// with no letter or digit just before or after it.
+    public static func wordRange(of searchText: String, in line: String) -> Range<String.Index>? {
+        var from = line.startIndex
+        while let range = line.range(of: searchText, options: .caseInsensitive, range: from..<line.endIndex) {
+            let before = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
+            let after = range.upperBound == line.endIndex ? nil : line[range.upperBound]
+            if !(before?.isLetter ?? false || before?.isNumber ?? false), !(after?.isLetter ?? false || after?.isNumber ?? false) {
+                return range
+            }
+            from = line.index(after: range.lowerBound)
+        }
+        return nil
     }
 
     /// Whether a line holds `searchText`, or with `wholeLine` is it, spaces

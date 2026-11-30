@@ -803,6 +803,12 @@ for an image. Three kinds:
   whole screen.
 - `text`: strings read off the screen by OCR, the first found winning:
   "Exit Game" or "Quit", and "interactive" for the Her Interactive logo.
+  A line need only hold the string, unless `whole-line: true` (it must be
+  all of the line: a box's Load button, not its "Load Game" title) or
+  `whole-word: true` (it must be words of their own, with no letter or digit
+  beside it, and the click goes to them rather than the line's middle: the
+  quit question's No, which OCR reads with its neighbour and their ornaments
+  as "& NO & CANCEL" on a 2560x1440 screen).
 
 `click: { x, y }` says where to click what matched, as fractions of it (of
 the picture, for a `screen` needle); without it, its middle. A folder's

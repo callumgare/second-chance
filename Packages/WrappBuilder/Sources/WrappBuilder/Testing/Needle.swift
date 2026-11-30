@@ -89,18 +89,40 @@ public nonisolated struct Needle: Sendable, Equatable {
         /// Whether a line must be one of the strings, not only hold it: a
         /// box's Load button, not its "Load Game" title.
         public let wholeLine: Bool?
+        /// Whether a line must hold the string as words of their own, with
+        /// no letter or digit beside it, found where it is in the line: a
+        /// button OCR reads together with its neighbours and their ornaments
+        /// ("& NO & CANCEL").
+        public let wholeWord: Bool?
 
-        public init(strings: [String], wholeLine: Bool? = nil) {
+        public init(strings: [String], wholeLine: Bool? = nil, wholeWord: Bool? = nil) {
             self.strings = strings
             self.wholeLine = wholeLine
+            self.wholeWord = wholeWord
         }
 
         /// Whether `line`, read off the screen, is `string` as this looks for
-        /// it: holding it anywhere, or with `wholeLine` all of it, spaces at
-        /// its ends and case aside (as `TextRecognizer.lineMatches`).
+        /// it: holding it anywhere, with `wholeLine` all of it, spaces at its
+        /// ends and case aside (as `TextRecognizer.lineMatches`), or with
+        /// `wholeWord` as words of their own (`TextRecognizer.wordRange`).
         public func line(_ line: String, matches string: String) -> Bool {
+            if wholeWord == true { return Self.wordRange(of: string, in: line) != nil }
             let lowered = line.lowercased(), wanted = string.lowercased()
             return wholeLine == true ? lowered.trimmingCharacters(in: .whitespaces) == wanted : lowered.contains(wanted)
+        }
+
+        /// Where `line` holds `string` with no letter or digit beside it, case aside.
+        static func wordRange(of string: String, in line: String) -> Range<String.Index>? {
+            var from = line.startIndex
+            while let range = line.range(of: string, options: .caseInsensitive, range: from..<line.endIndex) {
+                let before = range.lowerBound == line.startIndex ? nil : line[line.index(before: range.lowerBound)]
+                let after = range.upperBound == line.endIndex ? nil : line[range.upperBound]
+                if !(before?.isLetter ?? false || before?.isNumber ?? false), !(after?.isLetter ?? false || after?.isNumber ?? false) {
+                    return range
+                }
+                from = line.index(after: range.lowerBound)
+            }
+            return nil
         }
     }
 
