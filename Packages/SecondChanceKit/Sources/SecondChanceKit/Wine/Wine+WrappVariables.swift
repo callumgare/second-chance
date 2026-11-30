@@ -110,23 +110,13 @@ nonisolated extension Wine {
         if environment["SECOND_CHANCE_CURSOR_LOCK"] != "0", cursorLock {
             env["CURSOR_LOCK_EXE"] = gameExe
         }
-        // SECOND_CHANCE_MODE_SCALING=0 leaves mode scaling unarmed, so a game
-        // that switches the display mode draws into a corner of its window —
-        // for comparison. The prefix's EmulateModeset (WineManager) stays on.
-        // A launch that sets a display mode (--wine.display-mode) gets it
-        // whatever the game draws with: Wine scales a GDI game's picture up
-        // but draws it off-centre, which the helper puts right.
+        // SECOND_CHANCE_MODE_SCALING=0 leaves mode scaling unarmed, for
+        // comparison. The prefix's EmulateModeset stays on. A launch that sets
+        // a display mode (--wine.display-mode) gets it whatever the game draws
+        // with: the helper tells native fullscreen when a GDI game's window
+        // shows Wine's scaled picture.
         if environment["SECOND_CHANCE_MODE_SCALING"] != "0", graphicsAPI.mayUseDirect3D || launch?.displayMode != nil {
             env["EMULATED_MODE_SCALING_EXE"] = gameExe
-        }
-        // A launch that says --wine.colors tells the game the screen has
-        // that many colours (docs/wine-in-process-helpers.md#screen-depth).
-        // The game's own process is the one that needs it; the wrapp sets
-        // it for the whole session (`screenDepthVariables`) as a build
-        // step does, which costs the other processes nothing.
-        if let depth = launch?.screenDepth {
-            env.merge(Self.screenDepthVariables(depth)) { _, new in new }
-            env["SCREEN_DEPTH_EXE"] = gameExe
         }
         // Quit watch only reports, so it has no off switch: what it says
         // lets the wrapp tell a game that quit before it drew anything from
@@ -170,10 +160,12 @@ nonisolated extension Wine {
         return env
     }
 
-    /// The variables that keep the windows and Dock icon of the program
-    /// running `exe` (or, for `*`, of every program they reach) off the
-    /// screen, except while `showFile` exists: Big Fish's Game Manager, which
-    /// people only see to sign in (the wine module's `InProcessHelpers/hidden_windows.m`).
+    /// The variables that keep the windows of the program running `exe` (or,
+    /// for `*`, of every program they reach) off the screen, except while
+    /// `showFile` exists: Big Fish's Game Manager, which people only see to
+    /// sign in (the wine module's `InProcessHelpers/hidden_windows.m`). Its
+    /// Dock icon is Wine's to leave out (`ActivationPolicy`, the big-fish
+    /// module's manager stage).
     public static func hiddenWindowsVariables(exe: String, showFile: URL) -> [String: String] {
         ["HIDDEN_WINDOWS_EXE": exe, "HIDDEN_WINDOWS_SHOW_FILE": showFile.path]
     }

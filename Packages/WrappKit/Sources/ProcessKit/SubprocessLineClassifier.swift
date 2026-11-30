@@ -16,8 +16,7 @@ nonisolated public enum SubprocessLineClassifier {
 
     /// The level a status line from one of the wrapp's in-process helpers
     /// states ("second-chance-helper[CursorLock] notice: …"), a helper armed
-    /// per game or not (cocoa_start_wait.m runs in every Wine process); nil
-    /// for any other line.
+    /// per game or not; nil for any other line.
     public static func helperStatusLevel(of line: String) -> Logger.Level? {
         let prefix = "second-chance-helper["
         guard line.hasPrefix(prefix), let close = line.firstIndex(of: "]") else { return nil }

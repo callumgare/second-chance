@@ -1330,8 +1330,9 @@ for a DirectDraw game's Big Fish free trial, whose DRM turns the quit down
 
 On a display of another shape than the game's, the wrapp shows the game's
 picture at its own shape, centred, with black bars beside it
-([mode scaling](wine-in-process-helpers.md#mode-scaling) does it for a
-Direct3D game, cnc-ddraw for a DirectDraw one, ScummVM for its own). Nothing
+(Wine does it for a Direct3D game,
+[mode scaling](wine-in-process-helpers.md#mode-scaling) having done it before
+Wine did, cnc-ddraw for a DirectDraw one, ScummVM for its own). Nothing
 else in the run would notice a bar left light grey, or a picture stretched to
 the display's shape: the game still plays. So the first capture Exit is found
 in — the menu, fully drawn, which every run reaches — is checked for it
@@ -1411,10 +1412,9 @@ that strip, beside the notch:
 - **It doesn't turn the bars white.** With the title bar showing, White
   Wolf's bars stay black on both displays, and on the one without a notch
   even with the mode scaling helper's handling of a
-  titled window
-  ([mode scaling](wine-in-process-helpers.md#mode-scaling)) taken out. A
+  titled window (since removed, as Wine draws the bars itself) taken out. A
   check that brought the title bar up and looked at the bars again was tried
-  and dropped, as it couldn't fail. The white right bar that handling fixes,
+  and dropped, as it couldn't fail. The white right bar that handling fixed,
   seen in two runs with White Wolf's window titled, has an unknown cause; it
   may have been this title bar after all, with something else that run did
   differently, or something else entirely.

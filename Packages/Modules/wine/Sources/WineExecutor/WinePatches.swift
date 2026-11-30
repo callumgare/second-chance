@@ -29,10 +29,6 @@ public nonisolated struct WinePatch: Sendable {
                   does: "msvcrt.dll's _endthread keeps a thread's handle") {
             try KeepThreadHandles.apply(in: $0) == .alreadyPatched
         },
-        WinePatch(name: "skip-synth-playout", revision: SkipSynthPlayout.revision,
-                  does: "dmsynth.dll's sink stops without playing out its buffer") {
-            try SkipSynthPlayout.apply(in: $0) == .alreadyPatched
-        },
     ].map { ($0.name, $0) })
 
     /// The patches `names` names, or a recipe failure naming one that isn't.

@@ -105,11 +105,11 @@ touching — the rows say _when_ to read, not what is in them:
 | [docs/updates.md](docs/updates.md) | You are touching how the app updates itself — Sparkle, `AppUpdater`, `SecondChance/Info.plist`, the appcast `sc release` publishes, or the key updates are signed with — how it moves itself into Applications when macOS runs it translocated (`AppMover`), or a failed wrapp's suggestion to update Second Chance (`NewerRelease`) |
 | [docs/program-bundles.md](docs/program-bundles.md) | You are adding or changing a game, or touching `Bundles/` — a program bundle's `manifest.yaml`, its JSON Schema, its `installed` signs and discs' layouts (`GameDetector.installedCopy`), how bundles are read (YAML 1.2) and checked (ajv in JavaScriptCore), `Packages/WrappBuilder/`, the generated table of games (`GameInfoProvider+Bundles.swift`), `sc bundle`, or using a bundle from outside `Bundles/` (`--bundle`, `ExtraBundles`) |
 | [docs/wrappfile.md](docs/wrappfile.md) | You are writing or changing a bundle's `Wrappfile`, or touching how one is parsed, checked or formatted (`WrappfileParser`, `WrappfileChecker`, `WrappfileFormatter`), which files a build may read (`allow-paths`, `HostPaths`), the instructions a module declares, `EMIT` and the strings Second Chance reads (`emit-vocabulary.yaml`, `EmitVocabulary`), `WrappfileTodayTests`, or the VS Code highlighting (`Tools/vscode-wrappfile`) |
-| [docs/modules.md](docs/modules.md) | You are touching `Modules/` — a module's `module.yaml` or its data, what it declares for a build (`build:`, `ModuleDeclarations`, `BuilderDeclarations`) (the wine module's prefix set-up, routine Wine errors), a module's executor and its package under `Packages/Modules/` (`ModuleExecutor`, `StepContext`, `WineExecutor`, `NancyDrewExecutor`, `ScummVMExecutor`), its releases and `sc module`, an engine's package and how it is prepared (`EnginePreparer`, `MachOPatch`, the wine engine's `build-tools`, `sc engine prepare`), or the Swift generated from modules' data (`sc generate`); or what the nancy-drew module holds: Her patches' list, the AutoIt scripts, the .ini settings, the clean-exit log, WrappPuppeteer's needles, the Rosetta fixes (`RosettaFixes`, the comdlg32 proxy that speeds up Waverly Academy's sound and snow) |
+| [docs/modules.md](docs/modules.md) | You are touching `Modules/` — a module's `module.yaml` or its data, what it declares for a build (`build:`, `ModuleDeclarations`, `BuilderDeclarations`) (the wine module's prefix set-up, routine Wine errors), a module's executor and its package under `Packages/Modules/` (`ModuleExecutor`, `StepContext`, `WineExecutor`, `NancyDrewExecutor`, `ScummVMExecutor`), its releases and `sc module`, an engine's package and how it is prepared (`EnginePreparer`, `MachOPatch`'s run paths, the wine engine's `build-tools`, `sc engine prepare`), or the Swift generated from modules' data (`sc generate`); or what the nancy-drew module holds: Her patches' list, the AutoIt scripts, the .ini settings, the clean-exit log, WrappPuppeteer's needles, the Rosetta fixes (`RosettaFixes`, the comdlg32 proxy that speeds up Waverly Academy's sound and snow) |
 | [docs/module-programs.md](docs/module-programs.md) | You are writing or touching a program a module someone adds brings, the module protocol (`ModuleProtocol`, `RPCConnection`, `ModuleProgram.serve`, `ExternalExecutor`), where added modules live and how they're loaded (`AddedModules`, `ModuleLoader(root:added:)`), or `sc module import` |
 | [docs/game-patches.md](docs/game-patches.md) | You are touching the official Her Interactive game patches — the manifest, which patches apply to which game and edition, how they are downloaded, or how they are applied during a wrapp build |
 | [docs/steam.md](docs/steam.md) | You are touching anything Steam: `Packages/SecondChanceKit/Sources/SecondChanceKit/Steam/`, the shared sign-in and what it is made of, the one-wrapp-at-a-time lock, installing a game through Steam, Steam's file formats or logs, or the real-Steam smoke test |
-| [docs/big-fish.md](docs/big-fish.md) | You are touching anything Big Fish Games: `Packages/SecondChanceKit/Sources/SecondChanceKit/BigFish/`, the build (`BigFishWrappBuilder`, its AutoIt scripts), driving the Game Manager, its SKUs, what a Big Fish game installs and how it launches, or the Rosetta fault fix in Wine's 32-bit ntdll (`Packages/WrappBuilder/RosettaFaultFix/`, `RosettaFaultFix.swift`) that lets Armadillo-wrapped programs run, or the Big Fish integration suites and their test account |
+| [docs/big-fish.md](docs/big-fish.md) | You are touching anything Big Fish Games: `Packages/SecondChanceKit/Sources/SecondChanceKit/BigFish/`, the build (`BigFishWrappBuilder`, its AutoIt scripts), driving the Game Manager, its SKUs, what a Big Fish game installs and how it launches, or what lets Armadillo-wrapped programs run under Rosetta (the Wine our builds give, `rosetta-fs-addr32` and `rosetta-softice-probes`), or the Big Fish integration suites and their test account |
 | [docs/her-download.md](docs/her-download.md) | You are touching the Her Download source — `HerDownloadWrappBuilder`, `CiderPackage`, unpacking an InstallShield launcher, the `her-download/` answer files, what a Windows or Mac download from Her Interactive contains, or how the game is told from one |
 | [docs/wrapp-launch.md](docs/wrapp-launch.md) | You are touching what a wrapp does between being opened and the game's window appearing — its loading window's stages and when it says a launch is slow or may have failed, the signs of progress it watches, what starts behind the save warning, or the launch timings and load experiments behind those numbers; or what the wrapp's Dock icon does while the game runs, or its window while it quits; or Wine's desktop (`WineDesktop`) and ending a Wine session, how Wine behaves under load, a launch's diagnostics bundles, or scripting a launch past the save warning |
 | [docs/wine.md](docs/wine.md) | You are moving a program, a module or the Nancy Drew games to another Wine version, adding one to the wine module, or chasing a fault that might be Wine's — which Wine each program runs on, how to move one, and the window host that shows a program's windows as the wrapp's own (`WineHost`, `WineHostService`, `WineHostWire`, `WineHostPuppet`), or the faults met in Wine with the versions each affects and is fixed in (the WMI deadlock in Big Fish's trials, Big Fish's crashes on Wine 11, Iji on Wine 11) |
@@ -592,8 +592,8 @@ direct assignment.
   `SECOND_CHANCE_NATIVE_FULLSCREEN=0` leaves native fullscreen unarmed (and
   stops Wine seeing a notched display without its notch strip),
   `SECOND_CHANCE_CURSOR_LOCK=0` leaves cursor lock unarmed (next bullet), and
-  `SECOND_CHANCE_MODE_SCALING=0` leaves a Direct3D game's picture unscaled
-  when Wine emulates the display mode it switched to,
+  `SECOND_CHANCE_MODE_SCALING=0` leaves the mode scaling helper unarmed,
+  which keeps a game's picture right around a display mode Wine emulates,
   `SECOND_CHANCE_ROSETTA_FIXES=0` leaves a game's code unpatched by the
   nancy-drew module's Rosetta fixes
   ([docs/modules.md](docs/modules.md#rosetta-fixes)),
@@ -602,11 +602,7 @@ direct assignment.
   ([docs/modules.md](docs/modules.md#the-mac-in-the-wrapps-window)),
   `SECOND_CHANCE_HOST_WINDOWS=0` leaves a Wine game's windows Wine's own
   rather than the wrapp's, which they are whenever the game's Wine can
-  ([docs/wine.md](docs/wine.md#a-programs-windows-in-the-wrapps-own)),
-  `SECOND_CHANCE_COCOA_START_WAIT=0` puts back Wine's 5 s limit on a
-  program's main thread starting Cocoa, which a fully loaded Mac runs out,
-  leaving the program with no display driver for good
-  ([docs/wine-in-process-helpers.md](docs/wine-in-process-helpers.md#cocoa-start-wait)), and
+  ([docs/wine.md](docs/wine.md#a-programs-windows-in-the-wrapps-own)), and
   `SECOND_CHANCE_WINE_SYNC=esync` or `none` turns off Wine's msync, or msync
   and esync both, so every wait goes through wineserver — for every Wine
   program, the build's too.
@@ -649,9 +645,9 @@ direct assignment.
   Wine says `NtUserChangeDisplaySettings … returned -2`, which it does for a
   mode the Mac display lacks — every 4:3 mode on a MacBook's built-in one.
   So the prefix has `EmulateModeset` on (`Modules/wine/stages/prefix`): Wine says yes, leaves
-  the display alone, and scales the game's windows up. Wine 10's Mac driver
-  doesn't scale what Direct3D draws, so the wrapp's mode scaling helper does
-  ([docs/wine-in-process-helpers.md](docs/wine-in-process-helpers.md#mode-scaling)).
+  the display alone, and scales the game's windows up, and what they draw
+  with them; the wrapp's mode scaling helper makes up for what it still gets
+  wrong ([docs/wine-in-process-helpers.md](docs/wine-in-process-helpers.md#mode-scaling)).
   A game that quits like that again, before it has drawn anything or just
   after a Wine error, with nothing asking it to, is reported as a failure
   rather than a clean quit (`GameQuitCheck`,

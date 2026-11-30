@@ -17,7 +17,7 @@ Modules/
   releases.json             each module's releases, as recorded (generated)
   wine/
     module.yaml
-    stages/prefix           the Wrappfile a new prefix is set up by (FROM --module=wine@10 prefix)
+    stages/prefix           the Wrappfile a new prefix is set up by (FROM --module=wine@11.22-macfixes.1 prefix)
     stages/update           the wine-prefix update, over an old app's prefix (FROM ${input.previous})
     functions/builtin-direct3d  Wine's own Direct3D before a program's (DO wine.builtin-direct3d)
     functions/cnc-ddraw     cnc-ddraw, for a DirectDraw game (DO wine.cnc-ddraw)
@@ -57,14 +57,14 @@ id: "wine"                     # a shipped module's is one name; one someone add
 release: 1                     # our fixes beneath its versions; counts up
 native: "wine"                 # its Swift: Packages/Modules/wine, compiled into Second Chance
 versions:                      # what this release provides, as a bundle names it with @
-  - version: "10.0_8"
-    has: ["msync"]             # an engine's: what it has that the module would make up for (below)
+  - version: "11.22-macfixes.1"
+    has: ["msync", …]          # an engine's: what it has that the module would make up for (below)
     package: { … }             # an engine's: what it is made from (below)
-  - version: "11.21-macfixes.1"
-    preview: true              # only where a constraint names it exactly (wine@11.21-macfixes.1), never `wine` or `wine@11`
+  - version: "11.23-macfixes.1"
+    preview: true              # only where a constraint names it exactly (wine@11.23-macfixes.1), never `wine` or `wine@11`
 data: ["routine-errors.yaml"]
 retired: ["prefix.yaml", "functions/keep-thread-handles"]  # what a release dropped (below)
-stages: ["stages/prefix", "stages/update"]  # Wrappfiles a bundle builds FROM (FROM --module=wine@10 prefix)
+stages: ["stages/prefix", "stages/update"]  # Wrappfiles a bundle builds FROM (FROM --module=wine@11.22-macfixes.1 prefix)
 functions: ["functions/builtin-direct3d", "functions/cnc-ddraw", "functions/prefix-settings"]
 allow-paths: ["assets/"]       # folders of its own its stages and functions may read files from
 updates:                       # its default updates, after a bundle's
@@ -300,13 +300,9 @@ Mac that builds needs a compiler, and each finds the code it changes by an
 export and a pattern, checks what it finds, and fails the step (naming what
 it found) on a Wine it doesn't know rather than patching blind.
 
-- **Every Wine gets** `RosettaFaultFix`, in 32-bit `ntdll.dll`, made as the
-  engine is prepared, so it is in the engine store
-  ([big-fish.md](big-fish.md#armadillo-under-rosetta)), unless its version
-  has both fixes itself ([below](#what-an-engine-has)).
 - **A game that asks gets the patches it names**, through `WINE.PATCH
-  <name>…`, in a stage after it has Wine: `keep-thread-handles` and
-  `skip-synth-playout` (`WinePatch.all`, in `WineExecutor`), each written
+  <name>…`, in a stage after it has Wine: `keep-thread-handles`
+  (`WinePatch.all`, in `WineExecutor`), each written
   where it's applied, with a comment above saying what it does, why the
   program needs it and what would let it go. A patch changes
   the stage tree's own copy of the engine (cloned from the store, and
@@ -319,7 +315,7 @@ A patch is the last resort for a fault in Wine: a newer Wine that fixes it,
 added as a version of the module, comes first, then a winetricks verb, built
 on where it nearly does. A patch says which Wine it was made for, and fails
 the step on one whose code it doesn't recognise. A new one is a type beside
-these two and an entry in `WinePatch.all`, with tests on a DLL built byte by
+`KeepThreadHandles` and an entry in `WinePatch.all`, with tests on a DLL built byte by
 byte and on the real one.
 
 `keep-thread-handles` (`KeepThreadHandles`) is for Allegro
@@ -347,36 +343,8 @@ at the cost of one handle per `_beginthread` thread for the life of the
 process. Changing what the patch makes means raising
 `KeepThreadHandles.revision`, which only that step's key holds.
 
-`skip-synth-playout` (`SkipSynthPlayout`) is for games
-whose sounds go through DirectMusic and that stop a synthesiser's sink for
-each one: Game Maker 7's, which give every sound a performance of its own as
-they load. Wine 10's sink (`dlls/dmsynth/synthsink.c`), when it's
-deactivated, writes half a buffer of silence and then waits, in
-`synth_sink_wait_play_end`, until everything written has played; its buffer
-holds two seconds of sound, so each stop takes about 1.5 s, and Iji, with
-about 240 sounds, sat on its loading screen for six minutes, logging
-`err:dmsynth:synth_sink_render_thread WaitForMultipleObjects returned 0` at
-each stop. Wine 11.2 rewrote the sink to wait only for its write latency, but
-Iji crashes at start on every Wine 11 from 11.6 on (a stack overflow in its
-exception handlers; 11.0 runs it), so it stays on Wine 10 with this patch.
-Winetricks' `directmusic`, Microsoft's DLLs, loads at once but brings
-Microsoft's `dsound.dll`, under which Wine's DirectShow audio renderer plays
-nothing (MCI's MP3 music was silent), and Microsoft's DirectMusic won't start
-on Wine's own DirectSound. The patch works on Wine 10.0 and 11.0 alike.
-
-The patch changes the play-out loop's `jae <done>` (everything written has
-played) in Wine's 32-bit `dmsynth.dll` into `nop; jmp <done>`, the same
-displacement ending in the same place, so the loop ends the first time
-round, having written its silence and read the play position once. The loop
-is found by its trace message (`Waiting for EOS, start_pos …`), which only it
-passes: the `jae` is the one just before the check of whether that trace is
-on (`test byte [<channel flags>], 8`), within 0x60 bytes, and must jump past
-the message. Sound still in the buffer as the sink stops is cut off; the
-buffer is released, and so stopped, straight afterwards anyway. Changing
-what the patch makes means raising `SkipSynthPlayout.revision`.
-
 An update of a wrapp that moves Wine (the wine module's `stages/update`)
-lays the new Wine in without either patch, as that stage doesn't run the
+lays the new Wine in without the patch, as that stage doesn't run the
 bundle's own stages.
 
 Second Chance's builders have the shipped executors through `ModuleSteps`
@@ -473,14 +441,14 @@ the tree preparing them gives.
 
 ```yaml
 versions:
-  - version: "10.0_8"
+  - version: "11.22-macfixes.1"
     package:
       prepared: "9fab…"                  # EngineTree's hash of the prepared tree
       sources:
-        - id: "wine"                     # what the module's Swift knows it as
-          sha256: "2a6b…"
-          size: 166321980
-          urls: ["https://github.com/Sikarugir-App/Engines/…/WS12WineSikarugir10.0_8.tar.xz"]
+        - id: "wine-mac-builds"          # what the module's Swift knows it as
+          sha256: "6df8…"
+          size: 215770752
+          urls: ["https://github.com/callumgare/wine-mac-builds/…/wine-macfixes-11.22-build1-macos-x86_64.tar.xz"]
         - id: "wineskin"
           …
 ```
@@ -498,21 +466,22 @@ builds. Wine's:
   and MoltenVK among them, found through its own `@loader_path` run paths:
   that folder goes in `SharedSupport/wine`, `Frameworks` stays empty, and
   only the template's `cabextract` is taken. A build from wine-mac-builds
-  (source `wine-mac-builds`) is the same kind of Wine,
+  (source `wine-mac-builds`, 11.22-macfixes.1, the one the module offers
+now) is the same kind of Wine,
   with its tree, licences and all, at the top of its archive, and goes in
   the same way. `Wine` points GStreamer at the
   engine's own plugins when it has them (`gstreamerPlugins`), with a plugin
   cache for each copy of them
   ([wrapp-launch.md](wrapp-launch.md#gstreamers-plugin-cache)).
-- The Mac driver (`winemac.so`) gets a weak dependency on the in-process
-  helpers, unless the version `has:` `plugin-hook`, whose driver loads them
-  from `WINEMAC_PLUGINS` and is left as it came; and Sikarugir's
-  `wineserver`, which asks for `@rpath/libinotify`, a run path to
-  `Frameworks` (a WineHQ build's has its own, and no room for
-  another). Both are load commands written into the file's header
-  padding (`MachOPatch`), as `install_name_tool` would, which only comes
-  with Xcode's tools. Every other Wine program finds the frameworks through
-  `DYLD_FALLBACK_LIBRARY_PATH` (`Wine`).
+- The Mac driver (`winemac.so`) is left as it came: a version that `has:`
+  `plugin-hook` loads the in-process helpers itself, from `WINEMAC_PLUGINS`
+  ([how they load](wine-in-process-helpers.md#how-they-load)), and one
+  without it runs with none. Sikarugir's `wineserver`, which asks for
+  `@rpath/libinotify`, gets a run path to `Frameworks` (a WineHQ build's has
+  its own, and no room for another): a load command written into the file's
+  header padding (`MachOPatch`), as `install_name_tool` would, which only
+  comes with Xcode's tools. Every other Wine program finds the frameworks
+  through `DYLD_FALLBACK_LIBRARY_PATH` (`Wine`).
 - Winetricks is not the engine's: it's the wine module's package's resource
   (`Packages/Modules/wine/Sources/WineExecutor/Resources/winetricks`), a copy
   of Sikarugir's macOS fork (`src/winetricks` on the `sikarugir` branch of
@@ -527,13 +496,6 @@ builds. Wine's:
   (`EngineInstall`); a build puts it first on winetricks' `PATH`
   ([wrapp-build.md](wrapp-build.md#running-wine)). It is in the prepared
   hash, as the rest of the tree is.
-- Wine's 32-bit `ntdll.dll` gets the Rosetta fault fix (`RosettaFaultFix`),
-  which lets programs wrapped in Armadillo, as Big Fish's games are, run
-  under Rosetta ([big-fish.md](big-fish.md#armadillo-under-rosetta)). Its
-  code goes in the unused end of `.text`, zeros in a GNU-linked Wine
-  (Sikarugir's) and `int3`s in an LLVM-linked one (WineHQ's). A version whose
-  `has:` names both `rosetta-fs-addr32` and `rosetta-softice-probes` is left
-  as it is ([what an engine has](#what-an-engine-has)).
 - The wrapper's Swift modules are dropped, and the framework they were in
   is sealed again.
 - Every unsigned program and DLL is signed, deepest first: signing a
@@ -820,29 +782,31 @@ version number which Wine has what:
 
 ```yaml
 versions:
-  - version: "10.0_8"
-    has: ["msync"]
+  - version: "11.22-macfixes.1"
+    has: ["msync", "plugin-hook", "app-embedded", …]
 ```
 
 The build records a version's `has:` in the wrapp's lock
 (`WrappLock.ModuleRef.has`), and the wrapp hands it to its Wine
-(`Wine.engineHas`), which passes it on to the in-process helpers as
-`WINE_ENGINE_HAS` (`helperEngineHas`). A wrapp built before it was recorded
-knows nothing, and does everything as before, as does a build's tree, whose
-lock, an update's, may be another Wine's. Preparing an engine reads the
+(`Wine.engineHas`), which sets msync's variables by it. A wrapp built
+before it was recorded knows nothing, and does everything as before, as does
+a build's tree, whose lock, an update's, may be another Wine's. Preparing an engine reads the
 module's data directly. The wine module's names:
 
 | Name | What the engine has | What stands down |
 | --- | --- | --- |
 | `msync` | CrossOver's msync and esync (Sikarugir's builds; WineHQ's have neither) | `WINEMSYNC` and `WINEESYNC` are set only for a Wine that has it, or that isn't known not to |
-| `cocoa-start-wait` | Wine waits for a program's main thread to start Cocoa for as long as it takes | the [cocoa start wait](wine-in-process-helpers.md#cocoa-start-wait) helper |
-| `rosetta-fs-addr32` | Wine emulates an `fs:` access with the 0x67 prefix, which Rosetta faults on | with `rosetta-softice-probes` too, the [Rosetta fault fix](big-fish.md#armadillo-under-rosetta) to its ntdll when the engine is prepared |
+| `cocoa-start-wait` | Wine waits for a program's main thread to start Cocoa for as long as it takes | nothing of ours does it now; on a Wine without it, a loaded Mac can leave a program with no display driver, which the wrapp starts afresh once ([wine.md](wine.md#cocoas-5-s-start)) |
+| `rosetta-fs-addr32` | Wine emulates an `fs:` access with the 0x67 prefix, which Rosetta faults on | nothing of ours does it now: with `rosetta-softice-probes`, what lets Armadillo-wrapped programs run ([big-fish.md](big-fish.md#armadillo-under-rosetta)) |
 | `rosetta-softice-probes` | Wine skips the Windows 9x SoftICE probes (`int 68h`, `int 41h`) Armadillo makes | as above |
-| `plugin-hook` | Wine's Mac driver loads each dylib `WINEMAC_PLUGINS` names (`:`-separated, or its `Plugins` value), in `macdrv_init`, before Cocoa starts | preparing the engine leaves `winemac.so` unpatched; `Wine` sets `WINEMAC_PLUGINS` to the in-process helpers ([how they load](wine-in-process-helpers.md#how-they-load)) |
+| `plugin-hook` | Wine's Mac driver loads each dylib `WINEMAC_PLUGINS` names (`:`-separated, or its `Plugins` value), in `macdrv_init`, before Cocoa starts | `Wine` sets `WINEMAC_PLUGINS` to the in-process helpers; a Wine without it runs with none ([how they load](wine-in-process-helpers.md#how-they-load)) |
 | `app-embedded` | Wine's Mac driver can hand a program's windows to the app that started Wine (its host mode), when `WINEMAC_HOST_SERVICE` names a host listening and the prefix's `HostWindows` is on | a wrapp shows the program's windows as its own, unless the debug switch `SECOND_CHANCE_HOST_WINDOWS=0` says not to ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)) |
-| `gdi-scaled-centred` | Wine 11's Mac driver puts a GDI picture win32u scaled up from an emulated mode at the window's rect, with black bars, in the window's own surface rather than a client view | nothing stands down; [native fullscreen](wine-in-process-helpers.md#mode-scaling) takes such a window, which has no client view to recognise it by, into a Space |
+| `gdi-scaled-centred` | Wine 11's Mac driver puts a GDI picture win32u scaled up from an emulated mode at the window's rect, with black bars, in the window's own surface rather than a client view | nothing of ours places the picture now; [native fullscreen](wine-in-process-helpers.md#a-display-mode-the-launch-sets) takes such a window, which has no subview, into a Space. On a Wine without it the picture is off-centre from the mouse |
+| `activation-policy` | Wine's Mac driver reads `ActivationPolicy` (`accessory`) from `Mac Driver`, globally or per program through `AppDefaults\<exe>\Mac Driver`, and `WINEMAC_ACTIVATION_POLICY` (`accessory` or `regular`) over both: such a program has no Dock icon, is never brought to the front, and its topmost windows stay at the normal level | the big-fish module's manager stage sets it for the Game Manager's programs (`bfgclient.exe`, and `bfgprocess.exe`, which a wrapp starts the game through, and its two services); [hidden windows](wine-in-process-helpers.md#hidden-windows) keeps only the Game Manager's windows off the screen. An unattended build sets the variable for every program it runs ([wrapp-build.md](wrapp-build.md#headless-runs)) |
+| `color-depth` | Wine tells one program the screen has the depth `AppDefaults\<exe>\Mac Driver\ColorDepth` names (`8`, `16`), in gdi32, with a system palette at 8 bits, and the rest of Wine stays at 32 | a bundle sets it for a program that won't run on more colours (Webmaster, `WINE.REGISTRY`) |
 
-Only Sikarugir's 10.0_8 has any of these so far (`msync`). A name is added
+Our 11.22 build, the one version the module offers, has them all;
+Sikarugir's 10.0_8, which it offered until 2026-12, had only `msync`. A name is added
 here when the code that acts on it is, and to a version when a build of it
 has been seen to have it, not because its version number says it should.
 
@@ -923,7 +887,7 @@ by itself
 
 ## Releases
 
-A module has **versions**, which bundles constrain (`USE wine@10`), and
+A module has **versions**, which bundles constrain (`USE wine@11.22-macfixes.1`), and
 **releases**, our fixes beneath them: one number per module, counting up,
 never written in a bundle. `Modules/releases.json` records every release: the
 versions it provided, its functions and data, and a hash of every file in its

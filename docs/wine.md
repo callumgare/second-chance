@@ -9,14 +9,18 @@ as a whole, to a newer Wine. How Wine is fetched, prepared and patched is
 
 ## What we have
 
-The wine module (`Modules/wine/module.yaml`) offers three versions, each
-fetched from its maker and prepared on the Mac that builds:
+The wine module (`Modules/wine/module.yaml`) offers one version, fetched
+from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
-| `10.0_8` | Sikarugir's Wine 10.0 (CrossOver-family, msync) | The Nancy Drew games Wine runs, from every source (Big Fish's module is `wine@10`); Bioscopia, Webmaster, Icy Tower, Iji |
-| `11.0_1` | WineHQ's stable 11.0, as Gcenx builds it for macOS | Nothing yet |
-| `11.21` | WineHQ's development 11.21, as Gcenx builds it | SkiFree, Laser Tank |
+| `11.22-macfixes.1` | WineHQ's 11.22 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 1, signed and notarized) | Every program Wine runs |
+
+Until 2026-12 the module also offered Sikarugir's 10.0_8 (most of the Nancy
+Drew games), Gcenx's builds of WineHQ's 11.0 and 11.21, and trial builds of
+ours. The helpers and patches that made up for what those lacked went with
+them: our builds have the fixes themselves
+([wine-in-process-helpers.md](wine-in-process-helpers.md)).
 
 A bundle names the Wine it wants in its `FROM --module=wine@<version>
 prefix`; a module built on Wine names it the same way (`depends-on`, and its
@@ -39,6 +43,14 @@ their bundle's. A wrapp keeps the Wine it was built with, until it's updated.
    ([modules.md](modules.md#the-wine-modules-patches)). An update that moves a
    wrapp to another Wine (the wine module's `stages/update`) lays the new Wine
    in without them.
+5. An update moves a wrapp to another Wine of the same major version
+   (`UpdatePlanner`), or from an older major that one of the wine module's
+   updates names (`from: { wine: "9" }`). None names 10, so a wrapp built on
+   10.0_8 is built afresh to reach 11.22, and needs its disc or other source
+   again.
+6. A new Wine is added as a `preview` entry first, which only a bundle
+   naming it exactly gets ([modules.md](modules.md#moduleyaml)), and bundles
+   move to it once their integration tests pass on it.
 
 ## A program's windows in the wrapp's own
 
@@ -436,17 +448,17 @@ AppKit's takes the title bar off).
 
 | Fault | Affects | Fixed in | What we do |
 | ----- | ------- | -------- | ---------- |
-| [WMI deadlock](#wmi-deadlock) | 9.3 to 10.4, our 10.0_8 | 10.5 (11.0 stable) | A Big Fish trial is started again in a fresh session |
-| [Big Fish's programs crash](#big-fishs-programs-crash-on-wine-11) | 11.21 (11.0 not tried) | Not fixed | Big Fish stays on 10.0_8 |
-| [Iji crashes at start](#iji-crashes-on-wine-11) | 11.6 onwards | Not fixed | Iji stays on 10.0_8 |
-| [DirectMusic's slow stop](#directmusics-slow-stop) | 10.0 | 11.2 | `WINE.PATCH skip-synth-playout` (Iji) |
+| [WMI deadlock](#wmi-deadlock) | 9.3 to 10.4 | 10.5 (11.0 stable) | None needed on 11.22; a Big Fish trial is still started again in a fresh session if its DRM ends without the game |
+| [Big Fish's programs crash](#big-fishs-programs-crash-on-wine-11) | WineHQ's 11.21 under Rosetta | Our 11.22 builds | Big Fish runs on our 11.22 build |
+| [Iji crashes at start](#iji-crashes-on-wine-11) | 11.6 onwards (WineHQ's) | Our 11.x builds | Iji runs on our 11.22 build |
+| [DirectMusic's slow stop](#directmusics-slow-stop) | 10.0 | 11.2 | Iji runs on 11.x |
 | [Allegro's exit hang](#allegros-exit-hang) | Every Wine so far | Not fixed | `WINE.PATCH keep-thread-handles` (Icy Tower) |
-| [Steam's bootstrapper](#steams-bootstrapper) | Kegworks' Wine 9 (CX24) | 10.0_8 | Steam runs on 10.0_8 |
-| [Armadillo under Rosetta](#armadillo-under-rosetta) | Every Wine (Rosetta's) | Not Wine's to fix | The prepared 32-bit `ntdll` is patched |
-| [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | The wrapp's mode scaling helper |
-| [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Not fixed upstream | Direct3D games stay on 10.0_8 |
+| [Steam's bootstrapper](#steams-bootstrapper) | Kegworks' Wine 9 (CX24) | 10.0_8 | Steam runs on our 11.22 build |
+| [Armadillo under Rosetta](#armadillo-under-rosetta) | Every Wine (Rosetta's) | Our builds (`rosetta-fs-addr32`, `rosetta-softice-probes`) | Big Fish runs on our builds |
+| [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
+| [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.22 build |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
-| [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Not fixed | The Cocoa start wait helper |
+| [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 
 ### WMI deadlock
 
@@ -471,8 +483,9 @@ after which the DRM's launcher and `gmActivator` exit without starting the
 game, leaving the Game Manager waiting. A bought game's launch, which has no
 `gmActivator`, hasn't been seen to hit it. Pressing Play Now again in the
 same session didn't help, so a trial's wrapp ends the session and starts it
-again in a fresh one ([big-fish.md](big-fish.md#testing)); moving Big Fish to
-a Wine with the fix (10.5 or later) would end the need.
+again in a fresh one ([big-fish.md](big-fish.md#testing)). Big Fish now runs
+on 11.22, which has the fix; the restart is kept for any other stall of the
+DRM's.
 
 ### Big Fish's programs crash on Wine 11
 
@@ -492,24 +505,24 @@ crashed the same way, and with `virtual_setup_exception stack overflow …
 addr 0x7bf9e9ea`, in ntdll's own range. The Rosetta patch to the 32-bit
 `ntdll` was in place, as on 10.0_8. Not yet known: whether 11.0 behaves the
 same, which change in 11 brought it, and whether the patch's hand-over to
-Wine's dispatcher (`NtContinue`) is part of it. Moving Big Fish to Wine 11
-would fix the WMI deadlock, so it starts there.
+Wine's dispatcher (`NtContinue`) is part of it. Our 11.22 builds, which
+handle Rosetta's faults in Wine itself rather than through that patch, run
+the Game Manager and the DRM, and Big Fish runs on them.
 
 ### Iji crashes on Wine 11
 
 Every Wine 11 from 11.6 crashes Iji at start, with a stack overflow in its
 exception handlers; 11.0 runs it, but loads it for minutes (the slow stop
-below). So Iji stays on 10.0_8 with the patch
-([modules.md](modules.md#the-wine-modules-patches)).
+below). Our builds' fix for Rosetta in `wow64cpu` stops the crash, so Iji
+runs on our 11.22 build.
 
 ### DirectMusic's slow stop
 
 Wine 10's synthesiser sink (`dlls/dmsynth/synthsink.c`) waits, as it stops,
 until everything written has played, about 1.5 s each time; a Game Maker 7
 game stops one per sound, and Iji sat on its loading screen for six minutes.
-Wine 11.2 rewrote the sink to wait only for its write latency. Until a
-program that needs it can move, `skip-synth-playout`
-([modules.md](modules.md#the-wine-modules-patches)).
+Wine 11.2 rewrote the sink to wait only for its write latency, so a program
+that needs it runs on 11.x.
 
 ### Allegro's exit hang
 
@@ -530,20 +543,17 @@ updates to the 64-bit client and signs in ([steam.md](steam.md)).
 
 Rosetta 2, not Wine: it faults on an `fs:` access with the `0x67` prefix,
 and Wine on macOS runs 32-bit code in a segment Armadillo takes for Windows
-9x. The patch to the prepared 32-bit `ntdll` deals with both, on every Wine
-version the module prepares; it refuses an `ntdll` whose exception
-dispatcher starts otherwise, so a Wine that changes it fails to prepare
-rather than shipping unpatched
-([big-fish.md](big-fish.md#armadillo-under-rosetta)).
+9x. Our builds deal with both in Wine itself (`rosetta-fs-addr32` and
+`rosetta-softice-probes`); a Wine without them runs no Armadillo-wrapped
+program ([big-fish.md](big-fish.md#armadillo-under-rosetta)).
 
 ### Direct3D not scaled in an emulated mode
 
 With `EmulateModeset` on (a 4:3 mode on a display that lacks it), Wine 10's
 Mac driver scales a program's windows but not what Direct3D draws in them.
-The wrapp's mode scaling helper does
-([wine-in-process-helpers.md](wine-in-process-helpers.md#mode-scaling)).
-From 10.8 Wine scales it itself, and the helper leaves it alone, but on 11.x
-it gets it wrong (next).
+From 10.8 Wine scales it itself, but WineHQ's 11.x gets it wrong (next). The
+wrapp's mode scaling helper did it until 2026-11, while Direct3D games ran on
+10.0_8.
 
 ### Direct3D zoomed in an emulated mode
 
@@ -556,8 +566,8 @@ logs `Using experimental framebuffer OpenGL surface`), while the Mac driver
 has sized the window's OpenGL surface to the mode's, so the stretched picture
 overflows it. The helper can't put it right from outside. Wine's X11 driver
 sizes the surface to the display; a Mac driver fix that does the same makes
-White Wolf pass. Until a Wine the module offers has it, Direct3D games stay
-on 10.0_8.
+White Wolf pass, and our builds have it (`gl-backing-raw-size`), so the
+Direct3D games run on them.
 
 ### DXVK in a program's folder
 
@@ -566,15 +576,15 @@ Her Interactive's Steam releases of the Direct3D Nancy Drew games ship DXVK
 folder before its own. DXVK draws through Vulkan, which on a Mac is MoltenVK,
 and there it can't create its device (`DxvkAdapter: Failed to create
 device`, after MoltenVK's `Metal does not support buffer robustness`), so
-the game quit a second after it started (seen 2026-11-18 to -20, in four
-games of four the test account owns). Their discs have no such file and run
-on Wine's own Direct3D. So their Steam stages run `DO wine.builtin-direct3d`,
-which sets Wine's own `d3d8`, `d3d9`, `d3d10core`, `d3d11` and `dxgi` first
-for the whole prefix.
+the game quit a second after it started (seen on our 11.22 builds,
+2026-11-18 to -20; four games of four the test account owns). Their discs
+have no such file and run on Wine's own Direct3D. So their Steam stages run
+`DO wine.builtin-direct3d`, which sets Wine's own `d3d8`, `d3d9`,
+`d3d10core`, `d3d11` and `dxgi` first for the whole prefix.
 
 ### Cocoa's 5 s start
 
 Wine gives a program's main thread 5 s to start Cocoa, which a fully loaded
-Mac runs out, leaving the program with no display driver for good. The Cocoa
-start wait helper lets it wait longer
-([wine-in-process-helpers.md](wine-in-process-helpers.md#cocoa-start-wait)).
+Mac runs out, leaving the program with no display driver for good. Our
+builds wait as long as it takes (`cocoa-start-wait`); on another Wine, the
+wrapp starts the game afresh once, then says it couldn't start.

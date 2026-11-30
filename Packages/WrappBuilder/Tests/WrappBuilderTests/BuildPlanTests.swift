@@ -84,7 +84,7 @@ struct BuildPlanTests {
         // The client stage is built from the wine module's prefix, each planned once.
         #expect(steam.stages.map(\.name) == ["wine/prefix", "steam/client", "steam"])
         #expect(steam.stages[1].steps.map { "\($0.module ?? "").\($0.instruction)" }
-                == ["steam.CLIENT", "wine.REGISTRY", "wine.REGISTRY", "wine.REGISTRY", "wine.REGISTRY"])
+                == ["steam.CLIENT", "wine.REGISTRY", "wine.REGISTRY", "wine.REGISTRY", "wine.REGISTRY", "wine.REGISTRY"])
         #expect(steam.bundleSteps.map { "\($0.module ?? "").\($0.instruction)" }
                 == ["wine.WINETRICKS", ".EDIT", ".COPY", "steam.INSTALL", "steam.SIGN-OUT", "nancy-drew.CONFIGURE-INI"])
         let exe = "wine:C:/Nancy Drew/Secret of the Old Clock/Game.exe"
@@ -103,7 +103,7 @@ struct BuildPlanTests {
         FUNCTION shared
           USE nancy-drew
         END
-        FROM --module=wine@10 prefix AS only
+        FROM --module=wine@11.22-macfixes.1 prefix AS only
         DO shared
         DO nancy-drew.configure-ini --into=C:/Game
         LAUNCH --wine.graphics=direct-3d C:/Game/Game.exe
@@ -122,7 +122,7 @@ struct BuildPlanTests {
           USE nancy-drew
           DO nancy-drew.configure-ini --into=${const.install-dir}
         END
-        FROM --module=wine@10 prefix AS only
+        FROM --module=wine@11.22-macfixes.1 prefix AS only
         DO installed
         LAUNCH --wine.graphics=direct-3d ${const.install-dir}/Game.exe
         """)
@@ -136,7 +136,7 @@ struct BuildPlanTests {
         let (planner, _, bundle) = try planner("""
         CONST folder = "C:/Game"
         CONST program = "${const.folder}/Game.exe"
-        FROM --module=wine@10 prefix AS only
+        FROM --module=wine@11.22-macfixes.1 prefix AS only
         LAUNCH --wine.graphics=direct-3d ${const.program}
         """)
         let plan = try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
@@ -148,7 +148,7 @@ struct BuildPlanTests {
     func createsIsTheLaunch() throws {
         func plan(creates: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             USE installer
             INSTALLER.RUN --from=/disc --into=C:/Game --creates=\(creates)
             LAUNCH --wine.graphics=direct-3d C:/Game/Game.exe
@@ -165,7 +165,7 @@ struct BuildPlanTests {
         func plan(_ options: String) throws -> BuildPlan? {
             let (planner, _, bundle) = try planner("""
             INPUT disc-1
-            FROM --module=wine@10 prefix AS disc
+            FROM --module=wine@11.22-macfixes.1 prefix AS disc
             DO wine.cnc-ddraw
             COPY --from=${input.disc-1} . C:/Game/
             LAUNCH --wine.graphics=direct-draw \(options) C:/Game/Game.exe
@@ -192,7 +192,7 @@ struct BuildPlanTests {
     func displayMode() throws {
         func plan(_ options: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             LAUNCH --wine.graphics=unknown \(options) C:/Game/Game.exe
             """)
             return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
@@ -211,7 +211,7 @@ struct BuildPlanTests {
     func picture() throws {
         func plan(_ options: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             LAUNCH --wine.graphics=direct-3d \(options) C:/Game/Game.exe
             """)
             return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
@@ -224,39 +224,19 @@ struct BuildPlanTests {
         }
     }
 
-    @Test("--wine.colors is recorded as a colour depth, and a count it can't show is refused when planning")
-    func colors() throws {
-        func plan(_ options: String) throws -> BuildPlan {
-            let (planner, _, bundle) = try planner("""
-            FROM --module=wine@10 prefix AS only
-            LAUNCH --wine.graphics=unknown \(options) C:/Game/Game.exe
-            """)
-            return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
-                                    conditions: BuildConditions(arch: "arm64", macos: 15))
-        }
-        #expect(try plan("--wine.colors=256").launch?.screenDepth == 8)
-        #expect(try plan("--wine.colors=65536").launch?.screenDepth == 16)
-        #expect(try plan("").launch?.screenDepth == nil)
-        for bad in ["16", "8", "16777216", "lots"] {
-            #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.colors=\(bad)") }
-        }
-    }
-
-    @Test("A RUN takes --wine.colors and --wine.display-mode for its program's session, checked as a launch's are")
+    @Test("A RUN takes --wine.display-mode for its program's session, checked as a launch's is")
     func runScreenOptions() throws {
         func plan(_ options: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             RUN \(options) D:/Setup.exe
             LAUNCH --wine.graphics=unknown C:/Game/Game.exe
             """)
             return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
                                     conditions: BuildConditions(arch: "arm64", macos: 15))
         }
-        let run = try #require(try plan("--wine.colors=256 --wine.display-mode=800x600x8").target?.steps.first { $0.instruction == "RUN" })
-        #expect(run.option("wine.colors") == "256")
+        let run = try #require(try plan("--wine.display-mode=800x600x8").target?.steps.first { $0.instruction == "RUN" })
         #expect(run.option("wine.display-mode") == "800x600x8")
-        #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.colors=16") }
         #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.display-mode=800") }
     }
 
@@ -272,7 +252,7 @@ struct BuildPlanTests {
         RUN /bin/echo ${const.file}
         FROM scratch AS colours
         USE wine
-        RUN --wine.colors=256 echo hi
+        RUN --wine.display-mode=640x480 echo hi
         FROM scratch AS secret
         RUN echo ${input.password}
         FROM scratch AS no-wine
@@ -293,7 +273,7 @@ struct BuildPlanTests {
     func quitConfirmKey() throws {
         func plan(_ options: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             LAUNCH --wine.graphics=direct-draw \(options) C:/Game/Game.exe
             """)
             return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
@@ -309,7 +289,7 @@ struct BuildPlanTests {
     func quitKeyNotation() throws {
         func plan(_ options: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             LAUNCH --wine.graphics=direct-draw \(options) C:/Game/Game.exe
             """)
             return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
@@ -343,7 +323,7 @@ struct BuildPlanTests {
         func plan(_ setting: String) throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
             CONST dir = "C:/Game"
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             LAUNCH --wine.graphics=direct-draw --wine.fullscreen-setting="\(setting)" ${const.dir}/Game.exe
             """)
             return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
@@ -396,7 +376,7 @@ struct BuildPlanTests {
         func steps(_ updates: [String]) throws -> [String] {
             let (planner, _, bundle) = try planner("""
             INPUT updates --default=[]
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             IF ${input.updates} has "taffy-sort"
               RUN C:/patch.exe
             END
@@ -417,7 +397,7 @@ struct BuildPlanTests {
         func plan(_ store: String, target: String = "C:/Game/") throws -> BuildPlan {
             let (planner, _, bundle) = try planner("""
             \(store)
-            FROM --module=wine@10 prefix AS only
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
             LAUNCH --wine.graphics=direct-3d --mount=type=store,source=saves,target=\(target),files="Game.ini;*.hs" C:/Game/Game.exe
             """)
             return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
@@ -588,8 +568,8 @@ struct BuildPlanTests {
         let run = try #require(planned.first)
         #expect(run.module == "installer" && run.instruction == "RUN")
         #expect(run.option("into") == "wine:C:/game")
-        #expect(try steps("FROM scratch AS only\nUSE wine@10\nREMOVE C:/${module.wine.version}").flatMap(\.arguments) == ["wine:C:/10.0_8"])
-        #expect(try steps("FROM scratch AS only\nUSE wine@10\nREMOVE C:/${wine.version}").flatMap(\.arguments) == ["wine:C:/10.0_8"])
+        #expect(try steps("FROM scratch AS only\nUSE wine@11.22-macfixes.1\nREMOVE C:/${module.wine.version}").flatMap(\.arguments) == ["wine:C:/11.22-macfixes.1"])
+        #expect(try steps("FROM scratch AS only\nUSE wine@11.22-macfixes.1\nREMOVE C:/${wine.version}").flatMap(\.arguments) == ["wine:C:/11.22-macfixes.1"])
     }
 
     @Test("A secret input never reaches a step's text")

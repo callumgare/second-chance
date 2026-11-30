@@ -90,15 +90,11 @@ struct MachOPatchTests {
         #expect(try MachOPatch.runPaths(of: binary).filter { $0 == path }.count == 1)
     }
 
-    @Test("A weak dependency is added once, keeping the ones it had")
-    func weakDylib() throws {
+    @Test("A file's dependencies are read")
+    func dependencies() throws {
         let binary = try thinBinary()
         defer { try? FileManager.default.removeItem(at: binary) }
-        let before = try MachOPatch.dependencies(of: binary)
-        #expect(before.contains("/usr/lib/libSystem.B.dylib"))
-        #expect(try MachOPatch.addWeakDylib(binary, reference: "@rpath/h.dylib"))
-        #expect(try MachOPatch.dependencies(of: binary) == before + ["@rpath/h.dylib"])
-        #expect(try !MachOPatch.addWeakDylib(binary, reference: "@rpath/h.dylib"))
+        #expect(try MachOPatch.dependencies(of: binary).contains("/usr/lib/libSystem.B.dylib"))
     }
 
     @Test("A command with no room for it is refused, leaving the file as it was")
@@ -106,7 +102,8 @@ struct MachOPatchTests {
         let binary = try thinBinary()
         defer { try? FileManager.default.removeItem(at: binary) }
         let before = try Data(contentsOf: binary)
-        #expect(throws: EngineError.self) { try MachOPatch.addWeakDylib(binary, reference: WineBuild.helpersReference) }
+        let long = "@loader_path/" + String(repeating: "f", count: 64)
+        #expect(throws: EngineError.self) { try MachOPatch.addRunPath(binary, path: long) }
         #expect(try Data(contentsOf: binary) == before)
     }
 
@@ -121,7 +118,7 @@ struct MachOPatchTests {
 
 struct EnginePackageTests {
     @Test("Each engine module's newest version has a package with its prepared hash and the sources its Swift asks for",
-          arguments: [("wine", ["wine", "wineskin"]), ("scummvm", ["scummvm"]), ("dosbox", ["dosbox"])])
+          arguments: [("wine", ["wine-mac-builds", "wineskin"]), ("scummvm", ["scummvm"]), ("dosbox", ["dosbox"])])
     func shippedPackages(module id: String, sources: [String]) throws {
         let module = try #require(try ModuleLoader(root: modulesRoot).module(id))
         let (_, package) = try #require(module.manifest.package())
@@ -135,8 +132,9 @@ struct EnginePackageTests {
     @Test("What an engine version has comes from its module.yaml; a version that says nothing has nothing")
     func has() throws {
         let module = try #require(try ModuleLoader(root: modulesRoot).module("wine"))
-        #expect(module.manifest.has(version: "10.0_8") == ["msync"])
-        #expect(module.manifest.has(version: "11.21").isEmpty)
+        #expect(module.manifest.has(version: "11.22-macfixes.1")
+                == ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred",
+                    "gl-backing-raw-size", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"])
         #expect(module.manifest.has(version: "no-such-version").isEmpty)
     }
 

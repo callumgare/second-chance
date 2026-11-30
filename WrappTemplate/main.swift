@@ -238,8 +238,9 @@ func main() {
         NSApp.terminate(nil)
     }
     // The game's Wine has no display driver: it can never show a window.
-    // The Mac was too busy as it started (cocoa_start_wait.m), which a fresh
-    // start usually gets past; a second time, say so.
+    // The Mac was too busy as it started (a Wine without `cocoa-start-wait`
+    // gives up after 5 s), which a fresh start usually gets past; a second
+    // time, say so.
     gameLauncher.onNoDisplay = { line in
         DispatchQueue.main.async {
             guard appDelegate.tryAgain == nil else { return }

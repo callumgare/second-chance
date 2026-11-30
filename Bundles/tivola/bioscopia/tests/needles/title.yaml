@@ -1,6 +1,9 @@
-# Its name, on the intro's title card about ten seconds in and on the main
-# menu. (Started in its 800x600 display mode, it skips the start screen that
-# checks the display; OCR reads its "i" as a Cyrillic one now and then.)
+# Its publisher's card, which follows Tivola's animated logo about half a
+# minute in, its name on the title card after the intro video, and the main
+# menu. The intro runs past the scenario's two minutes, so the publisher's
+# card is what a launch usually shows in time. (Started in its 800x600
+# display mode, it skips the start screen that checks the display; OCR reads
+# its "i" as a Cyrillic one now and then.)
 kind: "text"
 tags: ["running"]
-text: { strings: ["Bioscop", "New game"] }
+text: { strings: ["PUBLISHING", "Bioscop", "New game"] }

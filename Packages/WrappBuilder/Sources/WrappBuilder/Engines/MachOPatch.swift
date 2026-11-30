@@ -2,26 +2,15 @@
 //  MachOPatch.swift
 //  WrappBuilder
 //
-//  Adding a weak dependency to a Mach-O file, in the padding after its
-//  load commands: how Wine's Mac driver is made to load the in-process
-//  helpers (docs/wine-in-process-helpers.md).
+//  Adding a run path to a Mach-O file, in the padding after its load
+//  commands: how Sikarugir's Wine programs find the frameworks they ask
+//  for by `@rpath/` (docs/modules.md#engine-packages).
 
 import Foundation
 
-/// Adds a dependency to a thin 64-bit Mach-O file without Xcode's tools.
-///
-/// Wine child processes are launched through wine-preloader, which loads
-/// the real wine binary in a second dyld pass. DYLD_INSERT_LIBRARIES only
-/// applies to the first pass, and the preloader reaches its entry point
-/// before dyld's initializer phase runs, so an injected dylib is mapped
-/// into the game process but its constructor never fires. Making the dylib
-/// a genuine dependency of winemac.so puts it in the second pass's image
-/// graph, where dyld does run initializers.
-///
-/// The dependency is weak (LC_LOAD_WEAK_DYLIB), so a missing or unreadable
-/// dylib degrades to "no in-process helpers" — no native fullscreen or
-/// cursor lock — instead of breaking Wine's graphics driver. The file must
-/// be signed again afterwards: its signature no longer matches.
+/// Adds a run path to a thin 64-bit Mach-O file without Xcode's tools, as
+/// `install_name_tool -add_rpath` does, and reads its dependencies. The file
+/// must be signed again afterwards: its signature no longer matches.
 public nonisolated enum MachOPatch {
     static let magic64: UInt32 = 0xfeed_facf
     static let segment64: UInt32 = 0x19
@@ -31,15 +20,6 @@ public nonisolated enum MachOPatch {
     static let reexportDylib: UInt32 = 0x8000_001f
     static let loadUpwardDylib: UInt32 = 0x8000_0023
     static let rpath: UInt32 = 0x8000_001c
-
-    /// Add a weak dependency on `reference` to the file at `url`. False when
-    /// it already has one, leaving it as it was.
-    @discardableResult
-    public static func addWeakDylib(_ url: URL, reference: String) throws -> Bool {
-        try add(to: url, command: dylibCommand(reference: reference)) { data, commands in
-            try referencedDylibs(data, commands: commands).contains(reference)
-        }
-    }
 
     /// Add `path` to the file's run-path search list (LC_RPATH), as
     /// `install_name_tool -add_rpath` does: where its `@rpath/` dependencies
@@ -169,16 +149,6 @@ public nonisolated enum MachOPatch {
         }
         guard let lowest else { throw EngineError("a Mach-O file with no sections") }
         return lowest
-    }
-
-    /// A weak dylib_command: cmd, cmdsize, name offset, timestamp, current
-    /// and compatibility versions, then the name, padded to 8 bytes.
-    static func dylibCommand(reference: String) -> Data {
-        var fields = Data()
-        appendUInt32(&fields, 0)
-        appendUInt32(&fields, 0x1_0000)
-        appendUInt32(&fields, 0x1_0000)
-        return command(loadWeakDylib, fields: fields, string: reference)
     }
 
     /// An rpath_command: cmd, cmdsize, path offset, then the path.

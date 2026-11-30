@@ -1,11 +1,11 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "steam"
-release: 7
+release: 8
 native: "steam"                              # its Swift: the Steam client, SteamRuntime, SteamBuild
 versions:
   - { version: "1" }                         # Steam updates itself, so the version is the module's own
-depends-on: ["wine@10"]                      # Steam runs in the wrapp's Wine
+depends-on: ["wine@11.22-macfixes.1"]   # Steam runs in the wrapp's Wine
 data: ["routine-errors.yaml"]
 stages: ["stages/client"]                   # FROM --module=steam@1 client
 functions: ["functions/install"]            # DO steam.install

@@ -432,8 +432,8 @@ nonisolated public final class WineProcess: @unchecked Sendable {
 /// driver, and never will: `nodrv_CreateWindow`, which Wine prints when a
 /// program tries to open a window without a working desktop, and the Mac
 /// driver's "Failed to start Cocoa app main loop", when the program's main
-/// thread didn't start Cocoa within Wine's 5 s (cocoa_start_wait.m, in the
-/// wrapp, lifts that limit). `onFirst` hears the first such line.
+/// thread didn't start Cocoa in time (a Wine that has `cocoa-start-wait`
+/// waits as long as it takes). `onFirst` hears the first such line.
 nonisolated public final class NoDisplaySignal: @unchecked Sendable {
     private let lock = NSLock()
     private var flagged = false

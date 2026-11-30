@@ -18,9 +18,10 @@
 //  wine-preloader, which produces two dyld passes: the preloader reaches its
 //  entry point before dyld's initializer phase, then loads the real wine binary
 //  in a second pass. An inserted dylib belongs only to the first pass, so it gets
-//  mapped into the game process but its constructor never runs. Instead,
-//  patch-winemac.swift adds a weak dependency on this dylib to winemac.so, putting
-//  it in the second pass's image graph where dyld does run initializers.
+//  mapped into the game process but its constructor never runs. Instead the
+//  Mac driver loads it, as a plugin WINEMAC_PLUGINS names, in the second
+//  pass, where dyld does run initializers (a Wine that has `plugin-hook`; a
+//  Wine without it runs with no helpers).
 //
 //  winemac.so is loaded by every process that talks to Wine's Mac driver
 //  (explorer.exe, the game, ...), so NATIVE_MACOS_FULLSCREEN_EXE names the one
@@ -439,8 +440,6 @@ static void reportChange(ToggleCause cause, BOOL fullscreen, const char *how) {
 
 /// This file's own move of `window` into or out of its Space.
 static void helperToggle(NSWindow *window, ToggleCause cause) {
-    // A window shown smaller goes back to how Wine has it before its Space.
-    if (!(window.styleMask & NSWindowStyleMaskFullScreen)) scaledPictureWindowEnd(window);
     ToggleCause was = gToggling;
     gToggling = cause;
     [window toggleFullScreen:nil];
@@ -489,9 +488,7 @@ static void playerAwareToggleFullScreen(NSWindow *self, SEL _cmd, id sender) {
     BOOL entering = !(self.styleMask & NSWindowStyleMaskFullScreen);
     debugLog("the player asks to %s fullscreen: window %ld", entering ? "enter" : "leave", (long)self.windowNumber);
     if (entering) {
-        // Shown smaller, it goes back to how Wine has it first, the frame its
-        // Space starts from and the one it's brought back out at.
-        scaledPictureWindowEnd(self);
+        // The frame its Space starts from, and the one it's brought back out at.
         objc_setAssociatedObject(self, &kFrameBeforeKey, [NSValue valueWithRect:self.frame], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     gToggling = kTogglePlayer;
@@ -797,22 +794,6 @@ static void noteTransitionEnded(NSWindow *window, BOOL entered) {
         objc_setAssociatedObject(window, &kPlayerSpaceKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (!entered) noteWindowLeftSpace(window, cause);
-    // The player took a program's scaled picture out of its Space: Wine
-    // brings the window back covering the screen (once its own handling of
-    // the move is done, so after this), and it's shown in a window instead.
-    // Mission Control's button on the Space takes it out without
-    // -toggleFullScreen:, so with no cause; so does Wine, taking out a
-    // window that no longer shows such a picture, and the window going as
-    // the program quits, which the checks below turn away.
-    if (!entered && (cause == kTogglePlayer || cause == kToggleNone) && windowFlag(window, &kCoversScreenKey)) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (window.isVisible && !windowFlag(window, &kReenterKey) &&
-                !(window.styleMask & NSWindowStyleMaskFullScreen) && !windowIsMovingSpaces(window) &&
-                windowShowsScaledPicture(window)) {
-                scaledPictureWindowBegin(window);
-            }
-        });
-    }
     if (cause == kTogglePlayer || cause == kToggleGame) {
         reportChange(cause, entered, "");
     } else {
@@ -927,7 +908,6 @@ void watchFullscreenTransitions(void) {
             [center addObserverForName:NSWindowWillEnterFullScreenNotification object:nil queue:nil
                             usingBlock:^(NSNotification *notification) {
                 [gEnteringWindows addObject:notification.object];
-                scaledPictureBarsRemove(notification.object);
                 noteTransitionCause(notification.object);
                 transitionLog("window %ld will enter fullscreen", (long)[notification.object windowNumber]);
             }];
@@ -941,7 +921,6 @@ void watchFullscreenTransitions(void) {
             [center addObserverForName:NSWindowWillExitFullScreenNotification object:nil queue:nil
                             usingBlock:^(NSNotification *notification) {
                 [gExitingWindows addObject:notification.object];
-                scaledPictureBarsRemove(notification.object);
                 noteTransitionCause(notification.object);
             }];
             [center addObserverForName:NSWindowDidExitFullScreenNotification object:nil queue:nil

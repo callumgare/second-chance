@@ -232,6 +232,27 @@
         "versions" : [
           "1"
         ]
+      },
+      {
+        "data" : [
+          "routine-errors.yaml"
+        ],
+        "files" : {
+          "functions/cnc-ddraw" : "45759de30e014534e387a6ee4fbec962b830a9a7521354ae7a7d0ae22efac2a3",
+          "functions/install" : "e6a53c1995676d5d57f4aea2787005c54651c264b7f0fb000fda96158772e618",
+          "module.yaml" : "14ca09f4939a0bff80677a73a067e2abbd7a83304190827e0d4be30a654922fd",
+          "routine-errors.yaml" : "43a2864a770b64cab184956197179cf7fefb9a75efe5bbde5d0171c17ae332f8",
+          "stages/manager" : "c85da60543ff226aa61bc1e8732b8851aede1056f1d8c350703b76bc12f493a6",
+          "stores" : "0bbf70ffa45157ceb387a8d74a8eab30de2f305227f8150a0a6400173746f688"
+        },
+        "functions" : [
+          "functions/install",
+          "functions/cnc-ddraw"
+        ],
+        "release" : 9,
+        "versions" : [
+          "1"
+        ]
       }
     ],
     "disc" : [
@@ -362,6 +383,21 @@
         "versions" : [
           "1"
         ]
+      },
+      {
+        "data" : [
+
+        ],
+        "files" : {
+          "module.yaml" : "79b9022f2df9e142f8a1d11b8b6654fe48b81dc496949ede14db4288b7c67c12"
+        },
+        "functions" : [
+
+        ],
+        "release" : 3,
+        "versions" : [
+          "1"
+        ]
       }
     ],
     "installer" : [
@@ -407,6 +443,22 @@
 
         ],
         "release" : 3,
+        "versions" : [
+          "1"
+        ]
+      },
+      {
+        "data" : [
+
+        ],
+        "files" : {
+          "module.yaml" : "0cb4a987bb5b024fa0bf32e0ac8d9af67c45d68380dbdc3a6bc00fde2e4a67a4",
+          "signals" : "de6ec69f8bde83ba62994ffa5e68e7b61c849ac4213d27ac23ba8df8b2485268"
+        },
+        "functions" : [
+
+        ],
+        "release" : 4,
         "versions" : [
           "1"
         ]
@@ -1959,6 +2011,94 @@
         "versions" : [
           "1"
         ]
+      },
+      {
+        "data" : [
+          "patches.json",
+          "ini.yaml",
+          "clean-exit-log.yaml"
+        ],
+        "files" : {
+          "assets/her-update-wizard.au3" : "0ceb5062336161cda5fbba7e4abef25eb551b735910806d7813f6c2a122fc331",
+          "assets/installshield-custom-dialog-automate.au3" : "c9580969337ee5813bfd9abab10d26add0c02a1f06eb9ec55bb7b37415cc458e",
+          "assets/nancy-drew.icns" : "f90d8503e72c48cecbc4194a6835d4e9f030735e9c8bdf7f74588ea0194bd166",
+          "assets/nancy-drew.icon/Assets/Image.png" : "6247e66d03349ccd31d8c2f7fa84d727afb759c37a939f75ec66dc40f71f712f",
+          "assets/nancy-drew.icon/icon.json" : "027712cec53941d0606600377a501a9dc1d8f324e5cc5143abf9acd31899f511",
+          "assets/rosetta-fixes/comdlg32.dll" : "ee3b5b12fc089df2d3f7333c8f5fa63b9d3779de53e98544ea26fb1d72b6e57d",
+          "assets/update-installation-wizard.au3" : "2b6029213949572ec7b5dd0db82d59c762e68a0a360f8250a1734ffd7bd73192",
+          "clean-exit-log.schema.json" : "67ccd3e5b95e5ef8c09ba7fd14319530f4ba7553a76901aaa29e0aab163563b6",
+          "clean-exit-log.yaml" : "2274ae5f26829d653071a5e0c0806e73f48f90072f333895267cc553f111f0ad",
+          "functions/configure-ini" : "415cc6445d055bf77cd1604c1e50c179af5498a388931ac94e73a76a1e6d4589",
+          "functions/native-d3dx9" : "39bf8b2bb656c36e1283b56c0509aa4118841e5957195e6b3fa62f9b256c187f",
+          "functions/patch" : "e09384d0541e04167f97c48626c17f8940d0f796610a58de56893ee772ee452f",
+          "functions/rosetta-fixes" : "412516f6ce87445c9694cd439f00140ef6693be53585a4c1ac22631736ea196e",
+          "functions/set-icon" : "97720d5874d6f4023602acd3b5abefe70a5d4f6fb2f133958ed9f8e58f80a0c6",
+          "ini.schema.json" : "391fa7dd698e2c9a7d178f7c50ce689ed06ce828f2898b50237a5dce268b1cde",
+          "ini.yaml" : "6e0bed00bbe76e516c78e6ec44458223f8c0e800fbd2860e2ba0c7edadcf7e7e",
+          "module.yaml" : "4f3a5bf0495498a7b77beea8ee720b7c3962feece8bba9af67972b39a0a9359a",
+          "needles/bar-load.png" : "5d3e8090044ddc560257c6a7d5505726ba95858806de810df49fe41bea72486a",
+          "needles/bar-load.yaml" : "b7f7de2a499dc6a699efb18672e9ec8afb40ffc2d5fb8e1b6b1b549247dccf86",
+          "needles/bar-save.png" : "5d3e8090044ddc560257c6a7d5505726ba95858806de810df49fe41bea72486a",
+          "needles/bar-save.yaml" : "f39004e2b2e3ef43343dea399462fe34da7135053787d2218af0387c50ed7ae5",
+          "needles/box-save.yaml" : "b5a2f18ccbef00d263d66ea6829b577dc731242168f928b9f325c2d70526e4b3",
+          "needles/exit-no-save.yaml" : "30d489da18a82e01879a8cd31360ba3f7a63f4a5430abeaf2a38b9990153cd65",
+          "needles/exit-text.yaml" : "75dc0a92d252ca965a64cd33dbac581eba102677bff334f156b94ba4efb56226",
+          "needles/fixture-save.yaml" : "77e48ef375a354d0b02f4d193ef2f45cd4ce827db1e4366a41be74c5be14bf50",
+          "needles/her-logo-text.yaml" : "e478c408474e3fdf0bc26fbfde8c3677b4444a4e8c3e1c6139ff4d58bec99f7a",
+          "needles/load-confirm.yaml" : "e74e00f6065507016d25a8b8867e1b0513203b60d28d49a79b2ee2e2e88a311f",
+          "needles/load-save-menu.yaml" : "8bc273f336d9d73d7addb02529c3e27c5e9466fda5b5e1617f20c74d238495c9",
+          "needles/menu-button.yaml" : "08fc844ea5a0057c984d0605a35724fd36fa4e33734c44bca74ef78faa407935",
+          "needles/menu-main-menu.yaml" : "a18ad50633e67bead6fc1c0c2474e1b07f37dc50c5c874c6e6559bf13b5f6ede",
+          "needles/menu-save-game.yaml" : "984cc002d39f6633be2a9bc9e82614ab7568d4eb7e6bf5d095be98e00caf2cf9",
+          "needles/name-box.yaml" : "168d68fafa6bb71494809d7ac43ed9a91dc208732872f954d224e27429f4cfbd",
+          "needles/quit-button.png" : "5d3e8090044ddc560257c6a7d5505726ba95858806de810df49fe41bea72486a",
+          "needles/quit-button.yaml" : "a24d743c1da78ca8ce4641765e978cf8f101898e386295ed0173ca42bad6cc69",
+          "needles/save-box.yaml" : "6b4c826a178346ad787908bd9b59bb06e84c17d8ced819d69799e9dcb405c12e",
+          "needles/save-confirm.yaml" : "9caee5ddece913079f5cfcfc7e3954d0c0a62512f5f2c3f8f56a09c750008728",
+          "needles/splash/defaults.yaml" : "f74d7c765ff2d1cee751c0e7ab59eb92b39a5cc69b17f24f4bc0a058c7516575",
+          "needles/splash/splash-any-big-fish-her-logo.png" : "0ad81bf0409cb088ec66c2e9eb2480b4277278cdc3da1319f687404e665096e0",
+          "needles/splash/splash-any-big-fish-logo-white.png" : "4e4bb97138a682b9a359f7378b3f015c2b42acdb8b127f065e598e2e79dc0b70",
+          "needles/splash/splash-any-big-fish-logo.png" : "9a3164d85a09f222ca991a429785e44418760ddf6b31b96d32b2f7073aaacc67",
+          "needles/splash/splash-any-her-intro-1.png" : "cda02a0129513029268ce874b4383372a1107c17f54f644856bae6f3f4d9890a",
+          "needles/splash/splash-any-her-intro-2.png" : "1afc5c65efbc3826cf7888959ecc13c95c1e0ba1b43a6009fce38b0e31598150",
+          "needles/splash/splash-any-her-intro-3.png" : "31f3a5b39dd7d9b8ab2e51a2bec8ff26520e93687b06ca75b7dc44de1989b9ac",
+          "needles/splash/splash-any-her-intro-4.png" : "7971369ef5642af2d6cc7576effdf0b98b55ff07fca2ca79e3ff75210b7b33da",
+          "needles/splash/splash-any-her-intro-5.png" : "d28d41e89f19740d20a972fc5362ddf232ba8ac03b6d0d06f46b209a71a04259",
+          "needles/splash/splash-any-her-intro-6.png" : "f0c5c6b550d0bf1fadea7eeb82422975a941eb71c1d669af6c03345144222745",
+          "needles/splash/splash-any-her-intro-7.png" : "47a6226492e5ccbb2916a68d0a8c0b6e4d9da81715477cd53161bdd5830fbd43",
+          "needles/splash/splash-any-her-intro-8.png" : "0c2ca01747d5e976da2aa63b2124d4422bf7cc1d1f071f33316649c7b0013b99",
+          "needles/splash/splash-any-her-logo-blue.png" : "27474fa271f41c8b662af9baa8c52620305fad73b80a7b2e39c8416255c27e83",
+          "needles/splash/splash-any-her-logo-gold-2.png" : "64ca5e2d8b6cb12530e03eaf1bbbebdb76d16cddbe3d5134ad3411237bd8067c",
+          "needles/splash/splash-any-her-logo-gold.png" : "2675e91ad88a42b9043a80b10a55fca6fc49ea5ed1a5e29f9d7d8b393bcc05c2",
+          "needles/splash/splash-any-her-logo-red-2.png" : "863f6b75f1d0cb8f77be853bf70aaa6d822d36d8f0936b8f6f5ce0ac396f72e1",
+          "needles/splash/splash-any-her-logo-red-on-white.png" : "af167c3c9fa5b5effb0c9142fd1303fe1db02721dc62f0e853030e8134e69165",
+          "needles/splash/splash-any-her-logo-red.png" : "3fd62b3a095214305f25fc4f91f7006cebb8a2f4d4b858a2c4d46bbdd26d81dc",
+          "needles/splash/splash-any-nancy-drew-1.png" : "d909fdaa766e8f7010164c9c579a4f3cd9f63825083dcfe5121e97069a65e72f",
+          "needles/splash/splash-any-nancy-drew-2.png" : "da87a6f0ba565632d88e006ec67e6dcf7ff878032696807cb46ada6a915178ce",
+          "needles/splash/splash-any-nancy-drew-3.png" : "1b2e614c71901468bc23002c1d92955bdc7882ab409d440df5077f688d5d4509",
+          "needles/splash/splash-any-nancy-drew-4.png" : "be8fe963e13ae51c965215eb43312f014783f430b1577da875e7c1721c0a9065",
+          "needles/title-load-game.yaml" : "18fe83462eccb43c3177cb04937601650498443f2336f37ddecac027dc3fcffc",
+          "patches.json" : "1dfab9e5b6740d38e2a52f771083260964a8ff07b33ead83602df7e480ffce4a",
+          "patches.schema.json" : "5fc2a5f8712d5f5b4560a659bb42f60862621c67fde8f9d706012a0db9b7ed4b",
+          "scenarios/fragments/splash-screens.yaml" : "1cd4022d67b612fa12db75210fcd95a16f22ab78d1856b2b92e91149c8b1a18e",
+          "scenarios/play-from-save-box.yaml" : "266566adaa179fb6c7c2352276c0799547f8281931b032c51e879c14a9902f7e",
+          "scenarios/play-from-save-classic.yaml" : "a03df0e2c1379953dec8f7c49fcf041ba0326802980995d66956c245b96d9093",
+          "scenarios/play-from-save-named-pictures.yaml" : "4ae429875a1e2afa2a68fd13d5f72326b744be4e968cccb91bc932660e14c20f",
+          "scenarios/play-from-save-named.yaml" : "baf01513f8bf6cc0adbf214f7652c6c09cb5d1c33c8b55c5180365ea608c0c42",
+          "scenarios/play-from-save.yaml" : "1179a4aadb351ebf7931ec939e68d95cb786c700d0f3549f0b6205b45d71161c",
+          "scenarios/quit-from-menu.yaml" : "6ca4bd18fcbb6eb1a83984f78f32a533610b847a38649a8863327c35f2fb9b8a"
+        },
+        "functions" : [
+          "functions/patch",
+          "functions/configure-ini",
+          "functions/set-icon",
+          "functions/rosetta-fixes",
+          "functions/native-d3dx9"
+        ],
+        "release" : 25,
+        "versions" : [
+          "1"
+        ]
       }
     ],
     "scummvm" : [
@@ -2227,6 +2367,26 @@
           "functions/install"
         ],
         "release" : 7,
+        "versions" : [
+          "1"
+        ]
+      },
+      {
+        "data" : [
+          "routine-errors.yaml"
+        ],
+        "files" : {
+          "functions/install" : "2c0bc26f9e30ecf7ca46a100f0ddb7d184e9137b6f99f71fe95877ef699ca551",
+          "module.yaml" : "0d9eb45123a6fded8d297c08ae16d56756beb6c3453345fc07d96c465d1e412c",
+          "routine-errors.schema.json" : "c2e6388125fcef9f21c7a78e331490fe661f9a44e59344e2e6a3f1826f35ad8c",
+          "routine-errors.yaml" : "39570faa9291b3d0d0d8e9ba0eb4650fc8520ac8736624093401bca780e5f01c",
+          "stages/client" : "5b4d89fa93dda3d469ca4c7c1384b02c2594552973c95a0700be946bb7a5a4b8",
+          "stores" : "8a5899788b0961641fe4efb7ed13f54a2e0cbe421d9f33b69b09ec7baa366f8e"
+        },
+        "functions" : [
+          "functions/install"
+        ],
+        "release" : 8,
         "versions" : [
           "1"
         ]
@@ -3175,6 +3335,32 @@
           "10.0_8",
           "11.0_1",
           "11.21"
+        ]
+      },
+      {
+        "data" : [
+          "routine-errors.yaml"
+        ],
+        "files" : {
+          "functions/builtin-direct3d" : "08c1a81e46b6c767afadfb189ca4bcc27618bd21f33efa6cdf39bcbeb1d4b025",
+          "functions/cnc-ddraw" : "fac7493d23092d9c58b67de38c58a790e8dffb13c577bff3d77949b437bdf389",
+          "functions/prefix-settings" : "94f2a18bb1dc28fba2b429173764bb7c1004719b35cdf855f7608ca86b1ff9ab",
+          "module.yaml" : "42f37ba34b05f18c26926d00f90445624f1b9cffd51bb98d4847c66cdb2d2a1d",
+          "routine-errors.schema.json" : "c2e6388125fcef9f21c7a78e331490fe661f9a44e59344e2e6a3f1826f35ad8c",
+          "routine-errors.yaml" : "d3b4ba281e1e70ef3413f1aecf98625ac6eeb5fda307e26ff1c894f0045d8d44",
+          "scenarios/quits-with-keys.yaml" : "14a798eb0da5883d528005810943a52fb5c73284e9fc5b4436d14eb0368286a5",
+          "scenarios/starts-and-quits.yaml" : "2760622fd4f6a61a6cd5840b6c7b2f7eff57e800a76a108b76180bd03376771b",
+          "stages/prefix" : "b96451779b6f83429b13c44d93e59af78ca842578d367b1be2022df821e24776",
+          "stages/update" : "341abda5530a60f01f699ad859beaf61905e37b478b79311dc0b668cf3b786d6"
+        },
+        "functions" : [
+          "functions/builtin-direct3d",
+          "functions/cnc-ddraw",
+          "functions/prefix-settings"
+        ],
+        "release" : 40,
+        "versions" : [
+          "11.22-macfixes.1"
         ]
       }
     ]

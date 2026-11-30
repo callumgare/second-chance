@@ -195,11 +195,6 @@ void helperDebugLog(os_log_t log, const char *tag, const char *format, ...);
 /// Seconds on a clock that only goes forward, for timing waits.
 double helperNowSeconds(void);
 
-/// Whether the Wine this runs in has `name` (one of its module.yaml's
-/// `has:`), as the wrapp passes it in WINE_ENGINE_HAS, comma-separated: a
-/// helper, or part of one, whose fix Wine has stands down. NO when unset.
-BOOL helperEngineHas(const char *name);
-
 /// Run `block` on the main thread and wait up to `timeoutSeconds` for its
 /// result. AppKit and Wine's controller are main-thread only, and Wine gives
 /// that thread to a CFRunLoop that drains queued blocks (native_fullscreen.m).
@@ -252,12 +247,11 @@ CGSize wineMainDisplaySize(void);
 // ## A program's picture scaled up by win32u (emulated_mode_scaling.m)
 
 /// Whether `window` shows a program's GDI picture that win32u has scaled up
-/// from an emulated display mode: it has no title bar and no OpenGL or Metal
-/// view, Wine counts it as covering the screen (or it's in a fullscreen
-/// Space), and its one subview, the client view where the picture belongs,
-/// is off its top left; or, on a Wine whose Mac driver centres the picture
-/// itself (`has: gdi-scaled-centred`), it has no subview at all while the
-/// game's mode is smaller than the display. Native fullscreen takes such a window into a Space,
+/// from an emulated display mode, as our Wine builds' Mac driver shows it
+/// (`has: gdi-scaled-centred`): it has no title bar and no subview at all
+/// (an OpenGL or Metal one is Direct3D's), Wine counts it as covering the
+/// screen (or it's in a fullscreen Space), and the game's mode is smaller
+/// than the display. Native fullscreen takes such a window into a Space,
 /// as it does a Direct3D game's. Main thread only; 0 in a process where
 /// emulated_mode_scaling.m isn't armed.
 int windowShowsScaledPicture(NSWindow *window);
@@ -270,49 +264,6 @@ int windowShowsScaledPicture(NSWindow *window);
 /// `state` says it, so a recording replays on a screen of another shape.
 /// Main thread only.
 NSRect helperGamePicture(NSWindow *window);
-
-// ## Such a picture in a window of its own (scaled_picture_window.m)
-//
-// Out of its Space at the player's asking, a window that shows a scaled GDI
-// picture is shown smaller, with a title bar, while Wine and the program go
-// on seeing it cover the screen. Main thread only, but
-// scaledPictureWindowMouseLocation.
-
-/// Show `window`, just taken out of its Space by the player, smaller with a
-/// title bar. 0 if it isn't (it's already so, or Wine isn't as expected).
-int scaledPictureWindowBegin(NSWindow *window);
-
-/// Put `window` back as Wine has it, covering the screen, before it goes
-/// back into a Space.
-void scaledPictureWindowEnd(NSWindow *window);
-
-/// Whether `window` is shown smaller so.
-int windowIsScaledPictureWindow(NSWindow *window);
-
-/// In a Space, cover the screen beside `picture` (screen coordinates) with
-/// windows of the helper's own, so the pointer leaves Wine's window there;
-/// out of one, or while it moves, take them away.
-void scaledPictureBarsShow(NSWindow *window, NSRect picture);
-
-/// Take those windows away.
-void scaledPictureBarsRemove(NSWindow *window);
-
-/// The content view's bounds as Wine and the program see them: the whole
-/// screen's while the window is shown smaller, else its own.
-NSRect scaledPictureWindowTrueBounds(NSWindow *window);
-
-/// Where the picture emulated_mode_scaling.m shows is, on the emulated
-/// screen, in the content view's coordinates as Wine has them.
-void scaledPictureWindowNoteShown(NSWindow *window, NSRect shown);
-
-/// The pointer Wine reads (+[NSEvent mouseLocation], AppKit's coordinates)
-/// moved from the smaller window to where it points on the screen Wine sees;
-/// as it is when no window is shown smaller. Any thread.
-NSPoint scaledPictureWindowMouseLocation(NSPoint location);
-
-/// Whether virtual_pointer.m wraps +[NSEvent mouseLocation] for winemac.so,
-/// passing what it gives through scaledPictureWindowMouseLocation.
-int virtualPointerWrapsMouseLocation(void);
 
 // ## Redirecting what winemac.so imports
 //

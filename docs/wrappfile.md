@@ -13,7 +13,7 @@ INPUT disc-1
 INPUT disc-2
 
 FROM scratch AS prefix
-USE wine@10 # a module, with a version constraint
+USE wine@11.22-macfixes.1 # a module, with a version constraint
 
 # The CD edition (its manifest says build: { target: "disc" })
 FROM prefix AS disc
@@ -419,7 +419,7 @@ FUNCTION pre-install-setup
       --mount=type=store,source=wine-documents,target=C:/users/crossover/Documents
 END
 
-FROM --module=wine@10 prefix AS prefix
+FROM --module=wine@11.22-macfixes.1 prefix AS prefix
 DO pre-install-setup
 LAUNCH --wine.mouse=grab-early --wine.graphics=direct-draw ${const.program}
 ```
@@ -507,18 +507,15 @@ app keeps no Wine.
   display's own matches none. Only a game the wine module starts gets it,
   not one Steam or Big Fish starts. A `RUN` takes it too, for its program's
   session ([below](#a-build-steps-screen)).
-- **`--wine.colors=256` or `65536`** shows the program a screen of that
-  many colours, for one that won't run on more: Webmaster's installer
-  checks for 256 and quits on anything else. The wine module's screen
-  depth helper answers the program's `GetDeviceCaps` with that depth (8 or
-  16 bits a pixel), and at 8 bits gives it the system palette a 256-colour
-  screen would have; Wine itself keeps drawing in full colour, so the
-  program's pictures keep their colours
-  ([wine-in-process-helpers.md](wine-in-process-helpers.md#screen-depth)).
+
+  A program that won't run on a screen of more colours (Webmaster's
+  installer checks for 256 and quits on anything else) isn't a launch
+  option: the bundle sets the program's `ColorDepth` (`8` or `16`) in its
+  `AppDefaults\<exe>\Mac Driver` key with `WINE.REGISTRY`, and Wine tells
+  that program alone the screen has that depth
+  ([wine-in-process-helpers.md](wine-in-process-helpers.md#colour-depth)).
   Pair it with `--wine.display-mode=<w>x<h>x8` so the display mode says the
   same.
-  Any other count is refused when planning. A `RUN` takes it too
-  ([below](#a-build-steps-screen)).
 - **`--wine.clear=<path>[;<path>…]`** has the app remove those files or
   folders on Wine's C: before every launch, for a program that leaves a
   mark of itself that stops its next start: Webmaster writes
@@ -650,20 +647,19 @@ app keeps no Wine.
 
 ### A build step's screen
 
-A `RUN` of a Wine program takes the two screen options a launch does, so an
+A `RUN` of a Wine program takes the screen option a launch does, so an
 installer that checks the screen as its program does sees the same one:
 
 ```dockerfile
-RUN --wine.colors=256 --wine.display-mode=800x600x8 D:/Webmaster.exe
+RUN --wine.display-mode=800x600x8 D:/Webmaster.exe
 ```
 
-- **`--wine.colors`** tells every program of the step's Wine session the
-  screen has that many colours (the screen depth helper, armed through the
-  session's variables).
-- **`--wine.display-mode`** sets the mode once Wine's desktop is up and
-  before the program starts, as a launch's is.
+`--wine.display-mode` sets the mode once Wine's desktop is up and before
+the program starts, as a launch's is. A program's
+[colour depth](wine-in-process-helpers.md#colour-depth) is in the prefix's
+registry, so it holds for an installer and the program alike.
 
-Both are checked when planning as a launch's are, and, being in the step's
+It is checked when planning as a launch's is, and, being in the step's
 text, in its key: a step that adds one makes what follows it fresh.
 
 ### Key sequences
@@ -913,7 +909,7 @@ RUN --mount=type=bind,source=assets/patch.pl,target=/patch.pl \
 - **It has what every Mac has**: `sh`, `perl`, `sed`, `awk`, `dd`, `xxd`,
   `unzip`, `plutil` and the rest of macOS's own tools. Not Python, which
   only the developer tools bring, nor anything installed by hand.
-- **A module's options are refused** (`--wine.colors`), as there's no
+- **A module's options are refused** (`--wine.display-mode`), as there's no
   module to take them, as is a secret input in its text: one reaches a
   command only through `--env`.
 - **What it reads is its key's only as far as the plan knows**: its text,

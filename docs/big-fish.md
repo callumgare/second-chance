@@ -5,8 +5,9 @@ Big Fish Games sells 30 of the Nancy Drew games, as downloads its own app, the
 person owns there: the Game Manager runs in the build's Wine prefix, they sign
 in in its own window, pick one of their games, and it downloads, installs and
 activates it. As with Steam, the Game Manager's window is only seen for the
-sign-in: otherwise it is kept off the screen, with no Dock icon
-([hidden windows](wine-in-process-helpers.md#hidden-windows)), and Second
+sign-in: otherwise its windows are kept off the screen
+([hidden windows](wine-in-process-helpers.md#hidden-windows)), it has no Dock
+icon (its `ActivationPolicy`, set by the big-fish module), and Second
 Chance's own window shows what it is doing.
 
 ## What Big Fish ships
@@ -266,10 +267,10 @@ since the download's size isn't known beforehand:
   wrapp reaches by pressing the Game Manager's Play Now (with its window
   hidden, and started with the game's in-process helpers armed, since the
   game it starts takes its environment). It checks the
-  wrapp records `BigFishTrial` and the English edition's SKU. On about one
-  launch in five Wine 10's WMI deadlocks in Big Fish's DRM
-  ([wine.md](wine.md#wmi-deadlock)), which then ends without starting the
-  game; so once the DRM (`gmActivator.exe` and the game's launcher) has run
+  wrapp records `BigFishTrial` and the English edition's SKU. On Wine 10, about one
+  launch in five deadlocked in Big Fish's DRM's WMI queries
+  ([wine.md](wine.md#wmi-deadlock)), which then ended without starting the
+  game, and 11.22 has the fix; still, once the DRM (`gmActivator.exe` and the game's launcher) has run
   and been gone for 20 s, the trial's wrapp ends the Wine session, starts
   the Game Manager again and presses Play Now, up to twice
   (`BigFishRuntime.whileWaitingForGame`). Pressing it again in the same
@@ -286,11 +287,11 @@ of `~/Library/Caches/SecondChance`'s downloads.
 Every Armadillo-wrapped program crashed at once under Wine on Apple silicon,
 with `virtual_setup_exception stack overflow … addr 0x7ffe4800`. Two things
 Rosetta 2 does differently from an Intel CPU running Windows cause it. Both are
-fixed in Wine's 32-bit `ntdll.dll`, which is patched as Wine is prepared for
-the engine store (`WineBuild.prepare`, the patcher in
-`Packages/WrappBuilder/Sources/WrappBuilder/Engines/RosettaFaultFix.swift`, the
-code it adds in `Packages/WrappBuilder/RosettaFaultFix/`;
-[modules.md](modules.md#engine-packages)).
+fixed in our Wine builds, which say so with `rosetta-fs-addr32` and
+`rosetta-softice-probes` ([modules.md](modules.md#what-an-engine-has)); a
+Wine without them can't run an Armadillo-wrapped program. (Until 2026-11
+Second Chance patched Wine's 32-bit `ntdll.dll` itself as Wine was prepared,
+`RosettaFaultFix`.)
 
 1. **An `fs:` access with the `0x67` address-size prefix** (16-bit addressing in
    32-bit code). Armadillo removes each of its exception handlers with
@@ -312,18 +313,11 @@ code it adds in `Packages/WrappBuilder/RosettaFaultFix/`;
    `int 68h` does nothing, and that's what the fix makes it do (`int 41h`, the
    other 9x debugger probe, likewise).
 
-The patch replaces `KiUserExceptionDispatcher`'s first two instructions with a
-jump to code placed in the unused end of `.text`'s last file page. That code
-(`fault_fix.c`) looks at the faulting instruction: for those two cases it does
-what Windows would have done and resumes the thread with `NtContinue`; for
-anything else it carries on into Wine's dispatcher, so no other program
-notices. It runs in every 32-bit Wine program, before vectored and frame-based
-handlers alike, which covers Armadillo's second process (it runs the game as a
-child under its own debugger) as well as the Game Manager's launcher. The code
-is compiled once with MinGW and committed as bytes (`regenerate.sh` rebuilds
-them and checks they need no relocations). The patcher refuses an `ntdll.dll`
-whose dispatcher doesn't start as expected, so a Wine upgrade that changes it
-fails the build rather than shipping unpatched.
+Our builds handle both where Wine dispatches an exception, in its 32-bit
+`ntdll`: for those two cases Wine does what Windows would have done and
+resumes the thread; anything else reaches the program's handlers as before.
+That covers Armadillo's second process (it runs the game as a child under
+its own debugger) as well as the Game Manager's launcher.
 
 Red herrings, for whoever looks next:
 

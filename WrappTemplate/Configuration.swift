@@ -57,8 +57,7 @@ struct GameConfig {
     /// What every Wine program of the game's session runs with
     /// (`Wine.sessionVariables`): an owned Big Fish game's in-process
     /// helpers (`BigFishRuntime.sessionVariables`), as a Windows service
-    /// starts it, and the screen depth a launch's `--wine.colors` asks for.
-    /// Empty for every other game.
+    /// starts it. Empty for every other game.
     var wineSessionVariables: [String: String] = [:]
     /// The Mach service the game's windows come to, when the wrapp shows
     /// them as its own (`WineRuntime`, docs/wine.md); nil for Wine's own
@@ -330,12 +329,6 @@ func loadConfig(customWinePrefix: URL? = nil) -> GameConfig? {
     )
     config.wineEngineHas = lock?.has(module: "wine")
     config.wineSessionVariables = BigFishRuntime.sessionVariables(config)
-    // A launch that says --wine.colors has every Wine program of the session
-    // see a screen of that depth, explorer.exe among them, which registers
-    // the display's modes (docs/wine-in-process-helpers.md#screen-depth).
-    if let depth = config.launch.screenDepth {
-        config.wineSessionVariables.merge(Wine.screenDepthVariables(depth)) { _, new in new }
-    }
     // The game's windows shown as the wrapp's own, whenever its Wine's
     // driver can (docs/wine.md), unless SECOND_CHANCE_HOST_WINDOWS=0. Every
     // program of the session is told the service; the prefix's HostWindows

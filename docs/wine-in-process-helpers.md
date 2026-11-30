@@ -10,10 +10,9 @@ wrapp does not have:
 | Native fullscreen | `Packages/Modules/wine/InProcessHelpers/native_fullscreen.m`, with `ddraw_mode_watch.m` and `fullscreen_cursor_clip.m` | Puts the game window into a real macOS fullscreen Space when the game asks for fullscreen, and takes it out when it asks for a window; holds the pointer where the game confines it only while it's fullscreen, and lets it reach the menu bar there ([below](#where-the-pointer-is-held)) | `NATIVE_MACOS_FULLSCREEN_EXE`, unless the launch says `--wine.window=windowed` ([below](#when-the-launch-says)) | `SECOND_CHANCE_NATIVE_FULLSCREEN=0` |
 | Display below the notch | `Packages/Modules/wine/InProcessHelpers/display_below_notch.m` | On a display with a notch, shows Wine only the part below it, so a game in a fullscreen Space gets mouse positions that match its picture | `NATIVE_FULLSCREEN_BELOW_NOTCH=1`, in every Wine process of a wrapp | `SECOND_CHANCE_NATIVE_FULLSCREEN=0` |
 | Cursor lock | `Packages/Modules/wine/InProcessHelpers/cursor_lock.m` | Gets cnc-ddraw to take hold of the mouse without swallowing the player's first click | `CURSOR_LOCK_EXE`, when the launch asks for it (`--wine.mouse=grab-early`, [below](#which-games-get-it)) | `SECOND_CHANCE_CURSOR_LOCK=0` |
-| Mode scaling | `Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m`, with `scaled_picture_window.m` | Scales a Direct3D game's picture up to the display when Wine is emulating the display mode the game switched to, and puts a GDI program's picture, which Wine scales itself, where the mouse is | `EMULATED_MODE_SCALING_EXE`, unless the game draws through cnc-ddraw and its launch sets no display mode ([below](#mode-scaling)) | `SECOND_CHANCE_MODE_SCALING=0` |
+| Mode scaling | `Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m` | Makes up for what Wine gets wrong when it emulates the display mode a game switched to: keeps the game's borderless window at the top of the screen, its mode and window while it's in the background, and the pointer's hold right when the window grows; and tells native fullscreen when a window shows a GDI program's scaled picture | `EMULATED_MODE_SCALING_EXE`, unless the game draws through cnc-ddraw and its launch sets no display mode ([below](#mode-scaling)) | `SECOND_CHANCE_MODE_SCALING=0` |
 | Quit watch | `Packages/Modules/wine/InProcessHelpers/quit_watch.m` | Tells the wrapp when the game first put a frame on screen and whether anything asked it to quit, so a game that quits before it has started reads as a failure | `QUIT_WATCH_EXE`, for every Wine game ([below](#quit-watch)) | — (it only reports) |
-| Cocoa start wait | `Packages/Modules/wine/InProcessHelpers/cocoa_start_wait.m` | Lets each Wine program's Mac driver wait for its main thread to start Cocoa beyond Wine's 5 s, which a fully loaded Mac runs out, leaving the program with no display driver for good | Nothing: every Wine process, unless its Wine has the fix ([below](#cocoa-start-wait)) | `SECOND_CHANCE_COCOA_START_WAIT=0` |
-| Hidden windows | `Packages/Modules/wine/InProcessHelpers/hidden_windows.m` | Keeps Big Fish's Game Manager's windows and Dock icon off the screen, but while the person signs in, and a crashing Steam program's console | `HIDDEN_WINDOWS_EXE`, set on the Game Manager, or `conhost.exe` on Steam; `*` for everything it runs during a build ([below](#hidden-windows)) | — |
+| Hidden windows | `Packages/Modules/wine/InProcessHelpers/hidden_windows.m` | Keeps Big Fish's Game Manager's windows off the screen, but while the person signs in (Wine's `ActivationPolicy` keeps it out of the Dock), and a crashing Steam program's console | `HIDDEN_WINDOWS_EXE`, set on the Game Manager, or `conhost.exe` on Steam; `*` for everything it runs during a build ([below](#hidden-windows)) | — |
 | Puppet control | `Packages/Modules/wine/InProcessHelpers/puppet_control.m` | Lets the integration tests' WrappPuppeteer capture and click the game window | `PUPPET_CONTROL_EXE`, set only when `SECOND_CHANCE_PUPPET_DIR` is | — (never armed for players) |
 | Audio levels | `Packages/Modules/wine/InProcessHelpers/audio_levels.m` | Measures how loud the game is from the samples it hands Core Audio, for puppet control's `audio`, so a test can tell a game whose sound works from one playing silence; and, muted, silences them once measured | As puppet control is, in a Wine game only ([below](#audio-levels)); muting by `SECOND_CHANCE_MUTE=1`, in every Wine process ([muting](#muting)) | — (never armed for players) |
 | Virtual pointer | `Packages/Modules/wine/InProcessHelpers/virtual_pointer.m` | Shows the game (Wine, or ScummVM) a pointer that goes where it's put, in a login where the Mac's can't be moved (a background login), so puppet control's clicks land | As puppet control is, and only once a warp is seen not to move the pointer ([below](#virtual-pointer)) | — (never armed for players) |
@@ -29,8 +28,8 @@ WrappTemplate target — add any new source to that phase's input files too, or
 edits to it won't rebuild), so every wrapp's launcher carries it, and the
 launcher's revision hashes their source. `DYLD_INSERT_LIBRARIES` can't load them: wine-preloader reaches
 its entry point before dyld runs initializers, so an inserted dylib is mapped
-but its constructor never runs. Instead the Mac driver loads them, one of
-two ways ([how they load](#how-they-load)).
+but its constructor never runs. Instead the Mac driver loads them
+([how they load](#how-they-load)).
 
 ### How they load
 
@@ -39,14 +38,13 @@ builds that carry its patch) loads each dylib `WINEMAC_PLUGINS` names, in
 `macdrv_init`, after the driver has read its options and before Cocoa
 starts, in every process that loads the driver. `Wine` sets it to the
 helpers in the tree's or wrapp's `Contents/Frameworks` whenever they're
-there (`pluginVariables`), and preparing such a Wine leaves `winemac.so` as
-it came.
+there (`pluginVariables`), and preparing the Wine leaves `winemac.so` as it
+came.
 
-Any other Wine has its `winemac.so` given a weak dependency on the dylib when
-it is prepared (`WineBuild.prepare`, `MachOPatch`,
-[modules.md](modules.md#engine-packages)), relative to the driver so it
-survives the wrapp being moved, and ignores `WINEMAC_PLUGINS`. The header
-comment of `native_fullscreen.m` has the details.
+A Wine without the hook runs with no helpers: no native fullscreen, cursor
+lock, mode scaling or quit watch, and no puppet control for the tests.
+Preparing it logs that. (Until 2026-11, such a Wine's `winemac.so` was given
+a weak dependency on the dylib instead.)
 
 Every process that talks to the Mac driver loads `winemac.so` — `explorer.exe`
 as well as the game — so each helper checks whether it is in the game before
@@ -115,7 +113,7 @@ log through its own pipe or, for a game Steam launches, Steam's.
 helper arms. If a helper it armed hasn't reported arming a minute after the
 game's window appeared, it logs an error naming that helper. A helper that
 fails to arm is otherwise silent: the game plays in a window, or swallows its
-first click, or draws into a corner of the screen. The integration tests fail
+first click, or comes back from the background misplaced. The integration tests fail
 a Wine game whose log lacks the `armed` line of a helper it should have armed
 ([testing.md](testing.md)).
 
@@ -650,27 +648,16 @@ positions go back down the same way.
 
 ### What it does
 
-Wine 10's Mac driver doesn't scale what Direct3D draws. wined3d presents its
-800×600 frame into the window's OpenGL surface, which Wine sizes to the
-1260×945 view, so without help the frame lands in the view's bottom-left
-corner. (winex11 renders into an offscreen drawable of the game's size and
-blits it up; winemac has nothing like it.) In the game's process the helper:
+Wine scales the picture itself: what Direct3D draws since 10.8 (`271fcfd7`,
+`ff5b9971`; our builds also size the OpenGL surface right on 11.x,
+`gl-backing-raw-size`, [wine.md](wine.md#direct3d-zoomed-in-an-emulated-mode)),
+with black bars beside a picture of another shape since 10.17 (`2d9a2135`,
+`edfc7b57`, `189976fd`), and a GDI program's picture put where the mouse is
+in our builds ([below](#a-display-mode-the-launch-sets)). Until 2026-11 the
+helper did each of those itself, for the Wines that didn't. What's left of it
+makes up for what Wine still gets wrong around an emulated mode. In the
+game's process the helper:
 
-- replaces `-[WineOpenGLContext wine_updateBackingSize:]`, Wine's own Retina
-  mode hook, which does nothing with Retina mode off. It gives the OpenGL
-  surface the game's size, the view's size divided by Wine's scale, as the CGL
-  surface backing size, and macOS stretches it to fill the view. Wine's scale is
-  the display's size over the emulated mode's, the smaller of the two axes. The
-  mode comes from `NtUserEnumDisplaySettings`, called from the thread Wine makes
-  the context current on, as Wine's drivers call win32u. It's a plain export of
-  win32u.so, unlike the version-specific `NtUserCall*` codes, and like every
-  Unix-side export it uses the normal calling convention, not `ms_abi`. The
-  display's size is what Wine sees (`wineMainDisplaySize`, below the notch when
-  [that helper](#on-a-display-with-a-notch) is on). From Wine 10.8
-  (`271fcfd7`) Wine does this itself: it passes the game's own size and sets
-  the backing size to it. So once Wine's method has set the backing to the
-  size it was given, the helper leaves it to Wine (`Wine sizes Direct3D's
-  picture itself` in the log) rather than dividing it again.
 - leaves a borderless Wine window where Wine put it, replacing
   `-[WineWindow constrainFrameRect:toScreen:]`. Wine maps a window up to the
   whole display only if it exactly covers the emulated screen, and a game
@@ -680,27 +667,6 @@ blits it up; winemac has nothing like it.) In the game's process the helper:
   below the emulated screen's top, so Wine scales it as an ordinary window that
   covers neither the display nor the menu bar, and native fullscreen never
   adopts it.
-- paints Wine's window surface black outside the OpenGL view, wrapping
-  `-[WineContentView setColorImage:]`. The bars beside a picture of another
-  shape are the Mac window's own surface, which nothing draws into and which
-  Wine fills with AppKit's light grey window background. That surface covers
-  only the mode's screen scaled up (x 0–1920 for 800×600 on a 2560×1440
-  display), not the whole display, so beyond it, in the right-hand bar, the
-  Mac window's own background shows. The helper makes that black too, both
-  when the image arrives and after `-[WineWindow checkTransparency]`, which
-  sets an opaque window's background back to AppKit's colour. A window with a
-  title bar gets the same while a picture is being scaled: White Wolf's
-  window has been seen with one, still covering the display, and its right
-  bar white. What gives it one is unknown; it isn't the title bar macOS shows
-  over a fullscreen window while the cursor rests at the top of the screen,
-  which leaves the bars black without this
-  ([the cursor and the title bar](testing.md#the-cursor-and-the-title-bar)).
-  (An ordinary titled window's OpenGL view fills it, so it has no bars to
-  paint.) Wine 11.22 draws a window's picture from an IOSurface and has no
-  `setColorImage:`; it masks the bars beside a fullscreen picture in black
-  itself, as it has since 10.17 (`-[WineWindow setMask:]`), and the helper
-  says so (`Wine draws the bars beside a scaled picture itself`).
-
 - keeps the game's mode and window while the game is in the background.
   When a fullscreen Direct3D game loses focus, wined3d puts the desktop mode
   back and minimizes the game's window, as Windows does. A window in a
@@ -797,179 +763,40 @@ volatile registry, so the next session starts from the display's own. With
 not, and the game then starts at the display's own size.
 
 The projector then sees an 800x600 screen, makes its window 800x600, and Wine
-scales it up. A program that draws with GDI isn't scaled by this helper but by
-win32u itself, which stretches the window surface it draws into to one at the
-display's size (its `scaled_surface`, a HALFTONE StretchBlt), and puts the
-window in a Mac window covering the display, with the window's client view
-centred in it where the picture belongs and where the mouse is mapped. But
-Wine's content view shows the stretched surface from its own top left
-(`-[WineContentView updateLayer]` puts the layer at the surface's origin): on
-a 1920x1080 display the 800x600 picture was drawn across 0–1440 while the
-mouse was mapped as though it were at 240–1680, so every click landed 240
-points left of what it was aimed at, and the rest of the surface showed white
-beside it. Seen with Wine 10.0 and 11.21. So for a borderless window covering
-the screen (or in a fullscreen Space) with no OpenGL or Metal view, whose one
-subview, the client view, is off its top left, the helper crops the layer's
-image to the client view's size and moves the layer to the client view's
-place after Wine's `updateLayer`, and makes the window's background, which
-the bars show, black.
+scales it up. A program that draws with GDI is scaled by win32u itself,
+which stretches the window surface it draws into to one at the display's
+size, and puts the window in a Mac window covering the display. WineHQ's Mac
+driver showed that picture from the window's top left, while the mouse was
+mapped as though it were centred: on a 1920x1080 display the 800x600 picture
+was drawn across 0–1440 while clicks went to 240–1680, with a white strip
+beside it (Wine 10.0 to 11.22). Our builds put it where the mouse is mapped,
+with black bars beside it (`gdi-scaled-centred`,
+[modules.md](modules.md#what-an-engine-has)); until 2026-11 the helper did,
+on Wines that didn't. On a Wine without it the picture stays off-centre.
 
-Wine 11 draws it differently: win32u stretches the picture into the
-window's own surface, with no client view, and WineHQ's Mac driver put it at
-the window's top left with a white strip beside it (Bioscopia on 11.21 and
-11.22, 2026-11-16). A Mac driver that puts it at the window's rect itself,
-with black bars, says so in its version's `has:` (`gdi-scaled-centred`,
-[modules.md](modules.md#what-an-engine-has)). There the helper places nothing,
-and a borderless window covering the screen with no subview at all, while
-the game's mode is smaller than the display, counts as showing a scaled
-picture, so native fullscreen takes it into a Space as before. On a Wine 11
-without it the picture stays off-centre and the window out of a Space.
+The window then has no subview to tell it from a window of the program's
+own, so the helper counts a borderless window covering the screen (or in a
+Space) with no subview at all, while the game's mode is smaller than the
+display, as showing a scaled picture, and native fullscreen takes it into a
+Space (`windowShowsScaledPicture`). That needs the mode, which win32u can
+only be asked from a Wine thread, so the game's thread answers it the first
+time it reads its message queue (`NtUserPeekMessage` and `NtUserGetMessage`,
+replaced in win32u's syscall table as `NtUserChangeDisplaySettings` is),
+which covers a mode set before the helper was loaded (a game's first
+`ChangeDisplaySettings` loads the Mac driver, and so the helper) and one
+`display_mode.exe` set; a mode the game changes to later is noted as it
+changes it. The puppet's picture (`helperGamePicture`) is worked out from
+the same mode.
 
-The picture Wine paints can also be a little smaller than the client view.
-win32u places the client view by the display's size over the mode's exactly,
-but stretches the surface by a whole-number DPI, 96 times that ratio rounded
-(`monitor_get_dpi`, then `map_dpi_rect` in `scaled_surface_flush`). On a
-2560x1440 display an 800x600 picture's DPI is 230, not 230.4, so Wine paints
-1917x1438 of a 1920x1440 client view. The last 3 columns and 2 rows showed
-whatever the surface held there, a thin grey line down the right and along
-the bottom (Bioscopia, 2026-11-08). On 1920x1080 the DPI rounds up instead
-(173 for 172.8), and the crop hides the 2 extra pixels. So the helper works
-out the painted size as win32u does and crops to that, and the window's black
-background shows past it. That needs the mode, which win32u can only be asked
-from a Wine thread, so the main thread asks whenever the picture first shows
-or changes, and the game's thread answers it the next time it reads its
-message queue (`NtUserPeekMessage` and `NtUserGetMessage`, replaced in
-win32u's syscall table as `NtUserChangeDisplaySettings` is). The window is then
-drawn again. That covers a mode set before the helper was loaded (a game's
-first `ChangeDisplaySettings` loads the Mac driver, and so the helper) and a
-mode set by another process (`display_mode.exe`). Until the answer comes, the
-crop is to the client view as before. The wrapp's log says
-`[Helpers] Mode scaling: placing the program's scaled picture at 240,0, 1440x1080 (1440x1080 painted), in its 1920x1080 window`,
-once with the client view's size and again with the painted size once the
-mode is known.
-
-A program can also set a mode smaller than the window it keeps. Webmaster
-opens an 800x600 window in an 800x600 mode, and choosing "Full screen (640 x
-480)" on its start screen then sets 640x480 without shrinking the window, so
-win32u paints all 800x600 of it at the new scale, a picture bigger than the
-display, and the client view runs past the window's edge. The helper only
-needs the client view to overlap the window, not lie inside it, and crops
-what's shown to the emulated screen, the mode scaled to fit the display and
-centred, so what lay off the 640x480 screen is left off as it would have been
-on a 640x480 monitor (2026-11-12). The log then says
-`[Helpers] Mode scaling: placing the program's scaled picture at 240,0, 1800x1350 (1800x1350 painted), showing its 1440x1080 at 240,0 on the emulated screen, in its 1920x1080 window`.
-A borderless window whose picture the helper can't place logs why, once for
-each reason (`not placing a borderless window's picture: …`).
-Native fullscreen takes such a window into a Space (`windowShowsScaledPicture`).
-
-#### Out of fullscreen, a window of its own
-
-Such a program has no window of its own: its window is the emulated
-screen, so taken out of its Space by the player (the green button, ⌃⌘F,
-or the button on its Space in Mission Control) it came back as Wine shows it, a borderless window covering the display, above
-everything, not the window with a title bar leaving fullscreen gives in any
-other Mac app. Giving it a title bar and a smaller frame for real would tell
-the program its window had shrunk, and its picture would be cut short.
-
-So `scaled_picture_window.m` shows it smaller while Wine and the program go
-on seeing it cover the screen:
-
-- **The window** gets a title bar with a close button, and a frame of the
-  picture's shape at three quarters of the screen, centred, or where the
-  player last left it. The player can move it and resize it, the picture
-  keeping its shape (`contentAspectRatio`). Wine sets the program's
-  borderless style again whenever the program opens or closes a dialog,
-  which costs the window its title bar's height, so the title bar is put
-  back at the frame the window had, and its aspect ratio, which a change
-  of style forgets, set again: without them the window came out of the
-  program's save dialog shorter, off its shape, and was resized freely or
-  jittered. Wine's live-resize handlers
-  (`-windowWillStartLiveResize:`, `-windowWillResize:toSize:`,
-  `-windowDidEndLiveResize:`, `-preventResizing`), which would ask the
-  program about a window it thinks covers the screen and hold it to that
-  size, are kept out of it. Wine's record
-  of the frame (`-wine_fractionalFrame`) keeps the one it had, and the frame
-  changes AppKit reports (`-postWindowFrameChanged:…`) are kept from it, so
-  the window can be moved without the program hearing of it. A frame Wine
-  sets that isn't the one it has ends this first; a style it sets keeps the
-  title bar. It can't be minimised: Wine would read the smaller frame back
-  as the program's when it came back.
-- **Mission Control's button** takes the window out of its Space without
-  `-toggleFullScreen:`, so native fullscreen sees it go with no cause, as
-  when Wine takes out a window that no longer qualifies or the program
-  quits. A window still visible and showing a scaled picture once it's out
-  is shown smaller all the same. Such a move isn't reported as the
-  player's, so the game's fullscreen setting isn't changed by it.
-- **The picture** is cut from Wine's whole window surface, as in the Space
-  (Wine's `-updateLayer` cuts the surface to the smaller window), and the
-  layer fits it in the window (`kCAGravityResizeAspect`).
-- **The mouse.** Wine works out where a click or move is from the pointer's
-  position on the screen, after checking it's in the window, so the position
-  can't be changed before then. The events it posts for the window
-  (`-[WineEventQueue postEvent:]`) have it moved from the smaller window to
-  where the picture is on the screen Wine sees; which kind an event is comes
-  from the handler posting it (`-handleMouseMove:` and the others), since
-  the number of its type differs between Wine versions. The pointer Wine
-  reads for `GetCursorPos` (`+[NSEvent mouseLocation]` from `winemac.so`) is
-  moved the same way, through [virtual pointer](#virtual-pointer)'s wrapper
-  when that's armed, and a warp of the program's (`-setCursorPosition:`) the
-  other way.
-
-Going back into a Space puts the window back as Wine has it first. Checked
-on Webmaster (2026-11-12, a test session): out of its Space it showed in a
-929x729 window on a 1920x1080 screen, its help mode's tips followed the
-pointer over the toolbar's buttons, a click on "easy" started the game, the
-window could be dragged with clicks still landing, and back into its Space
-the picture was placed as before. Later the same day, through the
-session's Screen Sharing viewer: the window resized from its corner, the picture filling it, tips and
-clicks still landing; Mission Control's button brought it out at the
-size it had been left; and it kept its size and shape through the save
-dialog opening and closing. The wrapp's log says
-`[Helpers] Mode scaling: showing the program's 1440x1080 picture in its 929x697 window`,
-and the helper's own lines `out of fullscreen: showing the program's …` and
-`the program's window covers the screen again: going into fullscreen`.
-
-#### Beside the picture in a Space
-
-A window in a Space covers the screen, so where the picture is narrower
-than the screen the pointer never leaves Wine's window: Wine shows the
-game's cursor over the black bars too, and moves the game's cursor there.
-Out of a Space the Mac's arrow comes back as the pointer leaves the window,
-because Wine looks for
-the window under the pointer (`+[NSWindow windowNumberAtPoint:…]` in
-`-handleMouseMove:`) and leaves the pointer to the Mac when it isn't one of
-Wine's. Wine's window can't be made the picture's size instead: in a Space
-AppKit sizes it to the screen. So once the window is in its Space,
-`scaled_picture_window.m` covers the bars with black windows of its own,
-children of Wine's window (`scaledPictureBarsShow`, which mode scaling calls
-each time it places the picture). Over them the pointer is the Mac's, as
-beside a window. They take no clicks and never become key, and they go
-when the window starts to leave its Space, starts to enter one, or is shown
-smaller. The log says
-`in its Space: the bars beside the program's 1440x1080 picture are windows of their own`.
-
-Wine also holds the pointer in such a window: win32u clips the cursor to a
-foreground window covering its monitor, and the Mac driver does that with
-`-[NSWindow setMouseConfinementRect:]` (private) on its window, a rect
-relative to the window that macOS joins with the key window's children's.
-The bars alone left the Mac's pointer held to the picture. So the helper
-follows Wine's calls (`setMouseConfinementRect:` on `WineWindow`, replaced),
-and while Wine holds its window each bar is given its own bounds, and the
-pointer may go over them. The program's own cursor isn't kept at the
-picture's edge: Webmaster's goes on past it, out of sight under the bars,
-while the Mac's arrow shows where the pointer is.
-Shown smaller, the window is given no hold at all: Wine, which still sees
-it cover the screen, goes on clipping, and its rect, kept relative to the
-window, held the Mac's pointer in the smaller window. What Wine last asked
-for is set again when the window covers the screen again. The log says
-`the pointer is free of the program's window` and
-`the pointer is held in the program's window again, as Wine asked`.
-Checked on Webmaster (2026-11-12, a test session, by the cursor AppKit and
-Wine set, as Screen Sharing's pictures leave the pointer out): over a bar
-Wine set the Mac's arrow, and clicks on the picture no longer set it. By
-eye, the same day: the Mac's arrow shows over the bars and the game's glove
-over the picture, alone after a click, and the smaller window lets the
-pointer go.
+Taken out of its Space by the player (the green button, ⌃⌘F, or the
+button on its Space in Mission Control), such a window comes back as Wine
+shows it: borderless, covering the display, above everything, with black
+bars beside the picture. In its Space the program's cursor shows over the
+bars as well, as the pointer never leaves Wine's window. Until 2026-11
+the helper showed it in a smaller window with a title bar instead, and gave
+the bars windows of their own so the Mac's arrow showed over them
+(`scaled_picture_window.m`); that worked only where it placed the picture
+itself, never with our builds' Mac driver, and was removed.
 
 What the scaling costs was measured on Bioscopia (2026-11-07, a test session
 on an M1 Max): the time from moving the pointer to the game drawing its
@@ -988,7 +815,7 @@ colour alone matches none (`ChangeDisplaySettings … returned -2`). A `RUN`
 takes the option too, set in its session the same way once Wine's desktop
 is up ([wrappfile.md](wrappfile.md#a-build-steps-screen)). Wine 10's Mac
 driver still tells a program the screen is 32-bit after an 8-bit mode is
-set; [screen depth](#screen-depth) is what tells it otherwise.
+set; a program's [colour depth](#colour-depth) is what tells it otherwise.
 
 ### Which games get it
 
@@ -997,24 +824,23 @@ game that may draw with Direct3D (`GameGraphicsAPI.mayUseDirect3D`), or whose
 launch sets a display mode. A build step's `RUN` that sets one
 (`--wine.display-mode`) arms it in that step's program too, by its `.exe`'s
 name (`WineExecutor.modeScalingVariables`): Webmaster's installer is its
-game's own projector, and without it its 800x600 screen showed at the left,
-white beside it, and its clicks missed. A game that draws through cnc-ddraw never
-switches the real display, since cnc-ddraw runs windowed. `SECOND_CHANCE_MODE_SCALING=0` (`--debug no-mode-scaling`)
-leaves the helper unarmed but `EmulateModeset` on, so the frame lands in the
-corner again, for comparison.
+game's own projector. A game that draws through cnc-ddraw never switches the
+real display, since cnc-ddraw runs windowed. `SECOND_CHANCE_MODE_SCALING=0`
+(`--debug no-mode-scaling`) leaves the helper unarmed but `EmulateModeset`
+on, for comparison: a game's borderless window may then start below the
+menu bar, and a game switched away from may come back misplaced.
 
 ### Checking it
 
-The wrapp's log names the scale each time the surface changes size:
+The wrapp's log says the helper armed, and native fullscreen then takes the
+scaled window:
 
 ```text
 [Helpers] Mode scaling armed (armed in Game.exe)
-[Helpers] Mode scaling: scaling Direct3D's 800x600 picture up to 1260x945
 [Helpers] Native fullscreen: entering native fullscreen: '…' 1512x945 (a window covering the screen)
 ```
 
-A first line for a smaller size (`508x381 … up to 800x600`) is normal: it's
-the moment between the switch and Wine resizing the window. To see Wine's
+To see Wine's
 side, `SECOND_CHANCE_WINEDEBUG=+system` shows the game's
 `NtUserChangeDisplaySettings` request (`trace_devmode … dmPelsWidth=800
 dmPelsHeight=600`) with no `returned -2` after it, and `+macdrv` shows the
@@ -1032,100 +858,19 @@ same refusal as Wine's desktop starts, before the game's window appears, as
 names the display instead (`Changing L"\\.\DISPLAY1" …`), which is how
 [quit watch](#quit-watch)'s check tells the two apart.
 
-## Screen depth
+## Colour depth
 
-### The problem it solves
-
-Some old programs refuse to run on a screen of more than 256 colours.
+Some old programs refuse to run on a screen of more than 256 colours:
 Webmaster's installer, a Director projector, says "Your screen is not set to
-256 colors" and offers to change it; its change fails and it quits. Such a
-program asks `GetDeviceCaps(BITSPIXEL)` of the screen. The prefix's
-`EmulateModeset` lets a session switch to an 8-bit mode, and Wine 10 offers
-one at every size it emulates, but Wine 10's Mac driver answers `BITSPIXEL`
-itself (`macdrv_GetDeviceCaps`, `dlls/winemac.drv/gdi.c`), with the depth
-of the Mac display's own mode, read once: always 32, whatever mode the
-session is in. Upstream stopped overriding it in Wine 10.19 (commit
-`1907a5b039`), so there `BITSPIXEL` follows the emulated mode, but
-Director's projector dies at once under Rosetta on every later Wine the wine
-module has (`rosetta error: LDT … not supported`), so a program like it
-runs on Wine 10. From 10.19 that answer reaches win32u's own
-`CreateCompatibleBitmap` as well, which is what gave the speckled pictures
-described below; whether an 8-bit program speckles there is untested.
-
-### What it does
-
-`screen_depth.m` tells the program the screen has fewer colours, and keeps
-Wine itself drawing in full colour. The answer can't change for Wine as a
-whole: win32u asks `BITSPIXEL` of the screen for itself too, and
-`CreateCompatibleBitmap` of an 8-bit screen makes an 8-bit bitmap whose
-colour table is Wine's fixed one (a coarse colour cube,
-`get_default_color_table` in `dlls/win32u/dib.c`), never the program's
-palette. An earlier version of this helper did show Wine's Mac driver an
-8-bit display, and every picture drawn through such a bitmap came out in
-the cube's colours, speckled.
-
-So only the program is told. Its `GetDeviceCaps` reaches `win32u.so` as a
-system call, dispatched through win32u's table of them (`syscalls` in
-`dlls/win32u/syscall.c`, which ntdll keeps a pointer to and reads on every
-call), while win32u's own questions call the function directly. The helper
-finds `NtGdiGetDeviceCaps` (an export of `win32u.so`) in that table, which
-must hold it exactly once, and points the entry at a wrapper that answers
-`BITSPIXEL` for a screen (a `DT_RASDISPLAY` device) with the depth asked
-for whenever the real one is more. Everything else gets Wine's answer, so
-the bitmaps Wine makes for the screen stay 32-bit and the program's 8-bit
-pictures keep their own colours on the way to Wine's 32-bit surfaces. The
-dispatcher calls the table's entries with the Mac's calling convention, not
-Windows': a wrapper declared `ms_abi` reads its arguments from the wrong
-registers and every answer comes back 0.
-
-At 8 bits a program also reads the screen's palette. On a 256-colour
-screen it selects its palette, realizes it, which puts its colours in the
-system palette, and reads that back (`GetSystemPaletteEntries`) to know
-what each of its pixels will show as: Director does, asking for all 256
-entries and then for 8, 9, 246 and 247 (the four standard colours Windows
-lets a program change). Wine's Mac driver has no system palette, answers
-with nothing and realizes 0 colours, and Director dithers its pictures to
-that. So at 8 bits the helper also replaces two more entries:
-`NtUserSelectPalette`, to note the palette the program last selected for
-the foreground (one of more than the default palette's 20 entries), and
-`NtGdiDoPalette`, to answer `GetSystemPaletteEntries` for a screen as
-Windows would once that palette was realized: the 20 colours Windows keeps
-at either end, and the palette's own entries, at their own indices, between
-them. The palette is read again at each question, so a palette the program
-changes or animates is followed. `RealizePalette` itself isn't replaced:
-its call number (`NtUserCallOneParam_RealizePalette`) is Wine's own and
-changes between versions, where the three replaced are fixed system calls.
-
-The display modes aren't changed: `EmulateModeset` already offers 8 and
-16-bit modes at every size (win32u's virtual modes are 8-bit, 16-bit and the
-display's own), so a launch that also sets one (`--wine.display-mode=800x600x8`)
-has `EnumDisplaySettings` agree with `GetDeviceCaps`.
-
-It is armed in every Wine process of the session, which costs the others
-nothing, by `SCREEN_DEPTH` (8 or 16), which `--wine.colors=256` or `65536`
-([wrappfile.md](wrappfile.md#the-launch-volumes-and-app)) sets:
-
-- **for a launch**, as the session's variables (`GameConfig.wineSessionVariables`,
-  `Wine.sessionVariables`), so Wine's desktop has it as well as the game,
-  and among the game's own variables with `SCREEN_DEPTH_EXE`, the game's
-  `.exe`, which says which process reports arming (`Wine.inProcessHelperVariables`);
-- **for a build step's `RUN`**, as its Wine session's variables (the wine
-  module's executor), its desktop's and its program's alike
-  ([wrappfile.md](wrappfile.md#a-build-steps-screen)).
-
-### Checking it
-
-The process that reports logs
-`second-chance-helper[ScreenDepth] notice: armed: the screen has 8-bit colour`,
-which the wrapp logs as `[Helpers] Screen depth armed`; in a build step,
-with no game to name, every process of the session reports. It reports an
-error, and changes nothing, when it can't find each system call it replaces
-in `win32u.so`'s table exactly once (a Wine it wasn't written for), and does
-nothing in a process without `winemac.so` (ScummVM loads the same dylib) or
-on the dylib's arm64 slice, as Wine's unix side is x86_64. A probe that
-asks `GetDeviceCaps(BITSPIXEL)`, draws a colour into
-`CreateCompatibleBitmap(screen)` and reads it back should see the depth asked
-for, a 32-bit bitmap and the same colour.
+256 colors" and quits. That isn't a helper's job any more: our Wine builds
+(a Wine that has `color-depth`, [modules.md](modules.md#what-an-engine-has))
+read a `ColorDepth` (`8` or `16`) from a program's own
+`AppDefaults\<exe>\Mac Driver` key, and tell that program alone, in gdi32,
+that the screen has that many bits a pixel, with a system palette at 8 bits
+for it to realise its colours into. The rest of Wine keeps drawing at 32, so
+the bitmaps it makes for the screen keep the program's own colours. A bundle
+sets it with `WINE.REGISTRY`, as Webmaster's does. (Until 2026-11 a helper,
+`screen_depth.m`, did this from the Unix side, armed by `--wine.colors`.)
 
 ## Quit watch
 
@@ -1321,49 +1066,6 @@ routine after all, and that it didn't log all along: the line it names belongs i
 (or `Modules/steam/`'s, for a line only Steam's launches log), then `sc
 generate`, which compiles them into the wrapp (`GameQuitCheck+RoutineErrors.swift`).
 
-## Cocoa start wait
-
-### The problem it solves
-
-Every Wine program that talks to the Mac driver — `explorer.exe`, Wine's
-services, the game — starts it in `macdrv_start_cocoa_app` (Wine's
-`dlls/winemac.drv/cocoa_main.m`): it asks the main thread to become a Cocoa
-app, handing it a pointer to a struct on its own stack, and waits 5 seconds
-for it. With every core busy, under Rosetta, the main thread hasn't always
-got there by then — seen with nine games starting at once and busy loops on
-top. The driver then gives up ("Failed to start Cocoa app main loop"), so
-the program has no display driver for good: the game never shows a window,
-sitting there using CPU, or explorer's desktop never comes up and the game
-is told "The explorer process failed to start". When the main thread does
-get to the request, it reads the struct from a stack frame long gone and
-crashes (`-[__NSMallocBlock__ lock]: unrecognized selector`). Nothing
-recovers once the load goes.
-
-### What it does
-
-It replaces `-[NSConditionLock lockWhenCondition:beforeDate:]`, and for the
-one call that is that wait — from `winemac.so`, for condition 1,
-`COCOA_APP_RUNNING` — waits up to 10 minutes instead, as long as a build
-waits for Wine's desktop. Every other call goes straight to the original. A
-start that took longer than 5 s logs
-`second-chance-helper[CocoaStart] warning: the main thread took …s to start
-Cocoa, past Wine's 5s limit`, the cases that would have failed before.
-
-It isn't armed per game: it runs in every Wine process, the build's
-installers included, as all of them start the driver the same way. It stands
-down in a wrapp whose Wine waits as long as it takes itself, which its
-module.yaml says with `has: [cocoa-start-wait]`, passed to the helpers in
-`WINE_ENGINE_HAS` ([modules.md](modules.md#what-an-engine-has)).
-
-### If it happens anyway
-
-The wrapp watches the game's output for the driver giving up, or for
-`nodrv_CreateWindow` (`NoDisplaySignal`, which a build also retries on).
-Either means the game can never show a window, so the wrapp reports it,
-stops the launch and opens the game again by itself, passing
-`--after-no-display`; a copy started that way shows an error instead
-(`noDisplayExplanation`) if it happens again.
-
 ## Hidden windows
 
 Big Fish's Game Manager is driven through its page
@@ -1377,19 +1079,19 @@ DirectX setup, which a script cancels unseen. The Game Manager's own
 installer, which an AutoIt script clicks through, runs with it set to `*`
 too, and a file to show it that is never made. When a wrapp starts a trial
 through it, it is `bfgclient.exe`, as the game is one of those programs. In
-each process it arms in, the helper:
+each process it arms in, the helper
+keeps windows off the screen: AppKit puts a window there through
+`-[NSWindow orderWindow:relativeTo:]`, which every `orderFront:` comes down
+to and which Wine's Mac driver calls for each window the program shows.
+While hidden, a window ordered in is remembered instead, so none flashes up.
+The Dock icon is Wine's to leave out: the big-fish module's manager stage
+sets `bfgclient.exe`'s `ActivationPolicy` to `accessory` (a Wine that has
+`activation-policy`), so the Game Manager has none, hidden or shown. The
+programs it starts during a build have no such setting.
 
-- keeps windows off the screen: AppKit puts a window there through
-  `-[NSWindow orderWindow:relativeTo:]`, which every `orderFront:` comes down
-  to and which Wine's Mac driver calls for each window the program shows.
-  While hidden, a window ordered in is remembered instead, so none flashes up;
-- keeps the Dock icon away: Wine gives a program its Dock icon, and makes it
-  active, in `-[WineApplicationController transformProcessToForeground:]`,
-  which does nothing while hidden.
-
-It shows them, as Wine would have, while the file `HIDDEN_WINDOWS_SHOW_FILE`
-names exists, looking four times a second, and hides them again (an
-accessory app: no Dock icon) once it's gone. `showSignIn` creates it and
+It shows the windows, and brings them to the front, while the file
+`HIDDEN_WINDOWS_SHOW_FILE` names exists, looking four times a second, and
+hides them again once it's gone. `showSignIn` creates it and
 `hideWindow`, which the build calls once the person has signed in, removes
 it. It lives in the temporary folder, so it never ships in a wrapp. The
 helper logs `second-chance-helper[HiddenWindows] notice: armed in
@@ -1400,10 +1102,12 @@ Steam's programs get it too, armed in `conhost.exe` alone and with no file
 to show it (`Wine.crashConsoleHidden`, which `SteamClient` starts Steam
 with): when a Steam program crashes in the background, Wine starts
 `winedbg --auto`, a console program, and its console window came up over
-the game and took the keyboard from it, failing a test of Shadow at the
-Water's Edge when `steam.exe` hit a page fault. No program a wrapp runs is a
-console program, so nothing anyone needs is hidden; a port of one would
-leave this out.
+the game, failing a test of Shadow at the Water's Edge on Wine 11.22 when
+`steam.exe` hit a page fault. Hiding the window isn't enough: Wine still
+makes `conhost.exe` the active app, which takes the keyboard from the game,
+so Steam's client stage sets its `ActivationPolicy` to `accessory` (a Wine
+that has `activation-policy`). No program a wrapp runs is a console program,
+so nothing anyone needs is hidden; a port of one would leave this out.
 
 ## Puppet control
 

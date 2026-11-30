@@ -20,7 +20,7 @@ struct WrappfileCheckerTests {
     INPUT installer
     INPUT game
     FROM scratch AS prefix
-    USE wine@10
+    USE wine@11.22-macfixes.1
     FROM prefix AS disc
     USE installer
     USE nancy-drew AS nd
@@ -44,9 +44,9 @@ struct WrappfileCheckerTests {
         ("WINE.KEEP-DISCS ${input.disc-1} --into=C:/nancy-drew-installer", "WINE.KEEP-DISCS ${input.disc-1} --into=C:/x --cdrom",
          "line 10: WINE.KEEP-DISCS takes no --cdrom"),
         ("USE nancy-drew AS nd", "USE nancy-drew", "line 12: DO nd.patch: the stage doesn't USE a module called nd"),
-        ("USE wine@10", "USE wine@99", "line 6: USE wine@99: no version of wine is 99"),
+        ("USE wine@11.22-macfixes.1", "USE wine@99", "line 6: USE wine@99: no version of wine is 99"),
         // A retired function says so, rather than that there's none.
-        ("USE wine@10", "USE wine@10\nDO wine.keep-thread-handles",
+        ("USE wine@11.22-macfixes.1", "USE wine@11.22-macfixes.1\nDO wine.keep-thread-handles",
          "line 7: DO wine.keep-thread-handles: the wine module retired its function keep-thread-handles: its module.yaml says what to write instead"),
         ("DO nd.patch --id=x --into=${const.install-dir}", "DO nd.patch --id=x", "line 12: DO nd.patch needs --into"),
         ("DO nd.patch --id=x --into=${const.install-dir}", "DO nd.nothing", "line 12: DO nd.nothing: the nancy-drew module has no function called nothing"),
@@ -100,8 +100,8 @@ struct WrappfileCheckerTests {
     func shellRun() throws {
         let shell = #"RUN --mount=type=bind,source=assets/disc.iss,target=/disc.iss perl -pi -e "s/a/b/" /x.txt | grep -q b && echo done"#
         #expect(try problems(Self.valid.replacingOccurrences(of: "USE installer", with: "USE installer\n" + shell)) == [])
-        let colours = try problems(Self.valid.replacingOccurrences(of: "USE installer", with: "USE installer\nRUN --wine.colors=256 echo hi"))
-        #expect(colours == ["line 9: RUN --wine.colors: echo is a shell command's, as no module of the stage runs it, "
+        let colours = try problems(Self.valid.replacingOccurrences(of: "USE installer", with: "USE installer\nRUN --wine.display-mode=640x480 echo hi"))
+        #expect(colours == ["line 9: RUN --wine.display-mode: echo is a shell command's, as no module of the stage runs it, "
                             + "and a module's options are for a program it runs"])
     }
 

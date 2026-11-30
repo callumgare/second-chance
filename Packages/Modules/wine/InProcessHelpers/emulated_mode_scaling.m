@@ -12,35 +12,16 @@
 //  1260x945 Mac window on a 1512x945 display, the scale kept equal on both
 //  axes. Mouse positions are mapped back down the same way.
 //
-//  Wine 10's Mac driver doesn't scale what Direct3D draws, though. wined3d
-//  presents its 800x600 frame into the window's OpenGL surface, which Wine
-//  sizes to the 1260x945 view, so the frame lands in the view's bottom-left
-//  corner. (winex11 renders into an offscreen drawable of the game's size and
-//  blits it up; winemac has nothing of the kind.)
-//
-//  So this file gives the OpenGL surface the game's size -- the view's size
-//  divided by Wine's scale -- through the CGL surface backing size, which
-//  macOS then stretches to fill the view. Wine uses the same mechanism for
-//  Retina mode, in -[WineOpenGLContext wine_updateBackingSize:], which does
-//  nothing when Retina mode is off, as it is in a wrapp; that method is
-//  replaced here.
-//
-//  The emulated mode comes from win32u (NtUserEnumDisplaySettings, a real
-//  export rather than one of its version-specific NtUserCall* codes), called
-//  from the game's own thread as Wine makes its context current, which is
-//  where Wine's drivers call win32u from too.
-//
-//  Two more replacements get the scaled window to cover the display and look
-//  right there (each explained at its MARK below): a game's borderless window
+//  Wine scales the picture itself: Direct3D's since 10.8 (271fcfd7), with
+//  black bars beside it since 10.17 (2d9a2135), and a GDI program's placed
+//  where the mouse is mapped in our builds (`gdi-scaled-centred`). What's
+//  left here (each explained at its MARK below): a game's borderless window
 //  isn't pushed below the menu bar, which would stop Wine treating it as
-//  fullscreen, and the bars beside a picture of another shape are black. And
-//  two win32u calls are skipped while the game is in the background, so its
-//  picture is still right when the player comes back to it.
-//
-//  A program drawing with GDI is scaled up by win32u itself, but its picture
-//  is shown off-centre from where the mouse is; that's put right here too
-//  (see "A GDI picture scaled up"), for a launch that sets a display mode
-//  (--wine.display-mode) as much as for a game that switches to one.
+//  fullscreen; two win32u calls are skipped while the game is in the
+//  background, so its picture is still right when the player comes back to
+//  it; Wine's hold on the pointer is worked out again when the window
+//  changes shape; and the emulated mode is known on the main thread, for
+//  native fullscreen and the puppet's picture.
 //
 //  Armed by EMULATED_MODE_SCALING_EXE, in the process running that .exe.
 //
@@ -48,12 +29,7 @@
 //  docs/wine-in-process-helpers.md.
 //
 
-// Wine's Mac driver draws Direct3D through OpenGL, deprecated or not.
-#define GL_SILENCE_DEPRECATION
-
 #import <Cocoa/Cocoa.h>
-#import <OpenGL/OpenGL.h>
-#import <QuartzCore/QuartzCore.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <os/log.h>
@@ -100,12 +76,6 @@ static BOOL emulatedModeSize(CGSize *size) {
     return YES;
 }
 
-#else
-
-static BOOL emulatedModeSize(CGSize *size) { (void)size; return NO; }
-
-#endif
-
 /// How much Wine scales the game's windows up: the real display's size over
 /// the mode's, the smaller of the two axes (win32u's monitor_get_dpi). 1
 /// when the mode isn't emulated or matches the display.
@@ -117,18 +87,20 @@ static CGFloat wineScale(void) {
     return fmin(display.width / mode.width, display.height / mode.height);
 }
 
+#endif
+
 // MARK: - The mode, for the main thread
 //
-// win32u can only be asked from a Wine thread, and a GDI picture is placed on
-// the main thread ("A GDI picture scaled up"), so the main thread asks for
-// the mode (gModeWanted) and the game's thread answers it the next time it
-// looks at its message queue, through win32u's NtUserPeekMessage and
-// NtUserGetMessage (replaced in its syscall table, as below), where it holds
-// none of Wine's locks; the window is then drawn again with it. Asking when
-// the picture first shows or moves covers a mode set before this dylib was
-// loaded (a game's first ChangeDisplaySettings loads the Mac driver, and so
-// this) and one set by another process (the wrapp's display_mode.exe); a mode
-// the game changes to later is noted as it changes it.
+// win32u can only be asked from a Wine thread, and the main thread needs the
+// mode (whether a window shows a scaled picture, and where), so the game's
+// thread answers it the next time it looks at its message queue, through
+// win32u's NtUserPeekMessage and NtUserGetMessage (replaced in its syscall
+// table, as below), where it holds none of Wine's locks; the windows are then
+// drawn again with it. Asking once, as the game's thread first reads its
+// queue, covers a mode set before this dylib was loaded (a game's first
+// ChangeDisplaySettings loads the Mac driver, and so this) and one set by
+// another process before the game started (the wrapp's display_mode.exe); a
+// mode the game changes to later is noted as it changes it.
 
 static _Atomic uint64_t gKnownMode;   // width << 32 | height; 0 while unknown
 
@@ -343,82 +315,6 @@ static BOOL answerModeFromMessageLoop(void) {
 
 #endif
 
-// MARK: - WineOpenGLContext
-
-@interface NSOpenGLContext (WineOpenGLContextMethods)
-- (void)wine_updateBackingSize:(const CGSize *)size;
-@end
-
-static IMP gWineUpdateBackingSize;
-static char kScaledBackingKey;   // the size this file last gave the context's surface, as an NSValue
-/// Whether a picture is being scaled up now: set and cleared on Wine's
-/// threads, read on the main thread.
-static _Atomic BOOL gScaling;
-static _Atomic BOOL gReportedWineScales;
-
-/// Whether Wine's -wine_updateBackingSize: has just given the surface the
-/// backing size it was passed, which Wine 10.8 and later always do.
-static BOOL wineSizedBacking(CGLContextObj cgl, const CGSize *size) {
-    GLint enabled = 0, backing[2] = {0, 0};
-    if (CGLIsEnabled(cgl, kCGLCESurfaceBackingSize, &enabled) != kCGLNoError || !enabled) return NO;
-    if (CGLGetParameter(cgl, kCGLCPSurfaceBackingSize, backing) != kCGLNoError) return NO;
-    return backing[0] == (GLint)lround(size->width) && backing[1] == (GLint)lround(size->height);
-}
-
-static void scaledUpdateBackingSize(NSOpenGLContext *self, SEL _cmd, const CGSize *size) {
-    ((void (*)(id, SEL, const CGSize *))gWineUpdateBackingSize)(self, _cmd, size);
-
-    // Wine calls this with a size from the thread making the context current,
-    // and with NULL (from -clearDrawable) on any thread. win32u can only be
-    // asked from a Wine thread, which the main thread isn't.
-    if (size && [NSThread isMainThread]) return;
-    CGLContextObj cgl = self.CGLContextObj;
-    NSValue *previous = objc_getAssociatedObject(self, &kScaledBackingKey);
-    CGFloat scale = size ? wineScale() : 1.0;
-
-    // From Wine 10.8 (271fcfd7) Wine passes the game's own size, in the
-    // window's DPI, and sets the backing size to it itself, scaling the
-    // picture as this file does; 10.0 leaves it alone with Retina mode off.
-    // Scaling that size down again would draw the game at a fraction of its
-    // size, so when Wine has just set the backing to the size it was given,
-    // it is Wine's.
-    BOOL oursMatches = previous && lround(previous.sizeValue.width) == lround(size ? size->width : 0)
-        && lround(previous.sizeValue.height) == lround(size ? size->height : 0);
-    if (size && !oursMatches && wineSizedBacking(cgl, size)) {
-        if (previous) objc_setAssociatedObject(self, &kScaledBackingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        gScaling = fabs(scale - 1.0) >= 0.01;
-        if (!atomic_exchange(&gReportedWineScales, YES)) {
-            helperReport("EmulatedMode", "notice", "Wine sizes Direct3D's picture itself (%.0fx%.0f); leaving it to Wine",
-                         size->width, size->height);
-        }
-        return;
-    }
-
-    if (!size || fabs(scale - 1.0) < 0.01) {
-        if (previous) {
-            CGLDisable(cgl, kCGLCESurfaceBackingSize);
-            objc_setAssociatedObject(self, &kScaledBackingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            gScaling = NO;
-            os_log(gLog, "[EmulatedMode] surface back to its view's size");
-        }
-        return;
-    }
-
-    GLint backing[2] = { (GLint)lround(size->width / scale), (GLint)lround(size->height / scale) };
-    if (backing[0] < 1 || backing[1] < 1) return;
-    NSSize wanted = NSMakeSize(backing[0], backing[1]);
-    if (previous && NSEqualSizes(previous.sizeValue, wanted)) return;
-
-    CGLSetParameter(cgl, kCGLCPSurfaceBackingSize, backing);
-    CGLEnable(cgl, kCGLCESurfaceBackingSize);
-    objc_setAssociatedObject(self, &kScaledBackingKey, [NSValue valueWithSize:wanted], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    gScaling = YES;
-    os_log(gLog, "[EmulatedMode] surface %dx%d for a %.0fx%.0f view (scale %.3f)",
-           backing[0], backing[1], size->width, size->height, scale);
-    helperReport("EmulatedMode", "notice", "scaling Direct3D's %dx%d picture up to %.0fx%.0f",
-                 backing[0], backing[1], size->width, size->height);
-}
-
 // MARK: - WineWindow
 //
 // Wine scales a window up to cover the whole display only when it exactly
@@ -439,192 +335,25 @@ static NSRect unconstrainedBorderless(NSWindow *self, SEL _cmd, NSRect frame, NS
     return ((NSRect (*)(id, SEL, NSRect, NSScreen *))gWineConstrainFrameRect)(self, _cmd, frame, screen);
 }
 
-// MARK: - WineContentView
-//
-// The scaled window keeps the mode's shape, so on a display of another shape
-// Wine centres it in a window covering the whole display: Wine's window spans
-// the display, the game's OpenGL view only the middle. The rest of the window
-// shows Wine's window surface, which nothing draws into there -- Wine fills a
-// new surface with AppKit's light grey window background, so the bars at the
-// sides would be grey. Here every surface image a borderless window with an
-// OpenGL view gets is painted black outside that view -- and one with a title
-// bar, while a picture is being scaled: White Wolf's window has been seen
-// with one, still covering the display, and its right bar white. What gives
-// it one is unknown -- not the title bar macOS shows over a fullscreen window
-// while the cursor rests at the top of the screen, which leaves the bars
-// black without this. An ordinary titled window's OpenGL view fills it.
-//
-// The surface doesn't reach the right-hand bar, though: it covers the mode's
-// screen scaled up (0-1920 of a 2560-wide display for 800x600), not the
-// display, so past it the Mac window's own background shows -- AppKit's
-// window background colour, which Wine gives an opaque window in
-// -checkTransparency. That window's background is made black too, and again
-// whenever -checkTransparency sets it back.
-
-static IMP gWineSetColorImage;
-static IMP gWineCheckTransparency;
-
-@interface NSView (WineContentViewMethods)
-- (BOOL)hasGLDescendant;
-- (void)setColorImage:(CGImageRef)image;
-@end
-
-@interface NSWindow (WineWindowMethods)
-- (void)checkTransparency;
-- (BOOL)isFullscreen;
-@end
-
-/// The OpenGL view filling part of a borderless window's content -- or a
-/// titled one's while a picture is scaled -- in the content view's
-/// coordinates; NO if there isn't one, or it fills the content.
-static BOOL partialGLViewFrame(NSView *content, NSRect *frame) {
-    NSWindow *window = content.window;
-    if (!window || content.subviews.count != 1) return NO;
-    if ((window.styleMask & NSWindowStyleMaskTitled) && !gScaling) return NO;
-    if (![content respondsToSelector:@selector(hasGLDescendant)] || ![content hasGLDescendant]) return NO;
-    *frame = content.subviews.firstObject.frame;
-    return !NSContainsRect(*frame, content.bounds);
-}
-
-/// Makes an opaque window's background black when its content is a partial
-/// OpenGL view, so no bar beside the picture shows AppKit's light grey.
-static void blackenBackgroundBesideGLView(NSWindow *window) {
-    NSRect glFrame;
-    if (!window.isOpaque || !partialGLViewFrame(window.contentView, &glFrame)) return;
-    if ([window.backgroundColor isEqual:NSColor.blackColor]) return;
-    window.backgroundColor = NSColor.blackColor;
-}
-
-static void checkTransparencyKeepingBlack(NSWindow *self, SEL _cmd) {
-    ((void (*)(id, SEL))gWineCheckTransparency)(self, _cmd);
-    blackenBackgroundBesideGLView(self);
-    if (self.isOpaque && windowShowsScaledPicture(self) && ![self.backgroundColor isEqual:NSColor.blackColor]) {
-        self.backgroundColor = NSColor.blackColor;
-    }
-}
-
-static void blackOutsideGLView(NSView *self, SEL _cmd, CGImageRef image) {
-    NSRect glFrame;
-    CGImageRef painted = NULL;
-    if (image && partialGLViewFrame(self, &glFrame)) {
-        blackenBackgroundBesideGLView(self.window);
-        size_t width = CGImageGetWidth(image), height = CGImageGetHeight(image);
-        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-        CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, 0, space,
-                                                     kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little);
-        CGColorSpaceRelease(space);
-        if (context) {
-            // The image starts at the content view's top left (-updateLayer);
-            // CoreGraphics counts y from the bottom.
-            CGRect gl = NSRectToCGRect(glFrame);
-            if (self.isFlipped) gl.origin.y = height - CGRectGetMaxY(gl);
-            CGContextSetFillColorWithColor(context, CGColorGetConstantColor(kCGColorBlack));
-            CGContextFillRect(context, CGRectMake(0, 0, width, height));
-            CGContextClipToRect(context, gl);
-            CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
-            painted = CGBitmapContextCreateImage(context);
-            CGContextRelease(context);
-        }
-    }
-    ((void (*)(id, SEL, CGImageRef))gWineSetColorImage)(self, _cmd, painted ? painted : image);
-    if (painted) CGImageRelease(painted);
-}
-
 // MARK: - A GDI picture scaled up
 //
 // A program that draws with GDI (a Director projector, Bioscopia's) is scaled
-// up by win32u itself: its window surface is drawn at the emulated mode's
-// size and stretched into one at the display's (win32u's scaled_surface).
-// Wine's Mac window covers the display, and inside its content view the
-// window's client view is centred where the scaled picture belongs, which is
-// where the mouse is mapped to (map_window_rects_virt_to_raw). But the
-// content view's layer shows the stretched surface from its own top left:
-// on a 1920x1080 display, the client view is at 240-1680 while the 800x600
-// picture is drawn across 0-1440, so every click lands 240 points to the
-// left of what it was aimed at, and past the picture the rest of the surface
-// shows, white. (Seen with Wine 10.0 and 11.21, on Bioscopia, 2026-11-07.)
-//
-// So for such a window, after -[WineContentView updateLayer] has given the
-// layer its image, this file crops the image to the client view's size and
-// moves the layer to the client view's place, and makes the window's
-// background, which the bars beside the picture show, black.
+// up by win32u itself, and our Wine builds' Mac driver puts the picture where
+// the mouse is mapped, with black bars beside it (`gdi-scaled-centred`). Its
+// window then has no subview to show it's a picture rather than a window of
+// the program's own, so native fullscreen asks here: a borderless window
+// counted by Wine as covering the screen (or in a Space), with no subview at
+// all (an OpenGL or Metal one is Direct3D's), while the game's mode is
+// smaller than the display.
 
-static IMP gWineUpdateLayer;
+@interface NSWindow (WineWindowMethods)
+- (BOOL)isFullscreen;
+@end
+
 static BOOL gArmed = NO;
-static _Atomic BOOL gReportedIOSurface;
-static char kReportedCentringKey;   // the client frame and painted size last reported for the window
-static char kReportedSkipKey;       // why the window's picture was last not placed
 
-/// The rect Wine's window surface covers in its content view: WineContentView's
-/// surfaceRect, which -updateLayer places the surface's layer at.
-/// Wine's whole window surface for the content view (its colorImage), which
-/// -updateLayer cuts to the view's size; NULL if it isn't as expected.
-static CGImageRef wineColorImage(NSView *content) {
-    Ivar ivar = class_getInstanceVariable(content.class, "colorImage");
-    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
-    if (!type || type[0] != '^') return NULL;
-    return *(CGImageRef *)((uint8_t *)(__bridge void *)content + ivar_getOffset(ivar));
-}
-
-static BOOL wineSurfaceRect(NSView *content, CGRect *rect) {
-    Ivar ivar = class_getInstanceVariable(content.class, "surfaceRect");
-    const char *type = ivar ? ivar_getTypeEncoding(ivar) : NULL;
-    if (!type || strncmp(type, "{CGRect=", 8) != 0) return NO;
-    *rect = *(CGRect *)((uint8_t *)(__bridge void *)content + ivar_getOffset(ivar));
-    return YES;
-}
-
-/// Where the scaled picture belongs in `window`'s content view: its client
-/// view's frame, when that is a part of the content view off its top left.
-/// NO unless the window shows a scaled GDI picture: borderless, counted by
-/// Wine as covering the screen or in a fullscreen Space, with no OpenGL or
-/// Metal view drawing into it
-/// (whose own placement is right, emulatedModeScaling's OpenGL part above).
-static BOOL scaledPictureFrameWhy(NSWindow *window, NSRect *frame, const char **why) {
-    const char *unused;
-    if (!why) why = &unused;
-    if (!gArmed || !window) { *why = "unarmed"; return NO; }
-    // Shown smaller with a title bar (scaled_picture_window.m), it still
-    // covers the screen as Wine and the program see it.
-    BOOL smaller = windowIsScaledPictureWindow(window);
-    if ((window.styleMask & NSWindowStyleMaskTitled) && !smaller) { *why = "titled"; return NO; }
-    // Wine stops counting the window as covering the screen once native
-    // fullscreen has put it in a Space, where it still does.
-    BOOL inSpace = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
-    BOOL coversScreen = [window respondsToSelector:@selector(isFullscreen)] && [(id)window isFullscreen];
-    if (!inSpace && !coversScreen && !smaller) { *why = "not covering the screen"; return NO; }
-    NSView *content = window.contentView;
-    if (!content || content.subviews.count != 1) { *why = "not one subview"; return NO; }
-    if ([content respondsToSelector:@selector(hasGLDescendant)] && [content hasGLDescendant]) { *why = "an OpenGL view"; return NO; }
-    NSView *client = content.subviews.firstObject;
-    if (![NSStringFromClass(client.class) isEqualToString:NSStringFromClass(content.class)]) { *why = "subview not a content view"; return NO; }
-    NSRect clientFrame = client.frame;
-    if (NSEqualPoints(clientFrame.origin, NSZeroPoint)) { *why = "client view at the top left"; return NO; }
-    // A window bigger than the emulated screen overflows the Mac window: a
-    // Director projector's 800x600 window, kept when the program then sets
-    // 640x480 (Webmaster's start screen's "Full screen (640 x 480)"). Its
-    // part on the screen is still placed (centredUpdateLayer crops it).
-    if (NSIsEmptyRect(NSIntersectionRect(scaledPictureWindowTrueBounds(window), clientFrame))) { *why = "client view outside the window"; return NO; }
-    if (clientFrame.size.width < 1.0 || clientFrame.size.height < 1.0) { *why = "client view empty"; return NO; }
-    *frame = clientFrame;
-    *why = NULL;
-    return YES;
-}
-
-static BOOL scaledPictureFrame(NSWindow *window, NSRect *frame) {
-    return scaledPictureFrameWhy(window, frame, NULL);
-}
-
-/// Whether `window` shows a scaled GDI picture that Wine places itself: on
-/// a Wine 11 whose Mac driver centres it (`has: gdi-scaled-centred`), win32u
-/// draws the picture into the window's own surface rather than a client view,
-/// and the Mac driver puts it at the window's rect with black bars beside it,
-/// so there's no subview to find or to place. Borderless, counted by Wine as
-/// covering the screen (or in a Space), with no subview at all (an OpenGL
-/// or Metal one is Direct3D's), while the game's mode is smaller than the
-/// display.
-static BOOL wineShowsScaledPicture(NSWindow *window) {
-    if (!gArmed || !window || !helperEngineHas("gdi-scaled-centred")) return NO;
+int windowShowsScaledPicture(NSWindow *window) {
+    if (!gArmed || !window) return NO;
     if (window.styleMask & NSWindowStyleMaskTitled) return NO;
     BOOL inSpace = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
     BOOL coversScreen = [window respondsToSelector:@selector(isFullscreen)] && [(id)window isFullscreen];
@@ -633,11 +362,6 @@ static BOOL wineShowsScaledPicture(NSWindow *window) {
     CGSize mode, display = wineMainDisplaySize();
     if (!knownModeSize(&mode) || mode.width < 1 || mode.height < 1) return NO;
     return mode.width < display.width || mode.height < display.height;
-}
-
-int windowShowsScaledPicture(NSWindow *window) {
-    NSRect frame;
-    return scaledPictureFrame(window, &frame) || wineShowsScaledPicture(window);
 }
 
 NSRect helperGamePicture(NSWindow *window) {
@@ -652,142 +376,6 @@ NSRect helperGamePicture(NSWindow *window) {
     CGFloat scale = fmin(size.width / mode.width, size.height / mode.height);
     CGFloat width = mode.width * scale, height = mode.height * scale;
     return NSMakeRect((size.width - width) / 2, (size.height - height) / 2, width, height);
-}
-
-/// How much of a client view of `client` points win32u's scaled surface
-/// paints, which can be a pixel or so of the mode short of it. The client
-/// view is placed by the display's size over the mode's exactly
-/// (map_monitor_rect, monitor_virt_to_raw_ratio), but the surface is
-/// stretched by a whole-number DPI, 96 times that ratio rounded
-/// (monitor_get_dpi; scaled_surface_flush maps by map_dpi_rect). On a
-/// 2560x1440 display an 800x600 picture's DPI is 230, not 230.4, so it
-/// covers 1917x1438 of its 1920x1440 client view, and the last three columns
-/// and two rows showed what the surface held there, a grey line (Bioscopia,
-/// 2026-11-08). On 1920x1080 the DPI rounds up (173 for 172.8), the picture
-/// overshoots, and the crop to the client view hides it. `client` when the
-/// mode isn't known, or the sum comes out further off than rounding can be.
-static CGSize paintedPictureSize(CGSize client) {
-    CGSize mode, display = wineMainDisplaySize();
-    if (!knownModeSize(&mode) || display.width < 1 || display.height < 1) return client;
-    // monitor_get_dpi, in its float arithmetic, from the system DPI, 96.
-    float scaleX = (float)display.width / (float)mode.width, scaleY = (float)display.height / (float)mode.height;
-    long dpi = MIN(lroundf(96.0f * scaleX), lroundf(96.0f * scaleY));
-    // monitor_virt_to_raw_ratio: the axis the mode fills.
-    BOOL widthFills = display.width * mode.height <= display.height * mode.width;
-    double ratio = widthFills ? display.width / mode.width : display.height / mode.height;
-    long virtualWidth = lround(client.width / ratio), virtualHeight = lround(client.height / ratio);
-    // muldiv, rounding half up.
-    CGSize painted = CGSizeMake((virtualWidth * dpi + 48) / 96, (virtualHeight * dpi + 48) / 96);
-    // The DPI is at most half off, so the picture at most this many points.
-    CGFloat slack = ceil(MAX(virtualWidth, virtualHeight) * 0.5 / 96.0) + 1;
-    if (client.width - painted.width > slack || client.height - painted.height > slack) return client;
-    return CGSizeMake(fmin(client.width, painted.width), fmin(client.height, painted.height));
-}
-
-static void centredUpdateLayer(NSView *self, SEL _cmd) {
-    ((void (*)(id, SEL))gWineUpdateLayer)(self, _cmd);
-    NSWindow *window = self.window;
-    NSRect picture;
-    if (!window || window.contentView != self) return;
-    const char *why = NULL;
-    if (!scaledPictureFrameWhy(window, &picture, &why)) {
-        // Diagnostic: why a borderless window's picture isn't placed, once a
-        // reason and frame.
-        if (gArmed && !(window.styleMask & NSWindowStyleMaskTitled)) {
-            NSString *now = [NSString stringWithFormat:@"%s %@ %@", why ?: "?", NSStringFromRect(window.frame),
-                             self.subviews.count ? NSStringFromRect(self.subviews.firstObject.frame) : @"-"];
-            if (![objc_getAssociatedObject(window, &kReportedSkipKey) isEqual:now]) {
-                objc_setAssociatedObject(window, &kReportedSkipKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-                helperReport("EmulatedMode", "notice", "not placing a borderless window's picture: %s (window %s, %lu subviews, first %s)",
-                             why ?: "?", NSStringFromRect(window.frame).UTF8String, (unsigned long)self.subviews.count,
-                             self.subviews.count ? NSStringFromRect(self.subviews.firstObject.frame).UTF8String : "-");
-            }
-        }
-        return;
-    }
-    CALayer *layer = self.layer;
-    CGImageRef image = (__bridge CGImageRef)layer.contents;
-    // Shown smaller, Wine's -updateLayer cut its surface to the smaller
-    // window: the picture is taken from the whole surface instead.
-    BOOL smaller = windowIsScaledPictureWindow(window);
-    if (smaller) image = wineColorImage(self);
-    CGRect surface;
-    if (image && CFGetTypeID(image) != CGImageGetTypeID()) {
-        // Wine 11.22 and later give the layer an IOSurface (b77a5f9b), which
-        // this crop isn't written for yet: the picture stays where Wine puts
-        // it, off-centre from the mouse.
-        if (!atomic_exchange(&gReportedIOSurface, YES)) {
-            helperReport("EmulatedMode", "warning", "Wine draws this window from an IOSurface; its scaled picture isn't placed");
-        }
-        return;
-    }
-    if (!image || !wineSurfaceRect(self, &surface)) return;
-
-    // The picture starts at the image's top left; the image is in pixels,
-    // and the content view counts y from the top. What shows is the part of
-    // it win32u painted that's on the emulated screen, the mode's size scaled
-    // up and centred: a window bigger than the screen overflows it, as on
-    // Windows. Past it, the window's black background shows.
-    CGSize painted = paintedPictureSize(picture.size);
-    NSRect shown = NSMakeRect(picture.origin.x, picture.origin.y, painted.width, painted.height);
-    NSRect screen = scaledPictureWindowTrueBounds(window);
-    CGSize mode;
-    if (knownModeSize(&mode) && mode.width >= 1 && mode.height >= 1) {
-        CGFloat ratio = fmin(screen.size.width / mode.width, screen.size.height / mode.height);
-        CGSize scaled = CGSizeMake(round(mode.width * ratio), round(mode.height * ratio));
-        screen = NSMakeRect(round((screen.size.width - scaled.width) / 2), round((screen.size.height - scaled.height) / 2),
-                            scaled.width, scaled.height);
-    }
-    shown = NSIntersectionRect(shown, screen);
-    if (NSIsEmptyRect(shown)) return;
-    CGFloat scale = layer.contentsScale > 0 ? layer.contentsScale : 1.0;
-    CGRect crop = CGRectMake((shown.origin.x - picture.origin.x) * scale, (shown.origin.y - picture.origin.y) * scale,
-                             shown.size.width * scale, shown.size.height * scale);
-    crop = CGRectIntersection(crop, CGRectMake(0, 0, CGImageGetWidth(image), CGImageGetHeight(image)));
-    if (CGRectIsEmpty(crop)) return;
-    if (crop.origin.x > 0.5 || crop.origin.y > 0.5 || CGImageGetWidth(image) > crop.size.width + 0.5
-        || CGImageGetHeight(image) > crop.size.height + 0.5) {
-        CGImageRef cropped = CGImageCreateWithImageInRect(image, crop);
-        if (cropped) {
-            layer.contents = (__bridge id)cropped;
-            CGImageRelease(cropped);
-        }
-    }
-    if (smaller) {
-        // The layer, the smaller window's content, fits the picture in it.
-        layer.contentsGravity = kCAGravityResizeAspect;
-        layer.position = surface.origin;
-        scaledPictureBarsRemove(window);
-    } else {
-        layer.position = CGPointMake(surface.origin.x + shown.origin.x, surface.origin.y + shown.origin.y);
-        scaledPictureBarsShow(window, [window convertRectToScreen:[self convertRect:shown toView:nil]]);
-    }
-    scaledPictureWindowNoteShown(window, shown);
-    if (window.isOpaque && ![window.backgroundColor isEqual:NSColor.blackColor]) window.backgroundColor = NSColor.blackColor;
-
-    NSString *now = [NSString stringWithFormat:@"%@ %@ %@ %d", NSStringFromRect(picture), NSStringFromSize(painted), NSStringFromRect(shown), smaller];
-    if ([objc_getAssociatedObject(window, &kReportedCentringKey) isEqual:now]) return;
-    objc_setAssociatedObject(window, &kReportedCentringKey, now, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-#if defined(__x86_64__)
-    gModeWanted = YES;   // the picture is new or has changed: check the mode
-#endif
-    os_log(gLog, "[EmulatedMode] placing the scaled picture at %.0f,%.0f, %.0fx%.0f (%.0fx%.0f painted, %.0fx%.0f shown), in a %.0fx%.0f window",
-           picture.origin.x, picture.origin.y, picture.size.width, picture.size.height, painted.width, painted.height,
-           shown.size.width, shown.size.height, self.bounds.size.width, self.bounds.size.height);
-    if (smaller) {
-        helperReport("EmulatedMode", "notice", "showing the program's %.0fx%.0f picture in its %.0fx%.0f window",
-                     shown.size.width, shown.size.height, self.bounds.size.width, self.bounds.size.height);
-    } else if (NSEqualSizes(shown.size, NSMakeSize(painted.width, painted.height))) {
-        helperReport("EmulatedMode", "notice", "placing the program's scaled picture at %.0f,%.0f, %.0fx%.0f (%.0fx%.0f painted), in its %.0fx%.0f window",
-                     picture.origin.x, picture.origin.y, picture.size.width, picture.size.height, painted.width, painted.height,
-                     self.bounds.size.width, self.bounds.size.height);
-    } else {
-        helperReport("EmulatedMode", "notice", "placing the program's scaled picture at %.0f,%.0f, %.0fx%.0f (%.0fx%.0f painted), "
-                     "showing its %.0fx%.0f at %.0f,%.0f on the emulated screen, in its %.0fx%.0f window",
-                     picture.origin.x, picture.origin.y, picture.size.width, picture.size.height, painted.width, painted.height,
-                     shown.size.width, shown.size.height, shown.origin.x, shown.origin.y,
-                     self.bounds.size.width, self.bounds.size.height);
-    }
 }
 
 // ## Wine's hold on the pointer, after the window changes shape
@@ -874,46 +462,11 @@ static void emulatedModeScalingInit(void) {
 #if defined(__x86_64__)
     gEnumDisplaySettings = (EnumDisplaySettingsFn)dlsym(RTLD_DEFAULT, "NtUserEnumDisplaySettings");
     if (!gEnumDisplaySettings) {
-        helperReport("EmulatedMode", "warning", "win32u's NtUserEnumDisplaySettings not found; an emulated mode's picture isn't scaled");
+        helperReport("EmulatedMode", "warning", "win32u's NtUserEnumDisplaySettings not found; an emulated mode isn't known to the helpers");
         return;
     }
 #endif
-    Class context = NSClassFromString(@"WineOpenGLContext");
-    Method method = context ? class_getInstanceMethod(context, @selector(wine_updateBackingSize:)) : NULL;
-    if (!method) {
-        helperReport("EmulatedMode", "warning", "no -[WineOpenGLContext wine_updateBackingSize:]; an emulated mode's picture isn't scaled");
-        return;
-    }
-    gWineUpdateBackingSize = replaceOwnMethod(context, @selector(wine_updateBackingSize:), (IMP)scaledUpdateBackingSize);
-
-    Method setColorImage = class_getInstanceMethod(NSClassFromString(@"WineContentView"), @selector(setColorImage:));
-    if (setColorImage) {
-        gWineSetColorImage = replaceOwnMethod(NSClassFromString(@"WineContentView"), @selector(setColorImage:), (IMP)blackOutsideGLView);
-    } else if (class_getInstanceMethod(NSClassFromString(@"WineWindow"), NSSelectorFromString(@"setMask:"))) {
-        // Wine 11.22 draws a window's picture from an IOSurface (no
-        // -setColorImage:), and since 10.17 masks the bars beside a
-        // fullscreen picture in black itself (-[WineWindow setMask:]).
-        helperReport("EmulatedMode", "notice", "Wine draws the bars beside a scaled picture itself");
-    } else {
-        helperReport("EmulatedMode", "warning", "no -[WineContentView setColorImage:]; bars beside a scaled picture are grey");
-    }
-    Class contentView = NSClassFromString(@"WineContentView");
-    Ivar surfaceRect = contentView ? class_getInstanceVariable(contentView, "surfaceRect") : NULL;
-    if (contentView && surfaceRect && class_getInstanceMethod(contentView, @selector(updateLayer))) {
-        gWineUpdateLayer = replaceOwnMethod(contentView, @selector(updateLayer), (IMP)centredUpdateLayer);
-    } else {
-        helperReport("EmulatedMode", "warning", "no -[WineContentView updateLayer] or surfaceRect; a GDI program's scaled picture "
-                     "stays off-centre, and clicks miss it");
-    }
-
     Class wineWindow = NSClassFromString(@"WineWindow");
-    Method checkTransparency = class_getInstanceMethod(wineWindow, @selector(checkTransparency));
-    if (checkTransparency) {
-        gWineCheckTransparency = replaceOwnMethod(wineWindow, @selector(checkTransparency), (IMP)checkTransparencyKeepingBlack);
-    } else {
-        helperReport("EmulatedMode", "warning", "no -[WineWindow checkTransparency]; the bar right of a scaled picture may be grey");
-    }
-
     Method constrain = class_getInstanceMethod(wineWindow, @selector(constrainFrameRect:toScreen:));
     if (constrain) {
         gWineConstrainFrameRect = replaceOwnMethod(wineWindow, @selector(constrainFrameRect:toScreen:), (IMP)unconstrainedBorderless);
@@ -927,7 +480,7 @@ static void emulatedModeScalingInit(void) {
     }
     if (!answerModeFromMessageLoop()) {
         helperReport("EmulatedMode", "warning", "win32u's NtUserPeekMessage and NtUserGetMessage not found; "
-                     "a GDI program's scaled picture may show a line of what Wine didn't paint at its right and bottom");
+                     "a GDI program's scaled picture may not be taken into fullscreen");
     }
 #endif
     reclipWhenWindowsChangeShape();

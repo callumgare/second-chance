@@ -260,7 +260,6 @@ They map onto the app's and wrapp's own switches:
 | `no-host-windows`         | `SECOND_CHANCE_HOST_WINDOWS=0`        |           |               | ✓           |
 | `scummvm=<channels>`      | `SECOND_CHANCE_SCUMMVM_DEBUG=<channels>` |        |               | ✓           |
 | `record-input`            | `SECOND_CHANCE_RECORD_INPUT=<file>`   |           |               | ✓           |
-| `no-cocoa-start-wait`     | `SECOND_CHANCE_COCOA_START_WAIT=0`    | ✓         | ✓             | ✓           |
 | `no-prestart-desktop`     | `SECOND_CHANCE_PRESTART_DESKTOP=0`    |           |               | ✓           |
 | `no-diagnostics`          | `SECOND_CHANCE_DIAGNOSTICS=0`         |           |               | ✓           |
 | `slow-start=<seconds>`    | `SECOND_CHANCE_DIAG_SLOW_SECONDS`     |           |               | ✓           |

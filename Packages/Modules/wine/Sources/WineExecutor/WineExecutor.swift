@@ -164,8 +164,8 @@ public nonisolated struct WineExecutor: ModuleExecutor {
     }
 
     /// A `wine:` program, its arguments in Windows's style, run in the
-    /// tree's Wine with its environment, on a desktop of its own (at the
-    /// step's `--wine.colors` and `--wine.display-mode`), its exit
+    /// tree's Wine with its environment, on a desktop of its own (in the
+    /// step's `--wine.display-mode`), its exit
     /// code returned once every program it started has finished too. A
     /// program that found no display is run once more in a fresh session:
     /// on a loaded Mac a desktop reported ready has failed a program, and the
@@ -184,12 +184,7 @@ public nonisolated struct WineExecutor: ModuleExecutor {
         let path = program.program.hasPrefix("wine:") ? String(program.program.dropFirst("wine:".count)) : program.program
         let arguments = program.arguments.map(Self.windowsStyle)
         let options = program.step.options.compactMapValues(\.first)
-        var wine = Wine(wrapp: context.tree)
-        // --wine.colors: every program of the session is told the screen
-        // has that depth (docs/wine-in-process-helpers.md#screen-depth).
-        if let depth = RecordedLaunch.screenDepth(options) {
-            wine.sessionVariables = Wine.screenDepthVariables(depth)
-        }
+        let wine = Wine(wrapp: context.tree)
         let timeout = program.timeout.map { TimeInterval($0.components.seconds) } ?? programTimeout
         let desktop = await WineDesktop.start(wine, logger: logger, outputLogger: logger)
         defer { desktop?.release() }

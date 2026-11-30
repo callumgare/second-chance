@@ -831,6 +831,20 @@ The window stays hidden (the app's activation policy is `.prohibited`) unless
 going through the screens a person building the game would see. Either way
 nothing asks: every answer still comes from the environment.
 
+With nobody at the build, headless or under test, the Wine programs it runs
+stay in the background: the app sets `Wine.keepsProgramsInBackground` as it
+starts (`AppDelegate`), and every Wine program the build runs is given
+`WINEMAC_ACTIVATION_POLICY=accessory`, which reaches an installer's children
+too and which a Wine with `activation-policy`
+([modules.md](modules.md#what-an-engine-has)) reads over its registry: no Dock
+icon, never activated, and a topmost window kept at the normal level, so none
+comes in front of a game another test is launching. It's given to Wine's
+programs, never put in the app's own environment: LaunchServices gives an app
+it opens the opener's environment (`NSWorkspace.openApplication` and `open`
+both do), so the game's app, which a test or a headless run opens, would get
+it too and never come to the front. A person's build leaves it off, as an
+installer falling back to its wizard must come forward for them.
+
 Required: `INSTALLATION_SOURCE` (`disk` | `her-download` | `steam` | `big-fish`) and
 `OUTPUT_PATH`; `disk` also needs `DISK_1_PATH`, `her-download` needs
 `HER_INSTALLER_PATH` (the `.exe` or `.dmg`), and `steam` needs

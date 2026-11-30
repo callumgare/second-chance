@@ -9,8 +9,8 @@ FUNCTION prefix-settings
   # scales the game up to the real display: old games quit when the switch
   # fails, as it does on a display with no mode of the size they ask for (a
   # MacBook's built-in one has no 4:3 modes). Wine 10 reads this from the X11
-  # Driver key whatever the driver; the wrapp's mode scaling helper scales
-  # what Direct3D draws to match (docs/wine-in-process-helpers.md#mode-scaling).
+  # Driver key whatever the driver; the wrapp's mode scaling helper makes up
+  # for what it gets wrong (docs/wine-in-process-helpers.md#mode-scaling).
   EMIT "second-chance.substep.display"
   WINE.REGISTRY --set x11-driver:EmulateModeset Y
   # No Wine crash dialog: a program that crashes ends at once, its backtrace

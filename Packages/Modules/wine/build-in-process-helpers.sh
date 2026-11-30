@@ -9,25 +9,20 @@ IFS=$'\n\t'
 # macOS only lets a process fullscreen its own NSWindow, or send its own window
 # events, without the Accessibility permission. DYLD_INSERT_LIBRARIES does not
 # work here -- wine-preloader reaches its entry point before dyld runs
-# initializers -- so instead Wine's Mac driver gets a weak dependency on the
-# dylib, added when Wine is prepared (WineBuild.prepare, MachOPatch). The
+# initializers -- so instead Wine's Mac driver loads the dylib itself, as a
+# plugin WINEMAC_PLUGINS names (a Wine that has `plugin-hook`). The
 # helpers share the one dylib: native_fullscreen.m (macOS fullscreen, when the
 # game asks for it, which ddraw_mode_watch.m tells it of a DirectDraw game,
 # and fullscreen_cursor_clip.m holds the pointer where the game confines it
 # only while it's fullscreen),
 # display_below_notch.m (shows Wine a notched display without the notch's
 # strip, so a game in a fullscreen Space gets matching mouse positions),
-# cursor_lock.m (cnc-ddraw's cursor lock), emulated_mode_scaling.m (scales a
-# Direct3D game's picture up when Wine emulates the display mode it asked for,
-# and puts a GDI program's picture Wine scaled where the mouse is),
-# scaled_picture_window.m (shows such a picture in a smaller window with a
-# title bar once the player takes it out of fullscreen),
+# cursor_lock.m (cnc-ddraw's cursor lock), emulated_mode_scaling.m (makes up
+# for what Wine gets wrong when it emulates the display mode a game asked for),
 # quit_watch.m (tells the wrapp when the game first drew and whether it was
 # asked to quit, so an exit before then reads as a failure),
-# cocoa_start_wait.m (lets every Wine process's driver wait for Cocoa to
-# start beyond Wine's 5 s, which a busy Mac runs out),
-# hidden_windows.m (keeps Big Fish's Game Manager off the screen but to sign
-# in), puppet_control.m (lets the integration tests' WrappPuppeteer see and
+# hidden_windows.m (keeps Big Fish's Game Manager's windows off the screen but
+# to sign in), puppet_control.m (lets the integration tests' WrappPuppeteer see and
 # click the game) and virtual_pointer.m (shows Wine a pointer that moves, for
 # those clicks, in a login where the Mac's can't; it wraps display_below_notch.m's
 # wrappers, so it is linked after it) and audio_levels.m (measures the game's
@@ -37,8 +32,7 @@ IFS=$'\n\t'
 # the wrapp, which shows it in a window of its own, and the wrapp's mouse and
 # keys to the Mac), wine_host_screen.m (puppet control's picture and input,
 # through the wrapp, for a Wine program whose windows the wrapp shows as its
-# own), screen_depth.m (shows Wine a display of fewer
-# colours, for a program that won't run on more), input_recorder.m (writes down
+# own), input_recorder.m (writes down
 # the clicks and keys a person gives the game, for sc puppet replay), with key_names.m, the keys puppet control and
 # the quit watch press by name, and helper_common.m, the code they share. ScummVM wrapps load the same dylib into scummvm, for
 # puppet_control.m alone. ScreenCaptureKit is weak-linked: puppet_control.m
@@ -50,7 +44,7 @@ HELPERS_DIR="${SCRIPT_DIR}/InProcessHelpers"
 FRAMEWORKS_DIR="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/Frameworks"
 DYLIB="${FRAMEWORKS_DIR}/in_process_helpers.dylib"
 
-echo "🖥️  Building in-process helpers (native fullscreen, cursor lock, mode scaling, quit watch, Cocoa start wait, hidden windows, puppet control)..."
+echo "🖥️  Building in-process helpers (native fullscreen, cursor lock, mode scaling, quit watch, hidden windows, puppet control)..."
 mkdir -p "${FRAMEWORKS_DIR}"
 clang -dynamiclib \
     -o "${DYLIB}" \
@@ -61,10 +55,8 @@ clang -dynamiclib \
     "${HELPERS_DIR}/display_below_notch.m" \
     "${HELPERS_DIR}/cursor_lock.m" \
     "${HELPERS_DIR}/emulated_mode_scaling.m" \
-    "${HELPERS_DIR}/scaled_picture_window.m" \
     "${HELPERS_DIR}/puppet_control.m" \
     "${HELPERS_DIR}/quit_watch.m" \
-    "${HELPERS_DIR}/cocoa_start_wait.m" \
     "${HELPERS_DIR}/hidden_windows.m" \
     "${HELPERS_DIR}/virtual_pointer.m" \
     "${HELPERS_DIR}/key_names.m" \
@@ -72,7 +64,6 @@ clang -dynamiclib \
     "${HELPERS_DIR}/basilisk_mac.m" \
     "${HELPERS_DIR}/basilisk_display.m" \
     "${HELPERS_DIR}/wine_host_screen.m" \
-    "${HELPERS_DIR}/screen_depth.m" \
     "${HELPERS_DIR}/input_recorder.m" \
     -framework Cocoa \
     -framework OpenGL \

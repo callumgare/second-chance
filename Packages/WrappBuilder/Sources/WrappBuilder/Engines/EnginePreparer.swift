@@ -150,25 +150,16 @@ public nonisolated struct EngineJob: Sendable {
 }
 
 nonisolated extension WineBuild {
-    /// Where the patched driver looks for the helpers: Contents/Frameworks,
-    /// five levels up from winemac.so's folder, relative to it so the patch
-    /// survives the wrapp being renamed or moved.
-    static let helpersReference = "@loader_path/../../../../../Frameworks/in_process_helpers.dylib"
     /// Contents/Frameworks from SharedSupport/wine/bin.
     static let frameworksRunPath = "@executable_path/../../../Frameworks"
-    /// What a version must have (`has:`) for its ntdll to need no
-    /// `RosettaFaultFix`: both the faults the patch deals with.
-    static let rosettaFaultsFixed: Set<String> = ["rosetta-fs-addr32", "rosetta-softice-probes"]
     /// What a version must have (`has:`) for its Mac driver to load the
-    /// in-process helpers from `WINEMAC_PLUGINS` rather than being patched to.
+    /// in-process helpers, from `WINEMAC_PLUGINS`.
     static let pluginHook = "plugin-hook"
 
     /// Sikarugir's Wine (`wine`) in `SharedSupport/wine`, and the frameworks
-    /// of its wrapper template (`wineskin`) in `Frameworks`: its Mac driver
-    /// patched to load the in-process helpers, the wrapper's Swift modules
-    /// dropped, and its 32-bit ntdll given the Rosetta fault fix
-    /// (`RosettaFaultFix`); the driver, what got a run path, and every
-    /// unsigned program and DLL of the wrapper's are to be signed. Wine finds the
+    /// of its wrapper template (`wineskin`) in `Frameworks`, the wrapper's
+    /// Swift modules dropped; what got a run path, and every unsigned
+    /// program and DLL of the wrapper's, are to be signed. Wine finds the
     /// frameworks through `DYLD_FALLBACK_LIBRARY_PATH` (`Wine`), but a
     /// program asking for `@rpath/` (wineserver's libinotify) needs a run
     /// path to them, which is added as `install_name_tool` would. The
@@ -226,33 +217,11 @@ nonisolated extension WineBuild {
             if try MachOPatch.addRunPath(program, path: frameworksRunPath) { toSign.append(program) }
         }
 
-        // A Mac driver with the plugin hook loads the helpers from
-        // `WINEMAC_PLUGINS` (`Wine`), and is left as it came, signature and all.
-        let driver = wine.appendingPathComponent("lib/wine/x86_64-unix/winemac.so")
-        if job.has.contains(pluginHook) {
-            logger.notice("[Engine] This Wine's Mac driver loads plugins: it isn't patched to load the in-process helpers")
-        } else if try MachOPatch.addWeakDylib(driver, reference: helpersReference) {
-            toSign.append(driver)
-        }
-
-        // Rosetta 2 raises faults Windows wouldn't for two things the DRM on
-        // Big Fish's games (Armadillo) does: an fs: access with the 0x67
-        // address-size prefix, which it can't run, and the Windows 9x SoftICE
-        // probes, which code takes because Wine on macOS runs 32-bit code in
-        // an LDT segment. The patch has Wine's 32-bit ntdll deal with them
-        // before any exception handler sees them. A Windows DLL: nothing to sign.
-        // See docs/big-fish.md#armadillo-under-rosetta. A Wine that deals
-        // with both itself is left as it is; one that deals only with the
-        // first still gets the patch, whose own handling of it is then never
-        // reached, as Wine's Unix side sees the fault first.
-        if job.has.isSuperset(of: rosettaFaultsFixed) {
-            logger.notice("[Engine] This Wine deals with Rosetta's faults itself: its ntdll isn't patched")
-        } else {
-            let ntdll = wine.appendingPathComponent("lib/wine/i386-windows/ntdll.dll")
-            try await Blocking.run {
-                let (patched, outcome) = try RosettaFaultFix.patch(Data(contentsOf: ntdll))
-                if outcome == .patched { try patched.write(to: ntdll) }
-            }
+        // The Mac driver loads the in-process helpers itself, from
+        // `WINEMAC_PLUGINS` (`Wine`), and is left as it came, signature and
+        // all. A Wine without the hook runs with no helpers.
+        if !job.has.contains(pluginHook) {
+            logger.notice("[Engine] This Wine's Mac driver can't load plugins: its programs run without the in-process helpers")
         }
 
         // A framework that loses its Swift modules is sealed again, or its

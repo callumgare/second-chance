@@ -8,6 +8,7 @@
 
 import Foundation
 import Logging
+import Synchronization
 import WrappLogging
 import ProcessKit
 import WrappFormat
@@ -30,7 +31,7 @@ nonisolated public struct Wine: Sendable {
     public var sessionVariables: [String: String] = [:]
     /// What this Wine has that Second Chance would otherwise make up for, or
     /// may use (its module.yaml's `has:`, as the wrapp's lock recorded it):
-    /// `msync`, `cocoa-start-wait`. Nil when that isn't known, as in a
+    /// `msync`, `plugin-hook`. Nil when that isn't known, as in a
     /// build's tree, whose lock (an update's) may be another Wine's: then
     /// everything is done as for a Wine with none of them, msync aside,
     /// which is asked for as before (docs/modules.md#what-an-engine-has).
@@ -42,6 +43,17 @@ nonisolated public struct Wine: Sendable {
     /// `WINEDEBUG` when `SECOND_CHANCE_WINEDEBUG` is unset: every channel
     /// off except the err class. See docs/logging.md.
     public static let defaultWineDebug = "-all,err+all"
+
+    /// Whether every program this process runs through Wine stays in the
+    /// background: no Dock icon, never brought to the front, its topmost
+    /// windows at the normal level (`WINEMAC_ACTIVATION_POLICY=accessory`,
+    /// read over the registry by a Wine that has `activation-policy`). For a
+    /// host building with nobody at the build, so an installer's window never
+    /// covers whatever someone, or a test, has in front. Set on the programs
+    /// themselves, never in the host's own environment: an app the host opens
+    /// through LaunchServices gets that environment too, and a game opened so
+    /// would never come to the front.
+    public static let keepsProgramsInBackground = Atomic<Bool>(false)
 
     /// The Wine bundled in `wrapp`, running in `prefix`: the wrapp's own
     /// unless given another.
@@ -59,9 +71,6 @@ nonisolated public struct Wine: Sendable {
         /// CrossOver's msync and esync (Sikarugir's), which WineHQ's builds
         /// don't have: `WINEMSYNC`/`WINEESYNC` are set only for a Wine that may.
         public static let msync = "msync"
-        /// Wine waits for Cocoa to start for as long as it takes, so the
-        /// cocoa start wait helper stands down.
-        public static let cocoaStartWait = "cocoa-start-wait"
         /// The Mac driver loads each dylib `WINEMAC_PLUGINS` names, so
         /// preparing the engine leaves `winemac.so` unpatched and the
         /// in-process helpers come in that way (`pluginVariables`).
@@ -79,10 +88,8 @@ nonisolated public struct Wine: Sendable {
     /// a Mac driver with the plugin hook loads them from it, before Cocoa
     /// starts, in every process that loads the driver. It's set whatever
     /// the engine (a build's tree doesn't know its engine's `has:`): a
-    /// driver without the hook ignores it, and had a weak dependency on the
-    /// helpers written into it instead when it was prepared, which one with
-    /// the hook doesn't, so the helpers are never loaded twice
-    /// (docs/wine-in-process-helpers.md#how-they-load).
+    /// driver without the hook ignores it, and its programs run with no
+    /// helpers (docs/wine-in-process-helpers.md#how-they-load).
     var pluginVariables: [String: String] {
         let helpers = frameworksDir.appendingPathComponent(Self.helpersName)
         guard FileManager.default.fileExists(atPath: helpers.path) else { return [:] }
@@ -147,7 +154,8 @@ nonisolated public struct Wine: Sendable {
             "MVK_CONFIG_FAST_MATH_ENABLED": "0",
             "DOTNET_EnableWriteXorExecute": "0"
         ].merging(mayHaveMsync ? Self.syncVariables() : [:]) { $1 }
-            .merging(engineHasVariables) { $1 }
+            .merging(Self.keepsProgramsInBackground.load(ordering: .relaxed)
+                     ? ["WINEMAC_ACTIVATION_POLICY": "accessory"] : [:]) { $1 }
             .merging(pluginVariables) { $1 }
             .merging(sessionVariables) { ours, _ in ours }
     }
@@ -179,14 +187,6 @@ nonisolated public struct Wine: Sendable {
 
     /// Whether this Wine may have msync and esync: unless it's known not to.
     var mayHaveMsync: Bool { engineHas?.contains(Has.msync) ?? true }
-
-    /// `WINE_ENGINE_HAS`, what this Wine has, comma-separated, for the
-    /// in-process helpers: one whose fix it has stands down
-    /// (`helperEngineHas`). Unset when that isn't known.
-    var engineHasVariables: [String: String] {
-        guard let engineHas else { return [:] }
-        return ["WINE_ENGINE_HAS": engineHas.sorted().joined(separator: ",")]
-    }
 
     /// What a Wine program runs with: ours over the parent's, less the
     /// parent's `DYLD_*`. Those are the test host's under `xcodebuild test`

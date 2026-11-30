@@ -256,21 +256,6 @@ nonisolated public struct RecordedLaunch: Codable, Sendable, Equatable {
         return paths.isEmpty ? nil : paths
     }
 
-    /// `--wine.colors=<count>`: how many colours Wine shows the program's
-    /// screen as having, for a program that won't run on more (Webmaster's
-    /// installer insists on 256): the colour depth, 8 for 256 and 16 for
-    /// 65536 (docs/wine-in-process-helpers.md#screen-depth). Nil without
-    /// one, or with a count it can't show (planning refuses that).
-    public var screenDepth: Int? { Self.screenDepth(options) }
-
-    /// `--wine.colors` from a step's options, which `RUN` takes too.
-    public static func screenDepth(_ options: [String: String]) -> Int? {
-        options["wine.colors"].flatMap { colorDepths[$0] }
-    }
-
-    /// The colour counts `--wine.colors` takes, and the depth each is.
-    public static let colorDepths = ["256": 8, "65536": 16]
-
     /// A display mode's size, and its colour depth when it names one:
     /// `800x600`, `800x600x8`.
     public struct DisplayMode: Sendable, Equatable, CustomStringConvertible {

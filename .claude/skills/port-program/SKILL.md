@@ -627,7 +627,7 @@ account: all of them when the module's default moves to it. A program that
 breaks on it, or that you know is touchy about its engine (a game that
 needed a workaround tied to that engine's code, as Icy Tower's msvcrt patch
 is, or one whose timing was tuned), is pinned to the version it has
-(`FROM --module=wine@10 …`), with a comment saying why, and listed in the
+(`FROM --module=wine@11.22-macfixes.1 …`), with a comment saying why, and listed in the
 report. The rest move. The newer version's own regressions found that way go
 in the log and the report.
 

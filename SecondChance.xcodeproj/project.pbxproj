@@ -626,10 +626,8 @@
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/display_below_notch.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/cursor_lock.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m",
-				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/scaled_picture_window.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/helper_common.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/quit_watch.m",
-				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/cocoa_start_wait.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/hidden_windows.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/puppet_control.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/helper_common.h",
@@ -639,7 +637,6 @@
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/basilisk_mac.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/basilisk_display.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/wine_host_screen.m",
-				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/screen_depth.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/input_recorder.m",
 			);
 			name = "Build In-Process Helpers";

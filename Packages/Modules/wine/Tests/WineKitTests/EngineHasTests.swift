@@ -3,8 +3,8 @@
 //  WineKitTests
 //
 //  What a Wine has (a module.yaml's `has:`, as a wrapp's lock records it),
-//  and the variables it decides: msync's, and what the in-process helpers
-//  are told (docs/modules.md#what-an-engine-has).
+//  and the variables it decides: msync's
+//  (docs/modules.md#what-an-engine-has).
 
 import Foundation
 import Testing
@@ -16,11 +16,10 @@ import WrappModules
 struct EngineHasTests {
     let wrapp = URL(fileURLWithPath: "/nowhere/Game.app")
 
-    @Test("A Wine whose features aren't known is asked for msync and tells the helpers nothing")
+    @Test("A Wine whose features aren't known is asked for msync")
     func unknown() {
         let variables = Wine(wrapp: wrapp).variables
         #expect(variables["WINEMSYNC"] == "1")
-        #expect(variables["WINE_ENGINE_HAS"] == nil)
     }
 
     @Test("A Wine known not to have msync isn't asked for it")
@@ -28,14 +27,13 @@ struct EngineHasTests {
         let variables = Wine(wrapp: wrapp, engineHas: []).variables
         #expect(variables["WINEMSYNC"] == nil)
         #expect(variables["WINEESYNC"] == nil)
-        #expect(variables["WINE_ENGINE_HAS"] == "")
     }
 
-    @Test("A Wine with msync is asked for it, and the helpers are told what it has, sorted")
+    @Test("A Wine with msync is asked for it")
     func withMsync() {
-        let variables = Wine(wrapp: wrapp, engineHas: [Wine.Has.msync, Wine.Has.cocoaStartWait]).variables
+        let variables = Wine(wrapp: wrapp, engineHas: [Wine.Has.msync, Wine.Has.pluginHook]).variables
         #expect(variables["WINEMSYNC"] == "1")
-        #expect(variables["WINE_ENGINE_HAS"] == "cocoa-start-wait,msync")
+        #expect(variables["WINE_ENGINE_HAS"] == nil)
     }
 
     @Test("A lock gives what its Wine has; one from before it was recorded, nothing")

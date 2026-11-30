@@ -1267,8 +1267,7 @@ public nonisolated struct BuildPlanner {
         /// What a launch must say for the module that starts it.
         /// The screen a `LAUNCH` or a `RUN` asks Wine to show its program:
         /// `--wine.display-mode` a size, with a depth Wine emulates when it
-        /// names one, and `--wine.colors` a count the screen depth helper can
-        /// show.
+        /// names one.
         func checkScreenOptions(_ options: [String: String], origin: String) throws(PlanError) {
             if let mode = options["wine.display-mode"], RecordedLaunch.DisplayMode(parsing: mode) == nil {
                 let sizes = RecordedLaunch.DisplayMode.sizes
@@ -1280,10 +1279,6 @@ public nonisolated struct BuildPlanner {
                 let sizes = RecordedLaunch.DisplayMode.sizes
                 throw PlanError(description: "\(origin): --wine.picture=\(picture): it's the picture's width and height, each "
                                 + "\(sizes.lowerBound) to \(sizes.upperBound): 800x600")
-            }
-            if let colors = options["wine.colors"], RecordedLaunch.colorDepths[colors] == nil {
-                let counts = RecordedLaunch.colorDepths.sorted { $0.value < $1.value }.map(\.key).joined(separator: " or ")
-                throw PlanError(description: "\(origin): --wine.colors=\(colors): it's how many colours the screen has, \(counts)")
             }
         }
 

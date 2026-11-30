@@ -7,9 +7,7 @@ STORE saves
 CONST disc-dir = "C:/webmaster-cd/disk-1"
 
 # The Windows projector under Wine.
-# Wine 10: on 11.21 it stops after the intro's first frame, Rosetta saying
-# "LDT … not supported".
-FROM --module=wine@10 prefix AS disc
+FROM --module=wine@11.22-macfixes.1 prefix AS disc
 # Director's QuickTime Xtra (QT3Asset) needs QuickTime 4 or later, and the
 # game won't start without it. Apple's QuickTime 7.6 (winetricks quicktime76)
 # installs, but its QuickTime.qts fails to initialise under Wine (its DllMain
@@ -27,6 +25,11 @@ REMOVE C:/quicktime-setup
 # but only from a screen its start never reaches: with QuickTime installed it
 # asks for a screen size and then plays from wherever it was started.
 WINE.KEEP-DISCS ${input.disc-1} --into=C:/webmaster-cd
+# The projector insists on a 256-colour screen. Wine tells Webmaster.exe
+# alone that the screen has 8 bits a pixel, with a system palette for it to
+# realise its own colours into, and the rest of Wine stays at 32 (a Wine that
+# has `color-depth`).
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\Webmaster.exe\Mac Driver:ColorDepth" 8
 
 # A Lingo error catcher. When the game hits a script error ("Director Player
 # Error"), it writes the error and where the player was (the scene, recent
@@ -46,15 +49,13 @@ RUN --mount=type=bind,source=error-log/alert-hook.pl,target=/alert-hook.pl \
 # display, which native fullscreen puts in a Space. If a different resolution
 # is used the game will ask if you want to change it to 640x480 or play in the
 # current resolution which doesn't enlarge the game graphics but instead fills
-# in the extra space with black. It insists on a  256-colour screen, which
-# Wine 10's Mac driver never reports unless told
-# (--wine.colors). Started by its C: path, the same folder D: is: a wrapp
+# in the extra space with black. Started by its C: path, the same folder D: is: a wrapp
 # starts a Wine program only from C:. It leaves wmLaunch.tmp in Temp, naming
 # its window, and quits at once if it finds one naming an open window, which
 # every later Wine session's first is: --wine.clear removes it at each start.
 LAUNCH --mount=type=store,source=saves,target=C:/users/crossover/Documents \
     --wine.clear=C:/users/crossover/AppData/Local/Temp/wmLaunch.tmp \
-    --wine.graphics=unknown --wine.colors=256 --wine.display-mode=640x480x8 --wine.picture=640x480 ${const.disc-dir}/Webmaster.exe
+    --wine.graphics=unknown --wine.display-mode=640x480x8 --wine.picture=640x480 ${const.disc-dir}/Webmaster.exe
 # Its icon, made in Icon Lab (assets/webmaster.icon, compiled by `sc generate`).
 COPY bundle:assets/webmaster.icns /Resources/webmaster.icns
 APP --icon=/Resources/webmaster.icns

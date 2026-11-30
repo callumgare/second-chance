@@ -4,10 +4,15 @@
 # windows, so ⌘C and ⌘V work in its sign-in window, for a build and the app
 # alike. A bundle's Steam stage is built from it and installs its game with
 # DO steam.install. STEAM.REMOVE takes all of this away again.
-FROM --module=wine@10 prefix AS client
+FROM --module=wine@11.22-macfixes.1 prefix AS client
 USE steam
 STEAM.CLIENT --client-store=client
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\steam.exe\Mac Driver:LeftCommandIsCtrl" y
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\steam.exe\Mac Driver:RightCommandIsCtrl" y
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\steamwebhelper.exe\Mac Driver:LeftCommandIsCtrl" y
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\steamwebhelper.exe\Mac Driver:RightCommandIsCtrl" y
+# A crashing Steam program's console (winedbg --auto's) never comes to the
+# front: its window is hidden (Wine.crashConsoleHidden), and this keeps
+# conhost.exe from becoming the active app over the game. Needs a Wine that
+# has activation-policy.
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\conhost.exe\Mac Driver:ActivationPolicy" accessory

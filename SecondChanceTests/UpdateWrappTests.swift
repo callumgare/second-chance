@@ -43,27 +43,6 @@ struct UpdateWrappTests {
         #expect(lock.modules.first { $0.id == "wine" }?.version == "10.0_8")
     }
 
-    @Test func anOldWrappOnThisWineIsUpdatedWithoutItsDisc() throws {
-        // Old Clock's Wrappfile installs to the folder the wrapp has, so
-        // only the prefix set-up, recorded nowhere in a made-up lock, needs
-        // doing again.
-        let plan = try #require(try ShippedBundles.plan(forGame: "old-clock", edition: "cd"))
-        _ = plan
-        let app = try oldWrapp(slug: "old-clock", exe: try installDir(of: "old-clock") + "/Game.exe")
-        defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }
-        let (lock, settings) = try UpdateWrappBuilder.lock(of: app)
-        let (decision, target) = try ShippedBundles.updateDecision(from: lock, forGame: "old-clock", source: .disk,
-                                                                   composition: settings.composition)
-        guard case .update(let chain) = decision else {
-            Issue.record("expected an update, got \(decision)")
-            return
-        }
-        #expect(chain.applied == ["wine-prefix"])
-        #expect(chain.moves.isEmpty)
-        #expect(target.modules.first { $0.id == "wine" }?.files?["stages/prefix"] != nil)
-        #expect(target.launch?.program.hasPrefix("wine:C:/") == true)
-    }
-
     @Test func anOldWrappOnAnotherMajorWineNeedsItsDisc() throws {
         let app = try oldWrapp(slug: "old-clock", exe: try installDir(of: "old-clock") + "/Game.exe", wine: "wine-9.0 (revision 2)\n")
         defer { try? FileManager.default.removeItem(at: app.deletingLastPathComponent()) }

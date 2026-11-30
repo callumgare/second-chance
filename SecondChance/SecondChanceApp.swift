@@ -6,6 +6,7 @@ import SwiftUI
 import Logging
 import SecondChanceKit
 import SecondChanceReporting
+import Synchronization
 import WrappBuilder
 
 private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.SecondChance.App")
@@ -22,6 +23,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if TestHost.hidesUI {
             NSApp.setActivationPolicy(.accessory)
         }
+        Self.keepUnattendedBuildsInBackground()
+    }
+
+    /// With nobody at the build (headless, or under test), the Wine programs
+    /// it runs, installers and their children included, never come to the
+    /// front (`Wine.keepsProgramsInBackground`): under test, a game another
+    /// test is launching keeps the screen. Only the programs a build runs
+    /// get it: the game's app, which a test or a headless run opens through
+    /// LaunchServices with this process's environment, must come to the
+    /// front. A person's build leaves it off: an installer that falls back to
+    /// its wizard must come forward for them.
+    private static func keepUnattendedBuildsInBackground() {
+        guard CLIBuilder.isEnabled || TestHost.isRunning else { return }
+        Wine.keepsProgramsInBackground.store(true, ordering: .relaxed)
+        logger.notice("Unattended build: the Wine programs it runs stay in the background (WINEMAC_ACTIVATION_POLICY=accessory)")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
