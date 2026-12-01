@@ -546,7 +546,9 @@ when there's no identity at all. CI (`CI=true`) is signed ad hoc without a word.
 building; `--sign adhoc` signs ad hoc without trying it. `SC_SIGN` (`identity`
 or `adhoc`) does the same for every build sc makes. `sc release` always asks for
 the identity: a release signed ad hoc would lose its users' permissions at
-every update. An ad-hoc signature changes with every build, so macOS forgets
+every update. It then signs the built app again with the Developer ID, which
+is in the login keychain too, and has Apple notarize it
+([releasing.md](releasing.md#signing-and-notarization)). An ad-hoc signature changes with every build, so macOS forgets
 the permissions it gave the last one; nothing an agent builds needs them, but a
 build you'll give permissions to should be made from a terminal on the Mac's
 own screen.

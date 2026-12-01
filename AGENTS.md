@@ -902,6 +902,12 @@ iCloud Keychain, because Sparkle's tools only read the login keychain. It is
 backed up as a Passwords entry and imported once on each releasing Mac.
 [docs/updates.md](docs/updates.md#the-signing-key) has why and how.
 
+**It also needs the Developer ID certificate and notarytool's keychain
+profile** (`notary`), as a release is signed with the Developer ID and
+notarized; both are in the login keychain, so a release runs from the
+person's own terminal
+([docs/releasing.md](docs/releasing.md#signing-and-notarization)).
+
 ## Things Currently In Flux
 
 - **Steam works.** Steam wrapps build and launch (`SteamWrappBuilder`,

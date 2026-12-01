@@ -180,8 +180,8 @@ with the zip and `appcast.xml` attached. Publishing the release is what offers
 the update to installed copies, since their feed is the latest release's
 appcast, so the release is created as a draft, and made public only once both
 files are seen on it: a published release missing its appcast would break
-every installed copy's update check. Before packaging, the app's signature is
-checked with `codesign --verify --deep --strict`.
+every installed copy's update check. Before packaging, the app is signed with
+the Developer ID and notarized ([below](#signing-and-notarization)).
 Answering no, or running with no terminal to ask, prints those commands
 instead. A failed push or `gh release create` leaves the commit and tag in
 place and names what is left to run.
@@ -205,11 +205,67 @@ account named after the repo's GitHub owner when `gh` is signed in to one
 (`gh auth token --user <owner>`), and as the active account otherwise. A
 `GH_TOKEN` already set wins over both.
 
-The app it produces is **signed with an Apple Development certificate
-and not notarized** (only a Developer ID certificate can be) — on macOS 15+
-users have to approve it under System Settings → Privacy & Security, as the
-Control-click bypass no longer works. That approval is needed only once:
-updates installed through the app skip it ([updates.md](updates.md)).
-sc builds it with `--sign identity`, so a release from a shell that can't
-use the certificate (an agent's, or SSH) stops before building rather than
-signing ad hoc ([dev-cli.md](dev-cli.md#signing)).
+## Signing and notarization
+
+A release is **signed with a Developer ID and notarized by Apple**, so a
+downloaded copy opens without being approved in System Settings → Privacy &
+Security. That needs, on the Mac that releases:
+
+- a **Developer ID Application** certificate in the login keychain, made in
+  Xcode → Settings → Accounts → Manage Certificates by the Apple Developer
+  Program's account holder;
+- **notarytool's credentials** saved in the login keychain as a profile,
+  with an App Store Connect API key or an app-specific password:
+  `xcrun notarytool store-credentials notary --key <AuthKey.p8> --key-id <id>
+  --issuer <issuer> --keychain ~/Library/Keychains/login.keychain-db`.
+  `notary` is the name sc looks for; `NOTARY_KEYCHAIN_PROFILE` in `.env` names
+  another. Save it with `--keychain`: without, notarytool keeps it in the
+  data-protection keychain, which macOS closes while the screen is locked, and
+  sc, which names the login keychain in every call, won't find it.
+
+The Apple Development certificate the build is signed with first is there
+too. For a release run where no dialog can be answered (a job started in
+your GUI session by `launchctl bootstrap`, as wine-mac-builds' builds are),
+each certificate's key must let `codesign` use it without asking. Otherwise
+codesign fails with `errSecInternalComponent`. Add `codesign` to the key's
+partition list once, keeping whatever `security dump-keychain -a` shows
+there already; it asks for your login password:
+`security set-key-partition-list -S <existing>,apple-tool:,apple:,codesign:
+-s -l "<the key's label>" ~/Library/Keychains/login.keychain-db`.
+
+The Developer ID and the profile are looked for before the tests and the build, and the profile is
+tried against Apple then: the release stops there when either is missing or
+can't be used. Both are in the login keychain, which only your own GUI
+session can open, so a release from an agent's shell or over SSH stops
+there too ([dev-cli.md](dev-cli.md#signing)).
+
+xcodebuild builds the app signed with the Apple Development identity (with
+`--sign identity`, as for any build that must not be ad hoc), and leaves
+code it only copies in as it came: Sparkle's package ships its helpers
+(Autoupdate, Updater.app, its XPC services) signed ad hoc, and the
+in-process helpers' dylib is signed ad hoc by its build script. Notarization
+refuses any of that. So once it's built, sc signs the whole app again with
+the Developer ID (`DistributionSigning`): every piece of code in it, innermost
+first, as a bundle's signature seals what it holds, each with the hardened
+runtime and a secure timestamp and keeping its identifier and entitlements
+(less `get-task-allow`, which only a development signature may have). It then
+checks every piece is signed so, and the app with `codesign --verify --deep
+--strict`.
+
+It then zips the app, sends the zip to Apple with `notarytool submit --wait`
+(usually a few minutes), and on Apple's acceptance staples the ticket to the
+app, so it opens without asking Apple first, and checks Gatekeeper takes it
+as notarized (`spctl --assess`). If Apple refuses it, the release stops with
+the issues from `notarytool log`. Only then is the zip people download made,
+from the stapled app, and the update signed for Sparkle, so the signature
+covers the zip as published.
+
+`--build-only --skip-notarization` signs with the Developer ID but sends
+nothing to Apple, for a quick build or one made offline. A release is always
+notarized.
+
+Wrapps aren't signed with the Developer ID or notarized, and needn't be:
+Second Chance makes each one on the person's own Mac and signs it ad hoc
+there, and takes the quarantine attribute off the template it copies, so
+Gatekeeper doesn't check it. A wrapp copied to another Mac (AirDrop, a
+download) is quarantined there and won't open without approval.

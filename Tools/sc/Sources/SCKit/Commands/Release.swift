@@ -11,8 +11,8 @@ struct ReleaseCommand: AsyncParsableCommand {
         Works out the next version from the conventional commits since the last \
         tag (cocogitto, configured in cog.toml), writes it into the SecondChance \
         and WrappTemplate targets, regenerates CHANGELOG.md and the release notes, \
-        runs the unit tests, then builds and zips a Release app, commits and tags \
-        it. Pushing and creating the GitHub release are asked first — at the \
+        runs the unit tests, then builds a Release app, signs it with the Developer \
+        ID, has Apple notarize it, zips it, commits and tags it. Pushing and creating the GitHub release are asked first — at the \
         start, if you'd rather it publish once built than wait for you to check \
         the build — so publishing stays a decision you make. With --pre beta \
         it makes a pre-release (2.1.0-beta.1), which installed copies aren't \
@@ -49,6 +49,12 @@ struct ReleaseCommand: AsyncParsableCommand {
     var skipTests = false
 
     @Flag(help: ArgumentHelp(
+        "Sign with the Developer ID, but don't send the app to Apple to notarize (--build-only).",
+        discussion: "For a quick build to try out, or one made offline. A release is always notarized."
+    ))
+    var skipNotarization = false
+
+    @Flag(help: ArgumentHelp(
         "Use the notes generated from the commit messages as they are.",
         discussion: "Otherwise Claude Code, when it's installed, rewrites them for players."
     ))
@@ -71,6 +77,7 @@ struct ReleaseCommand: AsyncParsableCommand {
     func validate() throws {
         if dryRun && notesOnly { throw ValidationError("--dry-run and --notes-only can't be combined.") }
         if buildOnly && (dryRun || notesOnly) { throw ValidationError("--build-only can't be combined with --dry-run or --notes-only.") }
+        if skipNotarization && !buildOnly { throw ValidationError("--skip-notarization is for --build-only: a release is always notarized.") }
         if !["default", "low", "medium", "high", "xhigh", "max"].contains(notesEffort) {
             throw ValidationError("--notes-effort is low, medium, high, xhigh, max or default.")
         }
@@ -87,7 +94,8 @@ struct ReleaseCommand: AsyncParsableCommand {
         var session = try Session.start(global)
         // The person runs a release, at their own screen: its README pictures may open windows there.
         session.here = true
-        let release = Release(session: session, dryRun: dryRun, buildOnly: buildOnly, prereleaseLabel: pre, plainNotes: plainNotes,
+        let release = Release(session: session, dryRun: dryRun, buildOnly: buildOnly, notarize: !skipNotarization,
+                              prereleaseLabel: pre, plainNotes: plainNotes,
                               notesModel: notesModel == "default" ? nil : notesModel,
                               notesEffort: notesEffort == "default" ? nil : notesEffort)
         try await release.run(versionOverride: version.map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 },
@@ -101,6 +109,8 @@ private struct Release {
     /// Build the next version and leave the repo as it was: no changelog,
     /// notes, commit or tag, and the project file put back afterwards.
     let buildOnly: Bool
+    /// Send the app to Apple to notarize; off with `--skip-notarization`.
+    let notarize: Bool
     /// `--pre`: the label of the pre-release cog numbers (`beta` → `X.Y.Z-beta.N`).
     let prereleaseLabel: String?
     /// Skip Claude Code's rewrite of the notes.
@@ -120,6 +130,8 @@ private struct Release {
     var zip: URL { repo.releaseDir.appendingPathComponent("SecondChance.zip") }
     /// Sparkle's update feed, published with the zip (docs/updates.md).
     var appcast: URL { repo.releaseDir.appendingPathComponent("appcast.xml") }
+    /// The zip sent to Apple, made before the ticket is stapled to the app.
+    var notarizationZip: URL { repo.releaseDir.appendingPathComponent("SecondChance-notarization.zip") }
 
     func run(versionOverride: String?, build: Bool, test: Bool) async throws {
         // A release that stops partway — a failed test or build, or Ctrl-C —
@@ -242,6 +254,8 @@ private struct Release {
         // failures, but only when someone says so.
         try await checkLint()
         try await checkEngineSources()
+        // Found out now rather than after the tests and the build.
+        let developerID = build && !dryRun ? try await checkDistribution() : nil
 
         // Asked now, while someone is here to answer: the tests, build and
         // symbols upload take long enough that they may have walked away,
@@ -345,11 +359,18 @@ private struct Release {
             throw SCError("The build reported success but \(repo.display(app)) is missing.")
         }
         try checkSentryDSN(in: app)
+        guard let developerID else { throw SCError("Building a release without having found the Developer ID to sign it with.") }
+        try await signForDistribution(app, identity: developerID)
         // A bundle whose signature doesn't hold up (a file changed after
         // signing, a nested one unsigned) installs, then won't open.
         let verified = try await Proc.collect("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
         guard verified.succeeded else {
             throw SCError("\(repo.display(app))'s code signature doesn't verify.", hints: [verified.error])
+        }
+        if notarize {
+            try await notarizeAndStaple(app)
+        } else {
+            ui.warning("Not notarized (--skip-notarization): a copy downloaded from elsewhere won't open without approval in System Settings → Privacy & Security.")
         }
         try await ui.progressStep("Package", success: "Packaged \(repo.display(zip))") { _ in
             try? FileManager.default.removeItem(at: zip)
@@ -369,14 +390,6 @@ private struct Release {
             ["Version", "v\(version)"], ["Build", buildNumber], ["Zip", repo.display(zip)],
             ["Size", size], ["Architectures", archs], ["sha256", sha],
         ])
-
-        // The app is signed with an Apple Development certificate, not a
-        // Developer ID one, so it can't be notarized: on macOS 15+ users have
-        // to approve it in System Settings → Privacy & Security.
-        let signature = try await Proc.collect("/usr/bin/codesign", ["-dv", "--verbose=2", app.path])
-        if !(signature.output + signature.error).contains("Authority=Developer ID") {
-            ui.warning("Not signed with Developer ID, so not notarized — first launch needs approval in System Settings → Privacy & Security.")
-        }
 
         if buildOnly { return (version, branch, false) }
 
@@ -461,6 +474,49 @@ private struct Release {
             throw SCError("Stopped at the release notes.", hints: ["Run sc release again when you're ready."])
         }
         return try section()
+    }
+
+    /// The Developer ID to sign the release with, once it has signed a test
+    /// file here, and, unless notarizing is skipped, notarytool's keychain
+    /// profile checked with Apple: both need the login keychain, which only
+    /// the person's own GUI session can open, and the build takes a while.
+    private func checkDistribution() async throws -> String {
+        let profile = Notarization.profile(settings: DotEnv.load(repo))
+        return try await ui.progressStep("Developer ID", success: notarize
+            ? "The Developer ID and the notarytool profile \(profile) can be used here"
+            : "The Developer ID can be used here") { _ in
+            let identity = try Signing.developerID()
+            if notarize { try await Notarization.check(profile: profile) }
+            return identity
+        }
+    }
+
+    /// Sign the whole app again with the Developer ID (`DistributionSigning`),
+    /// and check that every piece of it is signed as notarization needs.
+    private func signForDistribution(_ app: URL, identity: String) async throws {
+        try await ui.progressStep("Sign with the Developer ID", success: "Signed with the Developer ID") { update in
+            try await DistributionSigning.sign(app, identity: identity) { update("Sign with the Developer ID — \($0)") }
+            let problems = try await DistributionSigning.problems(in: app)
+            guard problems.isEmpty else {
+                throw SCError("Some of the app isn't signed as notarization needs.", hints: problems)
+            }
+        }
+    }
+
+    /// Send the app to Apple, wait for it to be notarized (usually a few
+    /// minutes), and staple the ticket to it, so the zip made after holds it.
+    private func notarizeAndStaple(_ app: URL) async throws {
+        let profile = Notarization.profile(settings: DotEnv.load(repo))
+        try await ui.progressStep("Notarize", success: "Notarized and stapled") { update in
+            try? FileManager.default.removeItem(at: notarizationZip)
+            defer { try? FileManager.default.removeItem(at: notarizationZip) }
+            let zipped = try await Proc.collect("/usr/bin/ditto", ["-c", "-k", "--keepParent", app.path, notarizationZip.path])
+            guard zipped.succeeded else { throw SCError("ditto failed: \(zipped.error)") }
+            update("Notarize — waiting for Apple")
+            _ = try await Notarization.submit(notarizationZip, profile: profile)
+            update("Notarize — stapling the ticket")
+            try await Notarization.staple(app)
+        }
     }
 
     /// A release built without `SENTRY_DSN` in `.env` would send no failure

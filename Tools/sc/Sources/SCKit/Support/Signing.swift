@@ -3,7 +3,8 @@ import Foundation
 import Synchronization
 
 /// How xcodebuild signs: with this user's Apple Development identity when it
-/// can be used, else ad hoc.
+/// can be used, else ad hoc. A release is then signed again with the
+/// Developer ID (`developerID()`, `DistributionSigning`).
 ///
 /// An identity can be listed and still unusable. A process outside the
 /// user's own GUI session (an agent's shell, SSH, a background login) sees
@@ -99,26 +100,55 @@ enum Signing {
     }
 
     /// List the identities, then sign a scratch file with the first.
-    static func probe() -> Probe {
+    static func probe() -> Probe { tryIdentity(identityPrefix).probe }
+
+    /// What `security find-identity` lists for a Developer ID: the one a
+    /// release is signed with for people to download (`DistributionSigning`).
+    static let developerIDPrefix = "Developer ID Application:"
+
+    /// The Developer ID identity's SHA-1, once it has signed a scratch file
+    /// here. Throws when there's none, or its key can't be used from here.
+    static func developerID() throws -> String {
+        let tried = tryIdentity(developerIDPrefix)
+        switch tried.probe {
+        case .usable:
+            if let hash = tried.hash { return hash }
+            throw SCError("Your Developer ID certificate signed a test file, but sc lost track of which it was.")
+        case .none:
+            throw SCError("You have no Developer ID Application certificate to sign the release with.",
+                          hints: ["Create one in Xcode → Settings → Accounts → Manage Certificates (docs/releasing.md#signing-and-notarization)."])
+        case .unusable(let why):
+            throw SCError("Your Developer ID certificate can't be used here (\(why)).", hints: [unusableHint])
+        }
+    }
+
+    /// Find the first identity whose name starts with `prefix`, and sign a
+    /// scratch file with it.
+    static func tryIdentity(_ prefix: String) -> (probe: Probe, hash: String?) {
         guard let listing = run("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]), listing.status == 0,
-              let hash = developmentIdentity(findIdentityOutput: listing.output) else { return .none }
+              let hash = identity(prefix, findIdentityOutput: listing.output) else { return (.none, nil) }
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("sc-signing-probe-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: scratch) }
         do {
             try Data("sc checks it can sign\n".utf8).write(to: scratch)
         } catch {
-            return .unusable("couldn't write a file to try it on: \(error.localizedDescription)")
+            return (.unusable("couldn't write a file to try it on: \(error.localizedDescription)"), hash)
         }
         guard let signed = run("/usr/bin/codesign", ["--force", "--sign", hash, scratch.path]) else {
-            return .unusable("codesign couldn't be run")
+            return (.unusable("codesign couldn't be run"), hash)
         }
-        return signed.status == 0 ? .usable : .unusable(reason(fromCodesignOutput: signed.output))
+        return (signed.status == 0 ? .usable : .unusable(reason(fromCodesignOutput: signed.output)), hash)
     }
 
     /// The first Apple Development identity's SHA-1 in `security
     /// find-identity`'s listing (`  1) 0123ABCD… "Apple Development: …"`).
     static func developmentIdentity(findIdentityOutput: String) -> String? {
-        for line in findIdentityOutput.split(whereSeparator: \.isNewline) where line.contains("\"\(identityPrefix)") {
+        identity(identityPrefix, findIdentityOutput: findIdentityOutput)
+    }
+
+    /// The SHA-1 of the first identity in the listing whose name starts with `prefix`.
+    static func identity(_ prefix: String, findIdentityOutput: String) -> String? {
+        for line in findIdentityOutput.split(whereSeparator: \.isNewline) where line.contains("\"\(prefix)") {
             let fields = line.split(separator: " ", omittingEmptySubsequences: true)
             if fields.count >= 3, fields[0].hasSuffix(")"), fields[1].allSatisfy(\.isHexDigit) { return String(fields[1]) }
         }

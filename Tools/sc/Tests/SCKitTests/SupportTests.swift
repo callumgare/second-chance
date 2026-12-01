@@ -844,6 +844,17 @@ struct LeakedHelpersTests {
 
 @Suite("Signing builds")
 struct SigningTests {
+    @Test("A release's Developer ID is found by its own name, not the development one's")
+    func developerIdentity() {
+        let both = """
+          1) 492DD13E7DA496C0DC71AA23997DB5BD3A22114E "Developer ID Application: Someone (ABCDE12345)"
+          2) 35E94C0D29115DD25A212BCD3F7039311005129F "Apple Development: someone@example.com (ABCDE12345)"
+             2 valid identities found
+        """
+        #expect(Signing.identity(Signing.developerIDPrefix, findIdentityOutput: both) == "492DD13E7DA496C0DC71AA23997DB5BD3A22114E")
+        #expect(Signing.developmentIdentity(findIdentityOutput: both) == "35E94C0D29115DD25A212BCD3F7039311005129F")
+    }
+
     @Test("Only an Apple Development identity is one the project can sign with, named by its hash")
     func developmentIdentity() {
         let mine = """
@@ -922,5 +933,126 @@ struct HostNameTests {
         #expect(HostName.screen(of: "slot-1", host: "mac", consoleUser: "me") == "slot-1@mac")
         #expect(HostName.screen(of: "me", host: "mac", consoleUser: nil) == "me@mac")
         #expect(HostName.short("mac.local") == "mac")
+    }
+}
+
+@Suite("Signing for distribution and notarizing")
+struct DistributionSigningTests {
+    /// An app laid out as a release's is: a framework holding a helper tool,
+    /// an app and an XPC service, an app holding a loose dylib, a resource
+    /// bundle with no code, and links to all of it.
+    private func makeApp() throws -> (root: URL, app: URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-distribution-\(UUID().uuidString)")
+        let app = root.appendingPathComponent("Main.app")
+        let manager = FileManager.default
+        func folder(_ path: String) throws -> URL {
+            let url = app.appendingPathComponent(path)
+            try manager.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
+        }
+        func machO(_ path: String) throws {
+            // A 64-bit Mach-O's magic, as it's stored on disk.
+            try Data([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]).write(to: app.appendingPathComponent(path))
+        }
+        func info(_ path: String, executable: String) throws {
+            let plist = try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": executable], format: .xml, options: 0)
+            try plist.write(to: app.appendingPathComponent(path))
+        }
+        _ = try folder("Contents/MacOS")
+        try info("Contents/Info.plist", executable: "Main")
+        try machO("Contents/MacOS/Main")
+
+        let version = "Contents/Frameworks/Kit.framework/Versions/B"
+        _ = try folder("\(version)/Resources")
+        try info("\(version)/Resources/Info.plist", executable: "Kit")
+        try machO("\(version)/Kit")
+        try machO("\(version)/Helper")
+        _ = try folder("\(version)/Updater.app/Contents/MacOS")
+        try info("\(version)/Updater.app/Contents/Info.plist", executable: "Updater")
+        try machO("\(version)/Updater.app/Contents/MacOS/Updater")
+        _ = try folder("\(version)/XPCServices/Installer.xpc/Contents/MacOS")
+        try info("\(version)/XPCServices/Installer.xpc/Contents/Info.plist", executable: "Installer")
+        try machO("\(version)/XPCServices/Installer.xpc/Contents/MacOS/Installer")
+        let framework = app.appendingPathComponent("Contents/Frameworks/Kit.framework")
+        try manager.createSymbolicLink(atPath: framework.appendingPathComponent("Versions/Current").path, withDestinationPath: "B")
+        for name in ["Kit", "Helper", "Resources"] {
+            try manager.createSymbolicLink(atPath: framework.appendingPathComponent(name).path, withDestinationPath: "Versions/Current/\(name)")
+        }
+
+        _ = try folder("Contents/Resources/Template.app/Contents/MacOS")
+        _ = try folder("Contents/Resources/Template.app/Contents/Frameworks")
+        try info("Contents/Resources/Template.app/Contents/Info.plist", executable: "Template")
+        try machO("Contents/Resources/Template.app/Contents/MacOS/Template")
+        try machO("Contents/Resources/Template.app/Contents/Frameworks/helpers.dylib")
+
+        _ = try folder("Contents/Resources/Data.bundle")
+        try Data("not code".utf8).write(to: app.appendingPathComponent("Contents/Resources/Data.bundle/words.txt"))
+        try Data("#!/bin/sh\n".utf8).write(to: app.appendingPathComponent("Contents/Resources/script"))
+        return (root, app)
+    }
+
+    @Test("Every piece of code in an app is found once, innermost first, and nothing that isn't code")
+    func nestedCode() throws {
+        let (root, app) = try makeApp()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let found = try DistributionSigning.nestedCode(in: app).map { $0.path.components(separatedBy: "/Main.app/").last ?? "" }
+        let version = "Contents/Frameworks/Kit.framework/Versions/B"
+        #expect(Set(found) == [
+            "Contents/Frameworks/Kit.framework",
+            "\(version)/Helper",
+            "\(version)/Updater.app",
+            "\(version)/XPCServices/Installer.xpc",
+            "Contents/Resources/Template.app",
+            "Contents/Resources/Template.app/Contents/Frameworks/helpers.dylib",
+        ])
+        #expect(found.count == 6)
+        // What a bundle holds is signed before it.
+        for (index, path) in found.enumerated() {
+            #expect(!found[(index + 1)...].contains { $0.hasPrefix(path + "/") }, "\(path) comes before something inside it")
+        }
+    }
+
+    @Test("A development signature's get-task-allow is dropped, and other entitlements kept")
+    func entitlements() throws {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>com.apple.security.cs.disable-library-validation</key><true/>
+        <key>com.apple.security.get-task-allow</key><true/>
+        </dict></plist>
+        """
+        let kept = try #require(try DistributionSigning.entitlements(fromCodesignXML: Data(xml.utf8)))
+        let plist = try #require(try PropertyListSerialization.propertyList(from: kept, format: nil) as? [String: Bool])
+        #expect(plist == ["com.apple.security.cs.disable-library-validation": true])
+
+        let onlyDevelopment = xml.replacingOccurrences(of: "<key>com.apple.security.cs.disable-library-validation</key><true/>", with: "")
+        #expect(try DistributionSigning.entitlements(fromCodesignXML: Data(onlyDevelopment.utf8)) == nil)
+        #expect(try DistributionSigning.entitlements(fromCodesignXML: Data()) == nil)
+    }
+
+    @Test("notarytool's answers are read: the submission's status, and the log's issues")
+    func notarytoolOutput() {
+        let accepted = #"{"id":"2efe2717-52ef-43a5-96dc-0797e4ca1041","status":"Accepted","message":"Processing complete"}"#
+        #expect(Notarization.submission(fromJSON: accepted)
+            == .init(id: "2efe2717-52ef-43a5-96dc-0797e4ca1041", status: "Accepted", message: "Processing complete"))
+        #expect(Notarization.submission(fromJSON: "Error: keychainLocked") == nil)
+
+        let log = #"""
+        {"status":"Invalid","issues":[
+          {"severity":"error","path":"SecondChance.zip/Second Chance.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate",
+           "message":"The signature does not include a secure timestamp."}
+        ]}
+        """#
+        #expect(Notarization.issues(fromLogJSON: log)
+            == ["SecondChance.zip/Second Chance.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate: The signature does not include a secure timestamp."])
+        #expect(Notarization.issues(fromLogJSON: "{}").isEmpty)
+    }
+
+    @Test("The keychain profile is notary unless .env names another")
+    func profile() {
+        #expect(Notarization.profile(settings: [:]) == "notary")
+        #expect(Notarization.profile(settings: ["NOTARY_KEYCHAIN_PROFILE": ""]) == "notary")
+        #expect(Notarization.profile(settings: ["NOTARY_KEYCHAIN_PROFILE": "other"]) == "other")
     }
 }
