@@ -202,6 +202,22 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         host.windowLayoutChanged(self)
     }
 
+    /// AppKit's overlay over a Space (`_NSFullScreenTileOverlayWindow`),
+    /// left where its display had it when that display went: White Wolf's,
+    /// Iji's and Bioscopia's Spaces, moved from a 1440-point display to a
+    /// laptop's 982, kept it 458 points up, in front of the game's window,
+    /// a blurred picture of the game over the screen's top 524 points.
+    /// Ordering the game's window in front of it does nothing (AppKit keeps
+    /// it above), so it's ordered out.
+    func keepAboveStaleOverlay() {
+        guard styleMask.contains(.fullScreen), let screen else { return }
+        for other in NSApp.windows where other !== self && other.isVisible && other.screen == screen
+            && NSStringFromClass(type(of: other)).contains("FullScreenTileOverlay") && other.frame != screen.frame {
+            logger.notice("[WineHost] \(connection.exeName) window \(id): AppKit's overlay for its Space at \(other.frame), not over its screen: ordered out")
+            other.orderOut(nil)
+        }
+    }
+
     /// A window given a title bar over its content (`titledForSpace`) has
     /// its whole frame as content, which AppKit's conversions don't count:
     /// they took the title bar off, Phantom of Venice was told it no longer
@@ -440,7 +456,17 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             let size = "\(Int(content.width))x\(Int(content.height))"
             logger.debug("[WineHost] \(connection.exeName) window \(id) picture during a Space change: content \(size), shown at \(at) (\(layers))")
         }
-        guard !styleMask.contains(.fullScreen), !scaledFullScreen, !scaledWindow, !leavingToScaledWindow else { return }
+        guard !scaledFullScreen, !scaledWindow, !leavingToScaledWindow else { return }
+        if styleMask.contains(.fullScreen) {
+            // Its Space's frame changed, not on the way in or out: its
+            // display went and AppKit fitted it to the screen it moved to.
+            // The program's frame is its Space's, as on the way in: Old
+            // Clock's cnc-ddraw, told nothing, made its window 1458x924 of
+            // the laptop's 1512x945, the desktop showing beside it.
+            guard !changingSpace, !WineHostGeometry.same(protocolContentFrame, driverFrame) else { return }
+            frameChanged(flags: WMH_FRAME_FULLSCREEN)
+            return
+        }
         // In a resize only when the program was told of one: the way out
         // of a Space is a live resize too, and Old Clock's cnc-ddraw, given
         // its window's size back only as part of a resize that never ended,

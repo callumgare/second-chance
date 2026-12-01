@@ -247,6 +247,7 @@ public final class WineWindowHost {
                     for window in program.windows.values {
                         window.checkSpaceDisplay()
                         window.keepFullScreenOnScreen()
+                        window.keepAboveStaleOverlay()
                     }
                 }
                 for program in self.programs.values where program.askedForDisplays {
@@ -270,10 +271,18 @@ public final class WineWindowHost {
             }
         }
         // The title bar's window sliding back above the screen as a Space's
-        // bars hide, which holds the pointer again.
+        // bars hide, which holds the pointer again; and the Space's overlay
+        // placed as AppKit moves a Space whose display went.
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: nil, queue: .main) { [weak self] note in
-            guard let window = note.object as? NSWindow, NSStringFromClass(type(of: window)).contains("FullScreen") else { return }
-            MainActor.assumeIsolated { self?.decidePointer() }
+            guard let window = note.object as? NSWindow else { return }
+            let kind = NSStringFromClass(type(of: window))
+            guard kind.contains("FullScreen") else { return }
+            MainActor.assumeIsolated {
+                if kind.contains("FullScreenTileOverlay") {
+                    self?.programs.values.forEach { $0.windows.values.forEach { $0.keepAboveStaleOverlay() } }
+                }
+                self?.decidePointer()
+            }
         }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             let resigned = name == NSApplication.didResignActiveNotification

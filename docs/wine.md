@@ -240,10 +240,18 @@ The rules a host must keep, each learnt the hard way:
   1024x768 box without a title bar, half off the screen. The host logs
   `its Space's display went`. A display gone is one missing from
   `CGGetOnlineDisplayList`: asked of one, `CGDisplayIsOnline` and
-  `CGDisplayIsActive` say yes. Until the player switches away and back,
-  Wine draws White Wolf's view at its new size only in part
-  (`Unexpected GL_TEXTURE for draw FBO` in the log), so the picture shows
-  its old frame above the new one for a while. Checked with a virtual
+  `CGDisplayIsActive` say yes. AppKit's overlay for the Space
+  (`_NSFullScreenTileOverlayWindow`) is left where the display that went
+  had it, in front of the game's window, and goes on showing a blurred
+  picture of the game: moved from a 1440-point display to a MacBook's 982,
+  over the top 524 points of White Wolf, Iji, Bioscopia, Webmaster and
+  Secrets Can Kill. The game's window ordered in front of it stays behind,
+  so the host orders it out as it moves or the displays change
+  (`keepAboveStaleOverlay`); the Space goes in and out as before. A window
+  in a Space that AppKit refits to the screen its Space moved to tells
+  Wine its new frame as fullscreen, as on the way in: told nothing, Old
+  Clock's cnc-ddraw made its window 1458x924 of the MacBook's 1512x945,
+  the desktop beside it. Checked with a virtual
   display made the main one and taken away (2026-12-01). A window in a
   Space that's off its screen is put back over it as the displays change
   or it moves (`keepFullScreenOnScreen`), since AppKit keeps nothing on a
