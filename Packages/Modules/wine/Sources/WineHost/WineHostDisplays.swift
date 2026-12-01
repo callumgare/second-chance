@@ -16,28 +16,49 @@ import CoreGraphics
 import WineHostWire
 
 enum WineHostDisplays {
-    /// A notched built-in main display: its height with the strip, in
-    /// points, and the strip's height. Found once, as the helper does.
-    private static let notch: (display: CGDirectDisplayID, fullHeight: CGFloat, strip: CGFloat)? = {
-        guard ProcessInfo.processInfo.environment["NATIVE_FULLSCREEN_BELOW_NOTCH"] == "1" else { return nil }
-        let display = CGMainDisplayID()
-        guard CGDisplayIsBuiltin(display) != 0, let current = CGDisplayCopyDisplayMode(display) else { return nil }
+    /// The main display's notch strip as last found, with the display and
+    /// its height (with the strip) it was found for.
+    private static var found: (display: CGDirectDisplayID, height: CGFloat, strip: CGFloat)?
+
+    /// The strip left out of the main display now: found again whenever the
+    /// main display or its height changes, as the helper finds it again, so
+    /// a game launched with an external main display and then unplugged
+    /// onto a MacBook's own (or the other way round) keeps its windows and
+    /// clicks where Wine puts them.
+    static var strip: CGFloat {
+        guard ProcessInfo.processInfo.environment["NATIVE_FULLSCREEN_BELOW_NOTCH"] == "1" else { return 0 }
+        let display = CGMainDisplayID(), height = CGDisplayBounds(display).height
+        if let found, found.display == display, found.height == height { return found.strip }
+        let strip = notchStrip(of: display)
+        found = (display, height, strip)
+        return strip
+    }
+
+    /// A notched built-in display's strip, in points; 0 for any other display.
+    private static func notchStrip(of display: CGDirectDisplayID) -> CGFloat {
+        guard CGDisplayIsBuiltin(display) != 0, let current = CGDisplayCopyDisplayMode(display) else { return 0 }
         let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
         let modes = CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode] ?? []
+        return belowNotchStrip(current: ModeSize(current), modes: modes.map(ModeSize.init))
+    }
+
+    /// A display mode's size, as the notch is found from it.
+    struct ModeSize: Equatable {
+        var width: Int, height: Int, pixelWidth: Int
+    }
+
+    /// The strip a notch takes from the current mode: its height less the
+    /// below-notch mode's, the tallest of the same width and pixel width
+    /// 2-6% shorter (1512x945 against 1512x982), which macOS offers so apps
+    /// can run below the notch; 0 when there's none. As the helper finds it.
+    nonisolated static func belowNotchStrip(current: ModeSize, modes: [ModeSize]) -> CGFloat {
         let best = modes.filter {
             $0.width == current.width && $0.pixelWidth == current.pixelWidth
                 && $0.height < current.height
                 && Double($0.height) >= Double(current.height) * 0.94 && Double($0.height) <= Double(current.height) * 0.98
         }.max { $0.height < $1.height }
-        guard let best else { return nil }
-        return (display, CGFloat(current.height), CGFloat(current.height - best.height))
-    }()
-
-    /// The strip left out of the main display now: none once its mode has
-    /// changed, as the helper stops shifting then.
-    static var strip: CGFloat {
-        guard let notch, CGDisplayBounds(notch.display).height == notch.fullHeight else { return 0 }
-        return notch.strip
+        guard let best else { return 0 }
+        return CGFloat(current.height - best.height)
     }
 
     /// The height the protocol's space is flipped about (Cocoa's to the
@@ -76,4 +97,8 @@ enum WineHostDisplays {
             pixels_wide: UInt32((frame.width * scale).rounded()),
             pixels_high: UInt32((frame.height * scale).rounded()))
     }
+}
+
+extension WineHostDisplays.ModeSize {
+    init(_ mode: CGDisplayMode) { self.init(width: mode.width, height: mode.height, pixelWidth: mode.pixelWidth) }
 }

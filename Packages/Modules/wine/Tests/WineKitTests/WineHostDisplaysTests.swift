@@ -36,4 +36,26 @@ struct WineHostDisplaysTests {
         #expect(WineHostGeometry.same(entry.frame, wmh_rect(x: 0, y: 0, width: 2560, height: 1440)))
         #expect(WineHostGeometry.same(entry.work_area, wmh_rect(x: 0, y: 25, width: 2560, height: 1415)))
     }
+
+    @Test("A notch's strip is the current mode less the below-notch mode")
+    func notchStrip() {
+        // A 14-inch MacBook Pro at its default 1512x982, offering 1512x945
+        // below the notch, and other sizes that don't count.
+        let current = WineHostDisplays.ModeSize(width: 1512, height: 982, pixelWidth: 3024)
+        let modes = [current,
+                     WineHostDisplays.ModeSize(width: 1512, height: 945, pixelWidth: 3024),
+                     WineHostDisplays.ModeSize(width: 1512, height: 945, pixelWidth: 1512),
+                     WineHostDisplays.ModeSize(width: 1512, height: 850, pixelWidth: 3024),
+                     WineHostDisplays.ModeSize(width: 1352, height: 878, pixelWidth: 2704)]
+        #expect(WineHostDisplays.belowNotchStrip(current: current, modes: modes) == 37)
+    }
+
+    @Test("A display without a below-notch mode has no strip")
+    func noBelowNotchMode() {
+        let current = WineHostDisplays.ModeSize(width: 2560, height: 1440, pixelWidth: 2560)
+        let modes = [current,
+                     WineHostDisplays.ModeSize(width: 1920, height: 1080, pixelWidth: 1920),
+                     WineHostDisplays.ModeSize(width: 2560, height: 1080, pixelWidth: 2560)]
+        #expect(WineHostDisplays.belowNotchStrip(current: current, modes: modes) == 0)
+    }
 }

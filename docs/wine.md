@@ -157,7 +157,8 @@ The rules a host must keep, each learnt the hard way:
 - The protocol's y = 0 is where the driver puts it. A wrapp hides the strip
   above a notch from Wine (the display below the notch helper), so the
   host's space starts below the notch too (`WineHostDisplays.strip`, found
-  as the helper finds it), while warping the real pointer still counts from
+  as the helper finds it, and again whenever the main display or its height
+  changes, as the helper does), while warping the real pointer still counts from
   the screen's true top. Otherwise every window and click on a notched
   MacBook would be off by the strip.
 - A program that makes itself fullscreen (an unowned window without a

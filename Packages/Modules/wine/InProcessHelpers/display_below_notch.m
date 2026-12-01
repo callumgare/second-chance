@@ -34,9 +34,10 @@
 //
 //  Armed by NATIVE_FULLSCREEN_BELOW_NOTCH, which a wrapp sets on itself
 //  (Wine.wrappSessionVariables), so Second Chance's own installer
-//  runs never see it. It does nothing unless the main display is a built-in
-//  one with a notch, and stops shifting anything if that display's mode
-//  changes while the game runs.
+//  runs never see it. It does nothing while the main display isn't a
+//  built-in one with a notch, and it follows the main display as it is now:
+//  plugging in or unplugging an external main display, or changing the
+//  display's resolution, finds the notch (or none) again.
 //
 //  Built into in_process_helpers.dylib by WrappTemplate/setup-wine.sh; see
 //  docs/wine-in-process-helpers.md.
@@ -46,6 +47,7 @@
 #import <objc/runtime.h>
 #import <os/log.h>
 #include <dlfcn.h>
+#include <os/lock.h>
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
 #include <mach-o/nlist.h>
@@ -57,20 +59,31 @@
 static os_log_t gLog;
 static const struct mach_header_64 *gWinemac;
 
-// Set once by findNotch(); read from any thread afterwards.
-static CGDirectDisplayID gDisplay;
-static CGDisplayModeRef gBelowNotchMode;
-static CGFloat gFullHeight;   // the display's height in points with the strip
-static CGFloat gStrip;        // the strip's height in points; 0 when there is no notch
+// The notch of the main display as it is now, found again whenever the main
+// display or its height changes (`notchNow`): a game launched with an
+// external display as the main one, then unplugged onto a MacBook's own, or
+// launched on the MacBook and then given an external main display, would
+// otherwise keep what it found at launch, and every click on the new main
+// display would be off by the strip, or the notch shown to Wine.
+typedef struct {
+    CGDirectDisplayID display;      // the main display it was found for
+    CGFloat height;                 // its height in points then (with the strip)
+    CGDisplayModeRef belowNotchMode; // NULL without a notch
+    CGFloat strip;                  // the strip's height in points; 0 without a notch
+} NotchState;
 
-/// The below-notch mode of a notched built-in main display: the same width
-/// and pixel width as the current mode, 2-6% shorter (1512x945 against
+static os_unfair_lock gNotchLock = OS_UNFAIR_LOCK_INIT;
+static NotchState gNotch;
+static BOOL gNotchFound;
+
+/// The below-notch mode of a notched built-in display: the same width and
+/// pixel width as the current mode, 2-6% shorter (1512x945 against
 /// 1512x982). macOS offers it so that apps can run below the notch.
-static void findNotch(void) {
-    CGDirectDisplayID display = CGMainDisplayID();
-    if (!CGDisplayIsBuiltin(display)) return;
+static NotchState findNotch(CGDirectDisplayID display, CGFloat displayHeight) {
+    NotchState state = { .display = display, .height = displayHeight };
+    if (!CGDisplayIsBuiltin(display)) return state;
     CGDisplayModeRef current = CGDisplayCopyDisplayMode(display);
-    if (!current) return;
+    if (!current) return state;
     size_t width = CGDisplayModeGetWidth(current), height = CGDisplayModeGetHeight(current);
     size_t pixelWidth = CGDisplayModeGetPixelWidth(current);
     CGDisplayModeRelease(current);
@@ -88,24 +101,32 @@ static void findNotch(void) {
         if (!best || h > CGDisplayModeGetHeight(best)) best = mode;
     }
     if (best) {
-        gBelowNotchMode = CGDisplayModeRetain(best);
-        gDisplay = display;
-        gFullHeight = height;
-        gStrip = height - CGDisplayModeGetHeight(best);
+        state.belowNotchMode = CGDisplayModeRetain(best);
+        state.strip = height - CGDisplayModeGetHeight(best);
     }
     if (modes) CFRelease(modes);
+    return state;
 }
 
-static void ensureNotchFound(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ findNotch(); });
-}
-
-/// Whether to show Wine the display below the notch right now: there is a
-/// notch, and the display is still in the mode it was found in.
-static BOOL belowNotchActive(void) {
-    ensureNotchFound();
-    return gStrip > 0 && CGDisplayBounds(gDisplay).size.height == gFullHeight;
+/// The notch to hide from Wine now: the main display's, found again when
+/// the main display or its height has changed since (the person changing
+/// its resolution finds the new mode's own below-notch mode). A mode found
+/// before is never released, as another thread may still be using it.
+static NotchState notchNow(void) {
+    CGDirectDisplayID main = CGMainDisplayID();
+    CGFloat height = CGDisplayBounds(main).size.height;
+    os_unfair_lock_lock(&gNotchLock);
+    if (!gNotchFound || gNotch.display != main || gNotch.height != height) {
+        CGFloat before = gNotchFound ? gNotch.strip : -1;
+        gNotch = findNotch(main, height);
+        gNotchFound = YES;
+        if (before >= 0 && before != gNotch.strip) {
+            os_log(gLog, "[BelowNotch] main display now %u, strip %.0f (was %.0f)", main, (double)gNotch.strip, (double)before);
+        }
+    }
+    NotchState state = gNotch;
+    os_unfair_lock_unlock(&gNotchLock);
+    return state;
 }
 
 static BOOL calledFromWinemac(void *returnAddress) {
@@ -118,9 +139,10 @@ static BOOL calledFromWinemac(void *returnAddress) {
 static IMP gScreenFrame, gScreenVisibleFrame;
 
 static NSRect withoutStrip(NSScreen *screen, NSRect rect) {
-    if (!belowNotchActive() || [screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue] != gDisplay) return rect;
+    NotchState notch = notchNow();
+    if (notch.strip <= 0 || [screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue] != notch.display) return rect;
     NSRect below = ((NSRect (*)(id, SEL))gScreenFrame)(screen, @selector(frame));
-    below.size.height -= gStrip;   // AppKit's origin is the bottom, so this cuts the top
+    below.size.height -= notch.strip;   // AppKit's origin is the bottom, so this cuts the top
     return NSIntersectionRect(rect, below);
 }
 
@@ -138,16 +160,18 @@ static NSRect belowNotchVisibleFrame(NSScreen *self, SEL _cmd) {
 // MARK: - CoreGraphics, as winemac.so imports it
 
 static CGDisplayModeRef belowNotchCopyDisplayMode(CGDirectDisplayID display) {
-    if (belowNotchActive() && (display == gDisplay || (display == kCGDirectMainDisplay && CGMainDisplayID() == gDisplay)))
-        return CGDisplayModeRetain(gBelowNotchMode);
+    NotchState notch = notchNow();
+    if (notch.strip > 0 && (display == notch.display || display == kCGDirectMainDisplay))
+        return CGDisplayModeRetain(notch.belowNotchMode);
     return CGDisplayCopyDisplayMode(display);
 }
 
 static CGError belowNotchSetDisplayMode(CGDirectDisplayID display, CGDisplayModeRef mode, CFDictionaryRef options) {
-    if (gBelowNotchMode && mode &&
-        CGDisplayModeGetWidth(mode) == CGDisplayModeGetWidth(gBelowNotchMode) &&
-        CGDisplayModeGetHeight(mode) == CGDisplayModeGetHeight(gBelowNotchMode) &&
-        CGDisplayModeGetPixelHeight(mode) == CGDisplayModeGetPixelHeight(gBelowNotchMode)) {
+    CGDisplayModeRef belowNotch = notchNow().belowNotchMode;
+    if (belowNotch && mode &&
+        CGDisplayModeGetWidth(mode) == CGDisplayModeGetWidth(belowNotch) &&
+        CGDisplayModeGetHeight(mode) == CGDisplayModeGetHeight(belowNotch) &&
+        CGDisplayModeGetPixelHeight(mode) == CGDisplayModeGetPixelHeight(belowNotch)) {
         os_log(gLog, "[BelowNotch] Wine asked for the below-notch mode; the display stays as it is");
         return kCGErrorSuccess;
     }
@@ -156,12 +180,12 @@ static CGError belowNotchSetDisplayMode(CGDirectDisplayID display, CGDisplayMode
 
 static CGPoint belowNotchEventGetLocation(CGEventRef event) {
     CGPoint point = CGEventGetLocation(event);
-    if (belowNotchActive()) point.y -= gStrip;
+    point.y -= notchNow().strip;
     return point;
 }
 
 static CGError belowNotchWarpMouseCursorPosition(CGPoint point) {
-    if (belowNotchActive()) point.y += gStrip;
+    point.y += notchNow().strip;
     return CGWarpMouseCursorPosition(point);
 }
 
@@ -330,20 +354,19 @@ static void displayBelowNotchInit(void) {
     gScreenFrame = method_setImplementation(class_getInstanceMethod([NSScreen class], @selector(frame)), (IMP)belowNotchFrame);
     gScreenVisibleFrame = method_setImplementation(class_getInstanceMethod([NSScreen class], @selector(visibleFrame)), (IMP)belowNotchVisibleFrame);
 
-    if (inGame) {
-        ensureNotchFound();
-        if (gStrip > 0) {
-            helperReport("NativeFullscreen", "notice", "showing Wine the display below the notch: %.0fx%.0f, leaving out %.0f points",
-                         (double)CGDisplayModeGetWidth(gBelowNotchMode), (double)CGDisplayModeGetHeight(gBelowNotchMode), (double)gStrip);
-        }
+    NotchState notch = notchNow();
+    if (inGame && notch.strip > 0) {
+        helperReport("NativeFullscreen", "notice", "showing Wine the display below the notch: %.0fx%.0f, leaving out %.0f points",
+                     (double)CGDisplayModeGetWidth(notch.belowNotchMode), (double)CGDisplayModeGetHeight(notch.belowNotchMode), (double)notch.strip);
     }
-    os_log(gLog, "[BelowNotch] armed, strip %.0f", (double)gStrip);
+    os_log(gLog, "[BelowNotch] armed, strip %.0f", (double)notch.strip);
 }
 
 CGSize wineMainDisplaySize(void) {
     // gScreenFrame is set only once the replacements are in.
-    if (gScreenFrame && belowNotchActive()) {
-        return CGSizeMake(CGDisplayModeGetWidth(gBelowNotchMode), CGDisplayModeGetHeight(gBelowNotchMode));
+    NotchState notch = gScreenFrame ? notchNow() : (NotchState){ 0 };
+    if (notch.strip > 0) {
+        return CGSizeMake(CGDisplayModeGetWidth(notch.belowNotchMode), CGDisplayModeGetHeight(notch.belowNotchMode));
     }
     return CGDisplayBounds(CGMainDisplayID()).size;
 }

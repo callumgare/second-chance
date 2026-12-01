@@ -446,10 +446,17 @@ So rather than naming the game's `.exe`, it is armed by
 (`Wine.wrappSessionVariables`), and every Wine process it starts
 inherits it. Second Chance's own installer runs never have it.
 
-It does nothing unless the main display is a built-in one with a below-notch
-mode, and it stops adjusting anything if that display's mode changes while
-the game runs. The game's process logs `showing Wine the display below the
-notch` when it applies.
+It does nothing while the main display isn't a built-in one with a
+below-notch mode, and it follows the main display as it is now: whenever the
+main display or its height changes (an external main display plugged in or
+unplugged, the display's resolution changed), it finds the notch, or none,
+again (`notchNow`), as the wrapp's window host does (`WineHostDisplays.strip`).
+Until 2026-12 both kept what they found at launch, so a game launched on a
+MacBook and then given an external main display had every click on it off by
+the strip, and one launched with an external main display and unplugged onto
+the MacBook was shown the notch. The game's process logs `showing Wine the
+display below the notch` when it applies at launch, and its own log
+`[BelowNotch] main display now …` when a change alters the strip.
 
 ## Cursor lock
 
