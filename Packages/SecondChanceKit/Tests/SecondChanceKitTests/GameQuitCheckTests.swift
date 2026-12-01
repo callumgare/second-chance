@@ -148,6 +148,10 @@ struct GameQuitCheckTests {
         #"0128:err:environ:init_peb starting L"C:\\Nancy Drew\\Game.exe" in experimental wow64 mode"#,
         "00e8:err:hid:handle_DeviceMatchingCallback Ignoring HID device 0x7f9323770500 (vid 2222, pid 0092): not a joystick or gamepad",
         "0130:err:system:NtUserChangeDisplaySettings Changing (null) display settings returned -2.",
+        // White Wolf quit from its own menu after its display was unplugged.
+        #"01c8:err:system:find_monitor_from_path Failed to find monitor with path "DISPLAY\\DEL41DE\\0000&0000""#,
+        #"01c8:err:d3d:wined3d_restore_display_modes Failed to read the current display mode for L"\\\\.\\DISPLAY2"."#,
+        "01c8:err:d3d:wined3d_swapchain_cleanup Failed to restore display mode, hr 0x8876086a.",
     ])
     func ignoresRoutineErrors(_ line: String) {
         let check = started(.directDraw)

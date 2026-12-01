@@ -241,9 +241,13 @@ public final class WineWindowHost {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                // A game's Space whose display went stays fullscreen.
+                // A game's Space whose display went stays fullscreen, over
+                // the screen it's moved to.
                 for program in self.programs.values {
-                    for window in program.windows.values { window.checkSpaceDisplay() }
+                    for window in program.windows.values {
+                        window.checkSpaceDisplay()
+                        window.keepFullScreenOnScreen()
+                    }
                 }
                 for program in self.programs.values where program.askedForDisplays {
                     var event = wmh_event()

@@ -49,3 +49,17 @@
     locked, as the later Nancy Drew games do on every return from another
     app: they carry on, but one that quits from its own menu straight after
     coming back looked like it had crashed.
+- pattern: ":err:d3d:wined3d_restore_display_modes Failed to read the current display mode"
+  why: >-
+    Direct3D putting back the display mode of a display that was unplugged
+    while the game ran, as the game quits or is switched away from: White
+    Wolf, quit from its own menu after its external display was unplugged,
+    looked like it had crashed.
+- pattern: "Failed to restore display mode"
+  why: >-
+    The same refusal reported by the swapchain that asked for it
+    (wined3d_swapchain_cleanup, wined3d_swapchain_activate).
+- pattern: ":err:system:find_monitor_from_path Failed to find monitor"
+  why: >-
+    Wine looking up a display that was unplugged while the game ran: it logs
+    this on every display change after, and as the game quits.

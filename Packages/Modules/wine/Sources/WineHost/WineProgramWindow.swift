@@ -177,6 +177,31 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// A window in a fullscreen Space covers its screen below any notch,
+    /// whatever became of its frame: AppKit keeps nothing on a screen for
+    /// the host (`constrainFrameRect`), and Iji's, its display unplugged,
+    /// came to the MacBook's screen 421 points too high, placed for the
+    /// taller display that went, its bottom half the desktop.
+    func keepFullScreenOnScreen() {
+        // Only one that's off its screen: AppKit's own frame for a Space is
+        // left alone (on a notched display it ends below the notch's strip,
+        // 945 points of 982, not the safe area's 950).
+        guard styleMask.contains(.fullScreen), !changingSpace, let screen = screen ?? NSScreen.main,
+              !screen.frame.contains(frame) else { return }
+        let strip = screen.auxiliaryTopLeftArea?.height ?? 0
+        let wanted = NSRect(x: screen.frame.minX, y: screen.frame.minY,
+                            width: min(frame.width, screen.frame.width), height: min(frame.height, screen.frame.height - strip))
+        logger.notice("[WineHost] \(connection.exeName) window \(id) in its Space at \(frame), not over its screen: moved to \(wanted)")
+        setFrame(wanted, display: true)
+        layoutPicture()
+        if !scaledFullScreen {
+            // The program's frame is its Space's, as on the way in.
+            driverFrame = protocolContentFrame
+            event(WMH_EV_WINDOW_FRAME_CHANGED, frame: driverFrame, flags: WMH_FRAME_FULLSCREEN)
+        }
+        host.windowLayoutChanged(self)
+    }
+
     /// A window given a title bar over its content (`titledForSpace`) has
     /// its whole frame as content, which AppKit's conversions don't count:
     /// they took the title bar off, Phantom of Venice was told it no longer
@@ -395,6 +420,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     func windowDidMove(_ notification: Notification) {
+        keepFullScreenOnScreen()
         // Nor a scaled fullscreen's way out: AppKit puts back the frame the
         // window had before, which, back from a scaled window, is that
         // window's, and Phantom of Venice, told it, drew in it.

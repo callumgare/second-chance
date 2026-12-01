@@ -238,7 +238,16 @@ The rules a host must keep, each learnt the hard way:
   Wine draws White Wolf's view at its new size only in part
   (`Unexpected GL_TEXTURE for draw FBO` in the log), so the picture shows
   its old frame above the new one for a while. Checked with a virtual
-  display made the main one and taken away (2026-12-01).
+  display made the main one and taken away (2026-12-01). A window in a
+  Space that's off its screen is put back over it as the displays change
+  or it moves (`keepFullScreenOnScreen`), since AppKit keeps nothing on a
+  screen for the host: Iji's, unplugged onto a MacBook, came 421 points
+  too high, placed for the taller display that went, the desktop showing
+  below it. Wine itself keeps the display that went as its only monitor
+  (`find_monitor_from_path Failed to find monitor` from then on) and falls
+  back to a 1024x768 screen, which is where White Wolf's 1024x768 and Old
+  Clock's pointer held to the top left come from; that's for our Wine
+  builds to fix.
 - The player can put any window with a title bar in a fullscreen Space. One
   the program lets resize is given the screen's frame; one it doesn't (a
   game's fixed 640x480 window) keeps its size as the program sees it, and

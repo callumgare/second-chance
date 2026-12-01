@@ -50,6 +50,17 @@ nonisolated extension GameQuitCheck {
         // app: they carry on, but one that quits from its own menu straight
         // after coming back looked like it had crashed.
         ":err:d3d:resource_unload Resource",
+        // Direct3D putting back the display mode of a display that was unplugged
+        // while the game ran, as the game quits or is switched away from: White
+        // Wolf, quit from its own menu after its external display was unplugged,
+        // looked like it had crashed.
+        ":err:d3d:wined3d_restore_display_modes Failed to read the current display mode",
+        // The same refusal reported by the swapchain that asked for it
+        // (wined3d_swapchain_cleanup, wined3d_swapchain_activate).
+        "Failed to restore display mode",
+        // Wine looking up a display that was unplugged while the game ran: it
+        // logs this on every display change after, and as the game quits.
+        ":err:system:find_monitor_from_path Failed to find monitor",
     ]
 
     /// What Steam logs as it starts, as well, for a game launched through it (the steam module's).
