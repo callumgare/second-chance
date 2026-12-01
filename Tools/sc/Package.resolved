@@ -1,13 +1,13 @@
 {
-  "originHash" : "77f6cfe97a7b064b3cfd804edc62263ba3556d9eb421bc3e3efaf4a228779313",
+  "originHash" : "d76d5dea50ba46ac9fd53c3e6359939952ce0db7248697156309dd49aba82481",
   "pins" : [
     {
       "identity" : "noora",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tuist/Noora",
       "state" : {
-        "revision" : "6a542cab0778fa76585cc8f74bf44a1175facf24",
-        "version" : "0.57.5"
+        "revision" : "4a418854cc5e91040aa7d3f8123bcd7d2f165ffb",
+        "version" : "0.57.8"
       }
     },
     {
