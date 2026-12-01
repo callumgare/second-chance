@@ -62,6 +62,19 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     private var focusKeptForSheet = false
     /// The frame to go back to when leaving fullscreen in a Space.
     private var frameBeforeFullScreen: wmh_rect?
+    /// The display its fullscreen Space was on as it went in.
+    private var spaceDisplay: CGDirectDisplayID?
+    /// The display a game's scaled fullscreen was on went (unplugged).
+    /// macOS moves the Space to another display, and Wine shrinks the
+    /// game's window to a mode of its own, which the game never asked for:
+    /// White Wolf's became 1024x768, its 800x600 picture in its corner.
+    /// Taken for the game asking for a window, it left its Space and was
+    /// asked into one again 30 ms later, ending up a 1024x768 box with no
+    /// title bar, half off the screen. So it stays fullscreen, showing the
+    /// part the program draws in (`WineWindowHost.picture(of:)`), until
+    /// the program gives it a title bar or hides it, or the person takes it
+    /// out of its Space.
+    private(set) var keptThroughDisplayChange = false
     /// In a fullscreen Space, the move there finished.
     private(set) var settledInSpace = false
     /// Taking the driver's frame (`setDriverFrame`): not one to send back.
@@ -268,6 +281,19 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         driverFrame = rect
         learnMinimum(from: rect)
         frameChangedAt = Date()
+        if scaledFullScreen {
+            // The program's own size, scaled to its Space: the window keeps
+            // the Space's frame, and the way out goes back to the program's
+            // latest. Set as the window's frame, Wine's 1024x768 for White
+            // Wolf, its display unplugged, made a box of the fullscreen
+            // window, and the way out put back the frame from before the
+            // Space, which covered the new screen and asked for it again.
+            frameBeforeFullScreen = rect
+            checkSpaceDisplay()
+            layoutPicture()
+            host.windowLayoutChanged(self)
+            return
+        }
         if scaledWindow {
             // Shown in a window of the person's, the program's own frame is
             // only the picture's source, until it stops covering the screen.
@@ -403,8 +429,33 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // On its way out to one too: the whole program's window fitted to
         // the shrinking content showed its picture smaller than the window,
         // until it jumped to fill it.
-        if scaledWindow || leavingToScaledWindow { return host.pictureRect(in: driverFrame) }
-        return scaledFullScreen ? driverFrame : nil
+        if scaledWindow || leavingToScaledWindow { return host.picture(of: self) }
+        guard scaledFullScreen else { return nil }
+        return keptThroughDisplayChange ? host.picture(of: self) ?? driverFrame : driverFrame
+    }
+
+    /// Whether the display its game's scaled fullscreen was on is gone, so
+    /// it's kept fullscreen (`keptThroughDisplayChange`). Asked as the
+    /// displays change and as the program's frame does, whichever comes
+    /// first, since each reacts to the display going on its own.
+    func checkSpaceDisplay() {
+        guard !keptThroughDisplayChange, inSpaceForGame, scaledFullScreen, styleMask.contains(.fullScreen),
+              let spaceDisplay, !Self.onlineDisplays().contains(spaceDisplay) else { return }
+        keptThroughDisplayChange = true
+        let frame = "\(Int(driverFrame.width))x\(Int(driverFrame.height))"
+        logger.notice("[WineHost] \(connection.exeName) window \(id): its Space's display went; kept fullscreen, its \(frame) window shown as the program draws it")
+    }
+
+    /// The displays attached now. Asked of a display that's gone,
+    /// `CGDisplayIsOnline` and `CGDisplayIsActive` say yes (-1), so a
+    /// display unplugged is one missing from this list. Empty when it
+    /// can't be had, so no display is taken for gone.
+    private static func onlineDisplays() -> Set<CGDirectDisplayID> {
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return [] }
+        return Set(ids.prefix(Int(count)))
     }
 
     /// The picture's place: the whole content, or, scaled, the part of the
@@ -731,6 +782,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         changingSpace = false
         if titledForSpace { showSpaceTitle(true) }
         settledInSpace = true
+        spaceDisplay = (screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
         defer { host.grabPointerIfWanted() }
         letPictureGoSoon()
         layoutPicture()
@@ -750,7 +802,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // The person's way out (the program asking for a window takes
         // `inSpaceForGame` away first) of a covering window whose picture
         // the launch names: into a window of the picture's shape.
-        leavingToScaledWindow = inSpaceForGame && host.pictureRect(in: driverFrame) != nil && host.coversScreenAsPlaced(self)
+        leavingToScaledWindow = inSpaceForGame && host.picture(of: self) != nil && host.coversScreenAsPlaced(self)
         if !scaledFullScreen, !leavingToScaledWindow { holdPicture(part: host.picturePart(of: self)) }
         defer { if leavingToScaledWindow { layoutPicture() } }
         guard scaledFullScreen, let before = frameBeforeFullScreen else { return }
@@ -760,6 +812,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
 
     func windowDidExitFullScreen(_ notification: Notification) {
         changingSpace = false
+        spaceDisplay = nil
+        // Into a scaled window it still shows the part the program draws in.
+        if !leavingToScaledWindow { keptThroughDisplayChange = false }
         letPictureGoSoon()
         if !leavingToScaledWindow { untitleAfterSpace() }
         if leavingToScaledWindow {
@@ -851,7 +906,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// it still covers the screen, as the plain driver's windows do when
     /// the person leaves the Space of a game that made itself fullscreen.
     private func enterScaledWindow() {
-        guard let source = host.pictureRect(in: driverFrame), let picture = host.programPicture,
+        guard let source = host.picture(of: self), let picture = host.programPicture,
               let visible = (screen ?? NSScreen.main)?.visibleFrame else { return }
         // The program told it isn't fullscreen any more, its frame kept.
         if !scaledFullScreen { event(WMH_EV_WINDOW_FRAME_CHANGED, frame: driverFrame) }
@@ -888,6 +943,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The program stopped covering the screen: its window is its own again.
     private func leaveScaledWindow() {
         scaledWindow = false
+        keptThroughDisplayChange = false
         dropScaledWindowLimits()
         styleMask = WineHostGeometry.styleMask(features: features)
         logger.debug("[WineHost] \(connection.exeName) window \(id) no longer covers the screen: its own window again")

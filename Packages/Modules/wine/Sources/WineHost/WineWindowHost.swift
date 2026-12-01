@@ -241,6 +241,10 @@ public final class WineWindowHost {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                // A game's Space whose display went stays fullscreen.
+                for program in self.programs.values {
+                    for window in program.windows.values { window.checkSpaceDisplay() }
+                }
                 for program in self.programs.values where program.askedForDisplays {
                     var event = wmh_event()
                     event.type = UInt32(WMH_EV_DISPLAYS_CHANGED)
@@ -779,6 +783,8 @@ public final class WineWindowHost {
     /// showing a view shows black outside it, as the plain driver does
     /// (a GDI surface under an emulated mode is opaque white there).
     func windowLayoutChanged(_ window: WineProgramWindow) {
+        // Kept fullscreen as its display went, what's shown follows its views.
+        if window.keptThroughDisplayChange { window.layoutPicture() }
         updatePresentation()
         followCoveringWindows()
         decidePointer()
@@ -916,6 +922,22 @@ public final class WineWindowHost {
         return wmh_rect(x: frame.x + (frame.width - width) / 2, y: frame.y + (frame.height - height) / 2, width: width, height: height)
     }
 
+    /// Where a window's picture is, in the protocol's space: the part the
+    /// program's views take up in one kept fullscreen as its display went
+    /// (White Wolf's 800x600 view in the corner of the 1024x768 window Wine
+    /// left it), else its named picture fitted to its frame (`pictureRect`).
+    func picture(of window: WineProgramWindow) -> wmh_rect? {
+        let frame = window.driverFrame
+        if window.keptThroughDisplayChange, let program = programs[window.connection.port] {
+            let drawn = program.views.values.filter { $0.window == window.id && !$0.hiddenByProgram }
+                .map { CGRect(x: frame.x + $0.frame.x, y: frame.y + $0.frame.y, width: $0.frame.width, height: $0.frame.height) }
+                .reduce(CGRect.null) { $0.union($1) }
+                .intersection(CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
+            if !drawn.isNull, !drawn.isEmpty { return wmh_rect(x: drawn.minX, y: drawn.minY, width: drawn.width, height: drawn.height) }
+        }
+        return pictureRect(in: frame)
+    }
+
     /// Whether the program placed the window covering the screen, made
     /// itself fullscreen (`coversScreen`), whatever the window shows as.
     func coversScreenAsPlaced(_ window: WineProgramWindow) -> Bool {
@@ -927,10 +949,14 @@ public final class WineWindowHost {
     /// title bar, the program's own (not a dialog: Iji's fullscreen window
     /// is owned by GameMaker's 1×1 one) and drawn in: a program that made
     /// itself fullscreen. Its own frame, so a scaled one in a Space still counts.
+    /// One kept fullscreen as its Space's display went still does, whatever
+    /// Wine made of its frame (`keptThroughDisplayChange`).
     private func coversScreen(_ window: WineProgramWindow, _ program: Program) -> Bool {
         let frame = window.driverFrame
-        guard window.isVisible, !window.isMiniaturized, isProgramsOwn(window), window.features & WMH_WF_TITLE_BAR == 0,
-              let main = NSScreen.screens.first,
+        guard window.isVisible, !window.isMiniaturized, isProgramsOwn(window), window.features & WMH_WF_TITLE_BAR == 0
+        else { return false }
+        if window.keptThroughDisplayChange { return true }
+        guard let main = NSScreen.screens.first,
               frame.x <= 0, frame.y <= 0, frame.x + frame.width >= main.frame.width, frame.y + frame.height >= primaryHeight
         else { return false }
         return window.shownSurface != 0 || program.views.values.contains { $0.window == window.id && !$0.layer.isHidden }
@@ -1485,7 +1511,7 @@ public final class WineWindowHost {
     /// whose launch names the picture: held to as the program's clip would
     /// be, for a game that confines the pointer nowhere itself.
     private func pictureOnScreen(of window: WineProgramWindow) -> CGRect? {
-        guard !window.scaledWindow, coversScreenAsPlaced(window), let rect = pictureRect(in: window.driverFrame) else { return nil }
+        guard !window.scaledWindow, coversScreenAsPlaced(window), let rect = picture(of: window) else { return nil }
         let topLeft = window.screenPoint(forProgramPoint: (rect.x, rect.y))
         let bottomRight = window.screenPoint(forProgramPoint: (rect.x + rect.width, rect.y + rect.height))
         return CGRect(x: topLeft.x, y: bottomRight.y, width: bottomRight.x - topLeft.x, height: topLeft.y - bottomRight.y)
@@ -1497,7 +1523,7 @@ public final class WineWindowHost {
     /// the picture the launch names; nil for the whole window.
     func picturePart(of window: WineProgramWindow) -> wmh_rect? {
         let frame = window.driverFrame
-        var part = coversScreenAsPlaced(window) ? pictureRect(in: frame) : nil
+        var part = coversScreenAsPlaced(window) ? picture(of: window) : nil
         if let clip, clipOwner == window.connection.port,
            clip.x >= frame.x, clip.y >= frame.y, clip.x + clip.width <= frame.x + frame.width, clip.y + clip.height <= frame.y + frame.height {
             let rect = CGRect(x: clip.x, y: clip.y, width: clip.width, height: clip.height)

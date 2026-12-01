@@ -216,6 +216,28 @@ The rules a host must keep, each learnt the hard way:
   emulated mode) and Iji's fullscreen once only covered the screen. With the
   switch off, such a window gets the menu bar and the Dock hidden while the
   app is active, as the plain driver hides them.
+- A window in a scaled fullscreen (one the program doesn't let resize)
+  keeps the Space's frame whatever frame the program gives it; the
+  program's frame is only what's scaled, and the way out goes back to the
+  program's latest. A game's Space whose display goes (unplugged) stays
+  fullscreen on the display macOS moves it to, showing the part of the
+  window the program's views take up (`keptThroughDisplayChange`,
+  `WineWindowHost.picture(of:)`), until the program gives the window a
+  title bar or hides it, or the person takes it out of its Space. Wine then
+  shrinks the game's window to a mode of its own, which the game never
+  asked for: White Wolf, fullscreen on an external display that was
+  unplugged, had its window made 1024x768 with its 800x600 picture in the
+  corner. Taken as the game asking for a window, its window left its
+  Space, the frame from before the Space (which covered the smaller
+  screen) asked for one again 30 ms later, and the window ended up a
+  1024x768 box without a title bar, half off the screen. The host logs
+  `its Space's display went`. A display gone is one missing from
+  `CGGetOnlineDisplayList`: asked of one, `CGDisplayIsOnline` and
+  `CGDisplayIsActive` say yes. Until the player switches away and back,
+  Wine draws White Wolf's view at its new size only in part
+  (`Unexpected GL_TEXTURE for draw FBO` in the log), so the picture shows
+  its old frame above the new one for a while. Checked with a virtual
+  display made the main one and taken away (2026-12-01).
 - The player can put any window with a title bar in a fullscreen Space. One
   the program lets resize is given the screen's frame; one it doesn't (a
   game's fixed 640x480 window) keeps its size as the program sees it, and
