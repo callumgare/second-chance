@@ -720,6 +720,15 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     override func miniaturize(_ sender: Any?) {
         if minimizingForProgram {
             super.miniaturize(sender)
+        } else if scaledWindow {
+            // A window of the person's: the program, which covers its
+            // screen, has no minimise box and ignores the request
+            // (Secrets Can Kill Remastered's). Minimised here, it loses
+            // focus and minimises itself; coming back restores it
+            // (`windowDidBecomeKey`).
+            minimizingForProgram = true
+            super.miniaturize(sender)
+            minimizingForProgram = false
         } else {
             event(WMH_EV_WINDOW_MINIMIZE_REQUESTED)
         }
@@ -750,6 +759,17 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         if becameTopmost { host.keepTopmostInFront() }
         guard flags & WMH_WS_MINIMIZED_VALID != 0 else { return }
         if flags & WMH_WS_MINIMIZED != 0, !isMiniaturized {
+            // A fullscreen Direct3D game minimises itself as it loses focus
+            // (wined3d_swapchain_activate), as Windows does. In its Space
+            // AppKit won't, but in a window of the person's (`scaledWindow`)
+            // it went to the Dock each time they switched to another app:
+            // Secrets Can Kill Remastered's. Out of focus, it stays, and
+            // coming back to it restores it (`windowDidBecomeKey`); the
+            // person's minimise is the host's (`miniaturize`).
+            if scaledWindow, !(isKeyWindow && NSApp.isActive) {
+                logger.debug("[WineHost] \(connection.exeName) window \(id) minimised itself out of focus; kept on screen")
+                return
+            }
             minimizingForProgram = true
             super.miniaturize(nil)
             minimizingForProgram = false
@@ -762,6 +782,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     func windowDidDeminiaturize(_ notification: Notification) {
         if restoringForProgram {
             restoringForProgram = false
+        } else if scaledWindow {
+            // Minimised by the host (`miniaturize`): restored on taking key
+            // if the program minimised itself meanwhile.
         } else {
             restoredByPerson()   // from the Dock
         }

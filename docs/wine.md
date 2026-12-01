@@ -208,7 +208,13 @@ The rules a host must keep, each learnt the hard way:
   fullscreen, and back in its Space all is as before. The person resizing
   it isn't passed on either (no `WM_ENTERSIZEMOVE`, no frame): Phantom of
   Venice, told the frame it was dragged to, stopped covering the screen and
-  minimised itself. It has limits of its own instead of the program's, the
+  minimised itself. Nor is a fullscreen Direct3D game's minimising itself
+  as it loses focus (wined3d does, as Windows does): the window stays, and
+  coming back to it restores it, as in its Space; Secrets Can Kill
+  Remastered's went to the Dock at every switch to another app. The
+  person's minimise is the host's, as the program, covering its screen,
+  has no minimise box and ignores it; minimised, the window loses focus
+  and the game minimises itself. It has limits of its own instead of the program's, the
   picture's own size (or half the screen's height) to the screen's. In fullscreen its
   pointer is held to the picture's sides as a program's clip would hold it
   (`pictureOnScreen`), and a clip the program sets is kept to the picture
