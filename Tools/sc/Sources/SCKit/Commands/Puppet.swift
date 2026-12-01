@@ -742,7 +742,7 @@ struct PuppetTextCommand: AsyncParsableCommand {
         let regionWidth = region.flatMap { r in r.split(separator: ",").compactMap { Double($0) }.dropFirst(2).first }
         let scale = Double(image.width) / (regionWidth ?? size.width)
         let offset = region.map { $0.split(separator: ",").compactMap { Double($0) } } ?? []
-        let lines = try Frames.text(in: image)
+        let lines = try await Frames.text(in: image)
         if lines.isEmpty { session.ui.line("text: none found") }
         for (index, line) in lines.prefix(max).enumerated() {
             let x = Int(line.box.minX / scale + (offset.first ?? 0)), y = Int(line.box.minY / scale + (offset.count > 1 ? offset[1] : 0))
@@ -910,7 +910,7 @@ struct PuppetWaitCommand: AsyncParsableCommand {
                 throw ExitCode(4)
             }
             if let wanted = text {
-                if let found = PuppetWaitCommand.findText(wanted, in: puppet) {
+                if let found = await PuppetWaitCommand.findText(wanted, in: puppet) {
                     session.ui.line("\"\(found)\" showed after \(Self.seconds(started))")
                     return
                 }
@@ -953,11 +953,11 @@ struct PuppetWaitCommand: AsyncParsableCommand {
 
     static func seconds(_ since: Date) -> String { String(format: "%.1f s", Date().timeIntervalSince(since)) }
 
-    static func findText(_ wanted: String, in puppet: PuppetSession) -> String? {
+    static func findText(_ wanted: String, in puppet: PuppetSession) async -> String? {
         let path = puppet.shots.appendingPathComponent(".wait-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: path) }
         guard (try? puppet.ask(.capture(path: path.path, scale: 2), timeout: 20)) != nil, let image = Frames.image(at: path),
-              let lines = try? Frames.text(in: image) else { return nil }
+              let lines = try? await Frames.text(in: image) else { return nil }
         return lines.first { $0.text.localizedCaseInsensitiveContains(wanted) }?.text
     }
 }

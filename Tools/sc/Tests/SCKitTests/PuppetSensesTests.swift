@@ -117,11 +117,11 @@ extension PuppetSensesTests {
     /// down, "MAIN MENU" as "NNEW NIWW", enlarged as `sc puppet text` does.
     /// The second is one it reads upside down turned half round too.
     @Test(arguments: ["iji-menu-read-upside-down", "iji-menu-read-upside-down-2"])
-    func aPictureReadUpsideDownIsReadAgainUpright(_ fixture: String) throws {
+    func aPictureReadUpsideDownIsReadAgainUpright(_ fixture: String) async throws {
         let url = try #require(Bundle.module.url(forResource: fixture, withExtension: "png", subdirectory: "Fixtures"))
         let frame = try #require(Frames.image(at: url))
         let image = try #require(Frames.enlarged(frame, by: 2))
-        let lines = try Frames.text(in: image)
+        let lines = try await Frames.text(in: image)
         let menu = try #require(lines.first { $0.text.localizedCaseInsensitiveContains("MAIN MENU") })
         // Where an upright read of the menu puts it.
         #expect(abs(menu.box.midX - 1564) < 20 && abs(menu.box.midY - 638) < 20)

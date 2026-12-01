@@ -1,7 +1,9 @@
 import CoreGraphics
 import Foundation
 import PuppetProtocol
+import Synchronization
 import ImageIO
+import ProcessKit
 import Vision
 
 /// A program run for an agent to drive by hand (`sc puppet`): a wrapp started
@@ -318,7 +320,31 @@ enum Frames {
     /// such frame), but is kept to these as it recognises less well
     /// elsewhere. Reading the picture again turned half round was tried too:
     /// Vision then read some frames upright, the wrong way up.
-    static func text(in image: CGImage) throws -> [(text: String, box: CGRect)] {
+    ///
+    /// On a GCD thread (`Blocking.run`): Vision's text recogniser blocks the
+    /// thread it reads on until a task of Swift concurrency's has run, so
+    /// read on one of that pool's threads it can take the pool: on CI's
+    /// 3-core runners, the pool's 3 threads, two reads at once hung sc's
+    /// tests for good.
+    static func text(in image: CGImage) async throws -> [(text: String, box: CGRect)] {
+        try await Blocking.run { try read(image) }
+    }
+
+    /// `text(in:)` for code that can't await, waiting on this thread for
+    /// Vision's read on another. It still holds this thread, so keep it out
+    /// of what runs many at once (tests).
+    static func textWaiting(in image: CGImage) throws -> [(text: String, box: CGRect)] {
+        let done = DispatchSemaphore(value: 0)
+        let result = Mutex<Result<[(text: String, box: CGRect)], Error>?>(nil)
+        DispatchQueue.global(qos: .userInitiated).async {
+            result.withLock { $0 = Result { try read(image) } }
+            done.signal()
+        }
+        done.wait()
+        return try result.withLock { $0 }?.get() ?? []
+    }
+
+    private static func read(_ image: CGImage) throws -> [(text: String, box: CGRect)] {
         var observations = try observations(in: image)
         if isUpsideDown(observations) {
             // VNRecognizeTextRequestRevision2, whose name macOS 15 deprecates

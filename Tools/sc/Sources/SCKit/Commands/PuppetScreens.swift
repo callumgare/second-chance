@@ -765,7 +765,7 @@ final class PuppetFrame {
         let factor = Int((2 / scale).rounded(.up))
         let read = Frames.enlarged(image, by: factor) ?? image
         let perPoint = Double(read.width) / max(width, 1)
-        return ((try? Frames.text(in: read)) ?? []).map { line in
+        return ((try? Frames.textWaiting(in: read)) ?? []).map { line in
             (line.text, CGRect(x: line.box.minX / perPoint, y: line.box.minY / perPoint,
                                width: line.box.width / perPoint, height: line.box.height / perPoint))
         }
