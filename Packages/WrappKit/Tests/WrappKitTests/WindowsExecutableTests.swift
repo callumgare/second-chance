@@ -115,7 +115,8 @@ struct WindowsExecutableTests {
     func readsWinesExplorer() throws {
         let explorer = try #require(Self.winesExplorer)
         let strings = try #require(WindowsExecutable(contentsOf: explorer)).versionStrings
-        #expect(strings["ProductName"] == "Wine")
+        // "Wine" in Wine 10, "Wine 11.22" in our 11.x builds.
+        #expect(strings["ProductName"]?.hasPrefix("Wine") == true)
         #expect(strings["CompanyName"] == "Microsoft Corporation")
     }
 }

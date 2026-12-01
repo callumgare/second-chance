@@ -166,17 +166,25 @@ struct WineLauncherTests {
 
     @Test("Blocking.wait returns what the work returns, and rethrows what it throws")
     func blockingWait() async throws {
-        let value = await Task.detached { Blocking.wait { await Task.yield(); return 42 } }.value
+        // From a GCD thread, as Blocking.wait asks: on one of Swift
+        // concurrency's it holds a thread of a pool that can be a single one.
+        let value = await Self.onPlainThread { Blocking.wait { await Task.yield(); return 42 } }
         #expect(value == 42)
-        let thrown = await Task.detached { () -> Bool in
+        let thrown = await Self.onPlainThread { () -> Bool in
             do {
                 try Blocking.wait { () async throws -> Int in throw WineError.noDisplay }
                 return false
             } catch {
                 return true
             }
-        }.value
+        }
         #expect(thrown)
+    }
+
+    private nonisolated static func onPlainThread<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: work()) }
+        }
     }
 }
 

@@ -137,8 +137,9 @@ struct WineServerTests {
         defer { fake.remove() }
         let started = Date()
         #expect(await !fake.wine.server.waitUntilStopped(timeout: 0.3))
-        // Well short of never; generous, as the suite runs in parallel.
-        #expect(Date().timeIntervalSince(started) < 15)
+        // Well short of never; generous, as the suite runs in parallel, and
+        // on CI's 3-core runners ps alone has stalled 15 s as tests kill Wine.
+        #expect(Date().timeIntervalSince(started) < 60)
         #expect(await fake.wine.server.isRunning)
     }
 

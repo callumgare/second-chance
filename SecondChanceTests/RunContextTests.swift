@@ -15,7 +15,9 @@ struct RunContextTests {
         #expect(lines[0].contains("run \(RunContext.runID)"))
         #expect(lines[1].hasPrefix("macOS "))
         #expect(lines[2].contains("WINEDEBUG="))
-        #expect(lines[3].hasPrefix("load: other programs are keeping "))
+        // ps can take longer than ProcessList allows it on a busy Mac (CI's
+        // runners, as tests kill Wine), and the header says so instead.
+        #expect(lines[3].hasPrefix("load: other programs are keeping ") || lines[3] == "load: unknown (ps failed)")
         #expect(lines.last == "game: Test")
     }
 
