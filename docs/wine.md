@@ -509,7 +509,7 @@ AppKit's takes the title bar off).
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.22 build |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
-| [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our next 11.22 build (`host-event-time`) | The host sends its times on Wine's ticks' clock |
+| [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build, not out yet (`host-event-time`) | The host sends its times on Wine's ticks' clock |
 
 ### WMI deadlock
 

@@ -806,7 +806,9 @@ module's data directly. The wine module's names:
 | `host-event-time` | The host mode turns an event's time, on `-[NSEvent timestamp]`'s clock, into Wine's ticks as the plain driver does | the window host sends times on that clock; without it, on the clock Wine's ticks count on, sleep included, which the driver then takes as they are ([wine.md](wine.md#host-events-hours-old)) |
 | `color-depth` | Wine tells one program the screen has the depth `AppDefaults\<exe>\Mac Driver\ColorDepth` names (`8`, `16`), in gdi32, with a system palette at 8 bits, and the rest of Wine stays at 32 | a bundle sets it for a program that won't run on more colours (Webmaster, `WINE.REGISTRY`) |
 
-Our 11.22 build, the one version the module offers, has them all;
+Our 11.22 build, the one version the module offers, has them all but
+`host-event-time`, which comes with our 11.23 build (there will be no
+11.22 build 2), and isn't added to a version until one is out with it;
 Sikarugir's 10.0_8, which it offered until 2026-12, had only `msync`. A name is added
 here when the code that acts on it is, and to a version when a build of it
 has been seen to have it, not because its version number says it should.
