@@ -288,7 +288,7 @@
 				E25DDA6952206C43D18B125E /* Download And Copy AutoIt Files */,
 				E280B72C30319B6700501790 /* Download And Copy Game Patches */,
 				E2D5E0102F01000000000001 /* Stamp Sentry DSN */,
-				E2D5E0132F01000000000001 /* Leave Test Fixtures Out */,
+				E2D5E0132F01000000000001 /* Leave Test Fixtures and Notes Out */,
 			);
 			buildRules = (
 			);
@@ -489,7 +489,7 @@
 			shellPath = /bin/sh;
 			shellScript = "\"${SRCROOT}/WrappTemplate/stamp-launcher-revision.sh\"\n";
 		};
-		E2D5E0132F01000000000001 /* Leave Test Fixtures Out */ = {
+		E2D5E0132F01000000000001 /* Leave Test Fixtures and Notes Out */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -499,14 +499,14 @@
 			);
 			inputPaths = (
 			);
-			name = "Leave Test Fixtures Out";
+			name = "Leave Test Fixtures and Notes Out";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# The saved games bundles keep for their tests (tests/fixtures/) are for\n# WrappPuppeteer, whose copy of Bundles keeps them: not for players.\nrm -rf \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Bundles\"/*/*/tests/fixtures\n";
+			shellScript = "# The saved games bundles keep for their tests (tests/fixtures/) are for\n# WrappPuppeteer, whose copy of Bundles keeps them: not for players.\nrm -rf \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Bundles\"/*/*/tests/fixtures\n# Bundles' and modules' notes (notes/) are for us, not for players.\nrm -rf \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Bundles\"/*/*/notes \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Modules\"/*/notes\n";
 		};
 		E2D5E0102F01000000000001 /* Stamp Sentry DSN */ = {
 			isa = PBXShellScriptBuildPhase;

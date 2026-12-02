@@ -260,8 +260,8 @@ The rules a host must keep, each learnt the hard way:
   below it. Wine itself keeps the display that went as its only monitor
   (`find_monitor_from_path Failed to find monitor` from then on) and falls
   back to a 1024x768 screen, which is where White Wolf's 1024x768 and Old
-  Clock's pointer held to the top left come from; that's for our Wine
-  builds to fix.
+  Clock's pointer held to the top left come from
+  ([a display unplugged](#a-display-unplugged)).
 - The player can put any window with a title bar in a fullscreen Space. One
   the program lets resize is given the screen's frame; one it doesn't (a
   game's fixed 640x480 window) keeps its size as the program sees it, and
@@ -510,6 +510,8 @@ AppKit's takes the title bar off).
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 | [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build, not out yet (`host-event-time`) | The host sends its times on Wine's ticks' clock |
+| [A display unplugged](#a-display-unplugged) | Every Wine (WineHQ's master too) | Our 11.23 build, not out yet | Nothing: a game whose display goes gets a 1024x768 screen until then |
+| [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Not fixed: undecided | Nothing yet |
 
 ### WMI deadlock
 
@@ -647,6 +649,50 @@ the game quit a second after it started (seen on our 11.22 builds,
 have no such file and run on Wine's own Direct3D. So their Steam stages run
 `DO wine.builtin-direct3d`, which sets Wine's own `d3d8`, `d3d9`,
 `d3d10core`, `d3d11` and `dxgi` first for the whole prefix.
+
+### A display unplugged
+
+Three faults meet a program whose display is unplugged, all fixed in our
+11.23 build (not out yet; checked on a local build, 2026-12-02):
+
+- `win32u-registry-open-link`: win32u's `reg_create_key` drops
+  `REG_OPTION_OPEN_LINK`, so the link `HKCC\…\Control\Video\{guid}\0000`
+  can't be pointed at another display and goes on naming the one that went
+  (`MonitorID0`). Win32 then has no monitor (`find_monitor_from_path Failed
+  to find monitor`) and falls back to a 1024x768 screen.
+- `win32u-emulated-mode-follows-display`: with `EmulateModeset`, win32u
+  keeps each display's emulated mode, position and size, as it was first
+  seen. A display that moves keeps its old place (an external one stayed at
+  2560,0 as the only, primary monitor), and one that changes size keeps its
+  old one: a MacBook's display, first seen at its full 1512x982 and then
+  reported below its notch at 1512x945, had every window scaled by 945/982.
+  Now a mode no program chose follows the display; one a program chose keeps
+  its size and takes the new position.
+- `winemac-screen-params-refresh`: as the display goes, `NSScreen` read off
+  the main thread still has it, after CoreGraphics no longer does; the Mac
+  driver looks again when AppKit posts its change.
+
+The window host has faults of its own there, fixed in it: see
+[a program's windows](#a-programs-windows-in-the-wrapps-own), on a Space
+whose display goes.
+
+### A mode bigger than the display
+
+When a Direct3D 9 game's device is lost (wined3d marks it so when the game
+loses focus while fullscreen, and Wine's own Mac driver reports a loss of
+focus as the game's display goes), the game resets it
+(`IDirect3DDevice9::Reset`) with the present parameters it chose at the
+start, its fullscreen mode included. A game that chose the desktop's
+resolution, started on a big display that's then unplugged, asks for a mode
+the display left can't show: Wine refuses it, as Windows would
+(`NtUserChangeDisplaySettings … returned -2`; `EnumDisplaySettings` lists
+only modes that fit), and a game with no fallback quits. Under the window
+host no loss of focus reaches it as its display goes, so it carries on with
+its picture cropped, and quits at its first loss of focus after. Windows
+tells a program its display changed (`WM_DISPLAYCHANGE`, a lost device),
+but nothing makes it pick a mode again. Whether Wine should accept the mode
+the display had before it changed and scale it down is undecided. Secrets
+Can Kill Remastered meets it (its bundle's notes).
 
 ### Cocoa's 5 s start
 

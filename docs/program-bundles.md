@@ -18,7 +18,15 @@ Bundles/
       manifest.yaml
       Wrappfile                how each edition is built (docs/wrappfile.md)
       assets/                  files the Wrappfile names: disc.iss, her-download.iss (allowed by allow-paths)
+      notes/                   what we've learnt about the program, for people: no build reads it
 ```
+
+A bundle's `notes/` keeps what's been found out about its program, so it's
+in one place with the rest of it: what a setting of the program's does, how
+it behaves when something changes under it, what was tried. It's left out
+of the app. What its module's other programs share goes in the module's
+`notes/` ([modules.md](modules.md#releases)), and what's true of an engine
+or a framework whichever program meets it, in `docs/`.
 
 ## The manifest
 

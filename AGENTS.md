@@ -184,6 +184,14 @@ Documentation is part of a change, not a follow-up to it.
   it's built it moves to `docs/historical-plans/` as any finished plan does.
 - In any files that are commited (unlike files such as this in the .local dir) you should never refer to details specific
 to the current user's setup such as file paths outside the source code repo or remote machines they may connect to for testing.
+- What's learnt about one program (what its settings do, how it behaves
+  when something changes under it, what was tried) goes in its bundle's
+  `notes/` (`Bundles/<namespace>/<program>/notes/`), so everything about it
+  is in one place; what a module's programs share, in the module's `notes/`
+  (`Modules/<name>/notes/`). No build reads either: a module's isn't part
+  of its release, and neither is in the app. What's true of an engine, a
+  framework or Windows whichever program meets it goes in `docs/`, linking
+  to the notes that found it.
 
 Reach for a doc when the material is one feature deep; reach for `AGENTS.md`
 when it applies across the repo. Link between them rather than repeating.

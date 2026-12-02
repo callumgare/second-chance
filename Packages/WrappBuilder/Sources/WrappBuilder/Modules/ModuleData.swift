@@ -403,8 +403,13 @@ public nonisolated struct ModuleReleases: Codable, Sendable, Equatable {
         public let description: String
     }
 
+    /// The folder of notes a module may keep for people (what we've learnt
+    /// about its programs), which isn't part of a release: no build reads
+    /// it, and editing it needs no new release.
+    public static let notesFolder = "notes"
+
     /// Every file's sha256 in `folder`, by its relative path, skipping
-    /// what Finder leaves behind.
+    /// what Finder leaves behind and the module's `notes` folder.
     static func hashes(in folder: URL) throws -> [String: String] {
         var hashes: [String: String] = [:]
         let base = folder.standardizedFileURL.path + "/"
@@ -412,6 +417,10 @@ public nonisolated struct ModuleReleases: Codable, Sendable, Equatable {
             return hashes
         }
         for case let file as URL in walk {
+            if walk.level == 1, file.lastPathComponent == notesFolder, file.hasDirectoryPath {
+                walk.skipDescendants()
+                continue
+            }
             guard (try file.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true,
                   file.lastPathComponent != ".DS_Store" else { continue }
             let path = String(file.standardizedFileURL.path.dropFirst(base.count))

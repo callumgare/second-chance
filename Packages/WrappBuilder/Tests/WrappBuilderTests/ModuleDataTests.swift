@@ -35,6 +35,21 @@ struct ModuleDataTests {
         #expect(throws: ModuleReleases.RecordError.self) { try releases.record(try #require(loader.module("demo"))) }
     }
 
+    @Test func aModulesNotesAreNotPartOfItsRelease() throws {
+        let (loader, folder) = try temporaryModule()
+        var releases = ModuleReleases()
+        try releases.record(try #require(loader.module("demo")))
+        let notes = folder.appendingPathComponent("notes/a-game")
+        try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+        try "What we found".write(to: notes.appendingPathComponent("screen-modes.md"), atomically: true, encoding: .utf8)
+        #expect(try releases.problems(with: try #require(loader.module("demo"))) == [])
+        // Only the folder at the top: one named notes deeper in is data.
+        let deeper = folder.appendingPathComponent("functions/notes")
+        try FileManager.default.createDirectory(at: deeper, withIntermediateDirectories: true)
+        try "data".write(to: deeper.appendingPathComponent("file.txt"), atomically: true, encoding: .utf8)
+        #expect(try releases.problems(with: try #require(loader.module("demo"))).first?.contains("functions/notes/file.txt") == true)
+    }
+
     @Test func aReleaseMayNotDropWhatAVersionHad() throws {
         let previous = ModuleReleases.Release(release: 1, versions: ["1"], functions: ["functions/patch"], data: ["patches.yaml"], files: [:])
         let next = ModuleReleases.Release(release: 2, versions: ["1"], functions: [], data: ["patches.yaml"], files: [:])
