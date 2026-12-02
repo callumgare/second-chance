@@ -432,6 +432,39 @@ different addresses). Her's Windows download hasn't been tried. Other Her
 games are likely to differ, as whole-program optimisation picks each build's
 calling conventions.
 
+### A game's screen mode
+
+`ini.yaml` turns each game's `WindowMode=0` into `WindowMode=2` (the games'
+"Widescreen (LCD)" setting). That setting decides the screen mode the game
+asks for, which matters when the display changes under it. Tried on Secrets
+Can Kill Remastered (2026-12-02), changing its `Secrets.INI` in the
+player's saves folder (`wine-documents`), which the game read:
+
+| `WindowMode` | What the game asks for |
+| --- | --- |
+| `0`, "Standard (CRT)", the game's own default | 800x600, or `ForceWidth` by `ForceHeight` when both are set (1024x768 tried) |
+| `1`, "Windowed" | no screen mode: a window of 800x600 |
+| `2`, "Widescreen (LCD)", ours | the desktop's resolution as the game starts; `ForceWidth` and `ForceHeight` are ignored |
+
+Wine scales whichever mode it is to the screen, so the picture fills it in
+each. In mode 2 it's drawn at the screen's own resolution (its 4:3 part
+1920x1440 on a 2560x1440 display), so it's sharpest; in mode 0 it's drawn
+at 800x600 and scaled up.
+
+Nothing makes the game pick again while it runs. When its Direct3D device
+is lost (wined3d marks it so when the game loses focus while fullscreen,
+and Wine's own Mac driver reports a loss of focus as the game's display
+goes), it resets the device with the mode it chose at the start. In
+mode 2, started on a 2560x1440 display that's then unplugged, that's
+2560x1440 on a 1512x945 laptop screen: Wine refuses a mode bigger than the
+display (`NtUserChangeDisplaySettings … returned -2`, after
+`d3d9_device_Reset` in a `+system,+d3d9` trace), as Windows would, and the
+game quits. With the window host it carries on through the unplug, as no
+loss of focus reaches it, its picture cropped, and quits at the first
+switch away and back. A mode 0 game asks again for 800x600 (or its forced
+size), which every Mac display offers; that's expected to survive an
+unplug, but hasn't been tried.
+
 ## Engine packages
 
 An engine module's version says what the engine is made from: its makers'
