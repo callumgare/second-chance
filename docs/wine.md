@@ -519,6 +519,7 @@ AppKit's takes the title bar off).
 | [Armadillo under Rosetta](#armadillo-under-rosetta) | Every Wine (Rosetta's) | Our builds (`rosetta-fs-addr32`, `rosetta-softice-probes`) | Big Fish runs on our builds |
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.23 build |
+| [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxvk` and `--wine.window-host=off` (Key Fairy Demo) |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 | [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build (`host-event-time`) | Programs run on 11.23; on 11.22 the host sends its times on Wine's ticks' clock |
@@ -661,6 +662,30 @@ the game quit a second after it started (seen on our 11.22 builds,
 have no such file and run on Wine's own Direct3D. So their Steam stages run
 `DO wine.builtin-direct3d`, which sets Wine's own `d3d8`, `d3d9`,
 `d3d10core`, `d3d11` and `dxgi` first for the whole prefix.
+
+### Direct3D 10 and 11
+
+Wine's own Direct3D (wined3d) offers at most feature level 9_3 on a Mac,
+whichever renderer it uses: through MoltenVK (its Vulkan renderer, the
+default for Direct3D 10 and 11) it lacks geometry shaders, pipeline
+statistics queries and cull distances, and through macOS's OpenGL 4.1
+`ARB_polygon_offset_clamp`; every level from 10_0 needs them
+(`adapter_vk.c`, `adapter_gl.c`). A program that asks for 10_0 or more
+can't make its device: `wined3d_select_feature_level None of the requested
+D3D feature levels is supported` (`+d3d11,+dxgi,warn+d3d`), and Unity
+2021's player, which asks for 11_1 down to 10_0, says "Failed to initialize
+graphics… DirectX 11" (Key Fairy Demo, on our 11.23 build, 2026-12-03).
+
+Gcenx's DXVK-macOS (1.10.3, a fork of DXVK made for MoltenVK) gets 11_0 where
+DXVK's own releases can't make a device at all ([above](#dxvk-in-a-programs-folder)):
+`DO wine.dxvk --into=<the program's folder>` puts its 64-bit `d3d11.dll` and
+`d3d10core.dll` beside the program. It draws through a Vulkan surface, which
+the window host doesn't carry yet (our builds' host takes GDI surfaces and
+OpenGL views, not the Metal layer MoltenVK presents to), so the program's
+window stays black in the wrapp's: its launch says `--wine.window-host=off`
+([wrappfile.md](wrappfile.md#the-launch-volumes-and-app)), keeping its
+windows Wine's own. Both go once our builds carry a Direct3D 11 of their own
+(DXMT) and the host carries Metal layers, which wine-mac-binaries plans.
 
 ### A display unplugged
 

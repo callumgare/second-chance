@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 42
+release: 43
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -51,7 +51,7 @@ data: ["routine-errors.yaml"]
 # with a comment saying why it needs it.
 retired: ["prefix.yaml", "functions/keep-thread-handles", "functions/skip-synth-playout"]
 stages: ["stages/prefix", "stages/update"]  # FROM --module=wine@<version> prefix
-functions: ["functions/builtin-direct3d", "functions/cnc-ddraw", "functions/prefix-settings"]  # DO wine.cnc-ddraw
+functions: ["functions/builtin-direct3d", "functions/cnc-ddraw", "functions/dxvk", "functions/prefix-settings"]  # DO wine.cnc-ddraw
 assets: ["scenarios/starts-and-quits.yaml"]   # WrappPuppeteer's: a program with no menu, started and quit
 updates:
   # A wrapp whose prefix was set up by another prefix stage gets this
@@ -127,8 +127,10 @@ build:
     # on C: (split by ;) removed before every launch, for a program whose
     # leftovers stop its next start, and picture (800x600), the size of
     # the picture a program draws centred in a window covering the screen:
-    # its pointer held to it in fullscreen, a window of its shape out of it.
-    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, quit-key: value, quit-confirm-key: value, close-key: value, fullscreen-setting: value, display-mode: value, clear: value, picture: value }
+    # its pointer held to it in fullscreen, a window of its shape out of it,
+    # and window-host=off, the program's windows Wine's own rather than the
+    # wrapp's, for one the wrapp's window host can't show (Vulkan, DXVK).
+    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, window-host: value, quit-key: value, quit-confirm-key: value, close-key: value, fullscreen-setting: value, display-mode: value, clear: value, picture: value }
     # A build step's program's session, as a launch's: display-mode, for an
     # installer that checks the screen as its program does.
     RUN: { display-mode: value }

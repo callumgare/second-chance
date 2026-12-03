@@ -1081,6 +1081,10 @@ public nonisolated struct BuildPlanner {
                 if let window = options["wine.window"], !["fullscreen", "windowed"].contains(window) {
                     throw PlanError(description: "\(origin): --wine.window=\(window): it's fullscreen or windowed, or left out for what the program asks for")
                 }
+                if let host = options["wine.window-host"], host != "off" {
+                    throw PlanError(description: "\(origin): --wine.window-host=\(host): it's off (the program's windows stay Wine's own), "
+                                    + "or left out for the wrapp's own whenever its Wine can")
+                }
                 try checkScreenOptions(options, origin: origin)
                 if options["wine.quit-confirm-key"] != nil, options["wine.quit-key"] == nil {
                     throw PlanError(description: "\(origin): --wine.quit-confirm-key is pressed on a second Quit after --wine.quit-key's: name the quit key too")

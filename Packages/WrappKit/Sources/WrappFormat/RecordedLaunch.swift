@@ -205,6 +205,11 @@ nonisolated public struct RecordedLaunch: Codable, Sendable, Equatable {
     /// (decision 27 of the builders plan).
     public var keepsWindowed: Bool { options["wine.window"] == "windowed" }
 
+    /// `--wine.window-host=off`: a Wine program's windows stay Wine's own,
+    /// not the wrapp's, for one the window host can't show: a program that
+    /// draws through Vulkan (DXVK) shows nothing in it yet (docs/wine.md).
+    public var keepsWineWindows: Bool { options["wine.window-host"] == "off" }
+
     /// `--wine.window=fullscreen`: a Wine program's window is made
     /// fullscreen whether or not it asks to be.
     public var forcesFullscreen: Bool { options["wine.window"] == "fullscreen" }

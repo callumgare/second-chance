@@ -479,6 +479,11 @@ app keeps no Wine.
   DirectDraw game setting a display mode) and stays a window otherwise. Any
   other value is refused when planning. ScummVM and DOSBox games are always
   fullscreen.
+- **`--wine.window-host=off`** keeps the program's windows Wine's own
+  rather than the wrapp's, for a program the window host can't show yet: one
+  drawing through Vulkan, as DXVK does, is black in it
+  ([wine.md](wine.md#direct3d-10-and-11)). Left out, they're the wrapp's
+  whenever the program's Wine can. Any other value is refused when planning.
 - **`--wine.picture=<width>x<height>`** says the size of the picture a
   program draws centred in a window that covers the screen: a game in
   Wine's emulated display mode, or one that scales itself (`800x600` for

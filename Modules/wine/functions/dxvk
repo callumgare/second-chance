@@ -1,0 +1,25 @@
+# DO wine.dxvk --into=<the folder of the program, on C:>
+#
+# DXVK-macOS's Direct3D 10 and 11 beside a 64-bit program, which Wine loads
+# before its own. Wine's own Direct3D (wined3d) offers at most feature level
+# 9_3 on a Mac: through MoltenVK it lacks geometry shaders, pipeline
+# statistics and cull distances, and through macOS's OpenGL 4.1
+# polygon offset clamping, which every level from 10_0 needs. A program that
+# asks for 10_0 or more fails to make its device: Unity 2021's player says
+# "Failed to initialize graphics… DirectX 11" (Key Fairy Demo, 2026-12). DXVK
+# gives 11_0 through MoltenVK. Its window draws only where the program's
+# windows stay Wine's own (LAUNCH --wine.window-host=off), as the wrapp's
+# window host doesn't carry a Vulkan surface yet (docs/wine.md).
+#
+# Gcenx's DXVK-macOS build, from its makers' releases, pinned by its hash.
+# What would replace it: a Direct3D 11 our Wine builds carry (DXMT), or the
+# window host and wined3d growing what it lacks.
+FUNCTION dxvk
+  INPUT into
+  RUN --mount=type=fetch,url=https://github.com/Gcenx/DXVK-macOS/releases/download/v1.10.3-20230507-repack/dxvk-macOS-async-v1.10.3-20230507-repack.tar.gz,sha256=acd1520ad105d8ef124a09c8e11a259a5dc8bdc565ad18e0e52693f9807b2477,target=/dxvk.tar.gz \
+      into="${input.into}"; \
+      dir="SharedSupport/prefix/drive_c/$${into#C:/}"; \
+      tar -xzf dxvk.tar.gz -C "$dir" --strip-components=2 \
+      dxvk-macOS-async-v1.10.3-20230507-repack/x64/d3d11.dll \
+      dxvk-macOS-async-v1.10.3-20230507-repack/x64/d3d10core.dll
+END

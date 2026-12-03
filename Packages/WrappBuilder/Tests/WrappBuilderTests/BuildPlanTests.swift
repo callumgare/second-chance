@@ -224,6 +224,21 @@ struct BuildPlanTests {
         }
     }
 
+    @Test("--wine.window-host=off is recorded, so the program's windows stay Wine's own; anything else is refused when planning")
+    func windowHost() throws {
+        func plan(_ options: String) throws -> BuildPlan {
+            let (planner, _, bundle) = try planner("""
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
+            LAUNCH --wine.graphics=direct-3d \(options) C:/Game/Game.exe
+            """)
+            return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
+                                    conditions: BuildConditions(arch: "arm64", macos: 15))
+        }
+        #expect(try plan("--wine.window-host=off").launch?.keepsWineWindows == true)
+        #expect(try plan("").launch?.keepsWineWindows == false)
+        #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.window-host=on") }
+    }
+
     @Test("A RUN takes --wine.display-mode for its program's session, checked as a launch's is")
     func runScreenOptions() throws {
         func plan(_ options: String) throws -> BuildPlan {
