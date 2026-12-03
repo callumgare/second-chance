@@ -35,6 +35,10 @@ nonisolated public struct WrappLayout: Sendable, Hashable {
     public var dosbox: URL { app.appendingPathComponent("Contents/MacOS/dosbox") }
     /// The bundled Wine, for a game it runs.
     public var wine: URL { app.appendingPathComponent("Contents/SharedSupport/wine") }
+    /// DXMT's Direct3D 10 and 11, laid out as Wine's own DLLs are, in an app
+    /// whose build put it there (`DO wine.dxmt`): its Wine loads them from
+    /// here (`WINEDLLPATH_DXMT`).
+    public var dxmt: URL { app.appendingPathComponent("Contents/SharedSupport/dxmt") }
     /// The Wine prefix the game is installed in.
     public var prefix: URL { app.appendingPathComponent("Contents/SharedSupport/prefix") }
     /// The prefix's C: drive.

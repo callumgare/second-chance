@@ -94,9 +94,11 @@ as part of the engine, and the ROM is the person's, asked for once and kept
   host carries Vulkan surfaces (Key Fairy Demo, 2026-12;
   `docs/wine.md#direct3d-10-and-11`). wined3d alone stops at 9_3 on a Mac.
   DXVK's own releases can't make a device on MoltenVK.
-- **DXMT / D3DMetal**: D3D10–12 through Metal; not in the wine module (our
-  builds load a user-supplied one), and D3DMetal can't be redistributed.
-  D3D12 is out of reach for now: say so.
+- **DXMT** (0.80, MIT): Direct3D 10 and 11 through Metal, `DO wine.dxmt`
+  (into the app, found through `WINEDLLPATH_DXMT`, never beside the exe),
+  with `--wine.window-host=off`. Try it first: Key Fairy Demo ran on it with
+  less GPU time and memory than on DXVK-macOS. **D3DMetal** can't be
+  redistributed. D3D12 is out of reach for now: say so.
 - **dgVoodoo2** needs D3D11 underneath: not a Mac route.
 - **Glide** games need a Glide wrapper (nGlide/dgVoodoo): usually not a
   Mac route; look for a D3D or software renderer option in the game.

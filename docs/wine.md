@@ -519,7 +519,7 @@ AppKit's takes the title bar off).
 | [Armadillo under Rosetta](#armadillo-under-rosetta) | Every Wine (Rosetta's) | Our builds (`rosetta-fs-addr32`, `rosetta-softice-probes`) | Big Fish runs on our builds |
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.23 build |
-| [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxvk` and `--wine.window-host=off` (Key Fairy Demo) |
+| [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxmt` (or `wine.dxvk`) and `--wine.window-host=off` (Key Fairy Demo) |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 | [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build (`host-event-time`) | Programs run on 11.23; on 11.22 the host sends its times on Wine's ticks' clock |
@@ -676,7 +676,19 @@ D3D feature levels is supported` (`+d3d11,+dxgi,warn+d3d`), and Unity
 2021's player, which asks for 11_1 down to 10_0, says "Failed to initialize
 graphics… DirectX 11" (Key Fairy Demo, on our 11.23 build, 2026-12-03).
 
-Gcenx's DXVK-macOS (1.10.3, a fork of DXVK made for MoltenVK) gets 11_0 where
+DXMT (3Shain's, 0.80) gets 11_0 through Metal: `DO wine.dxmt` puts its
+release in the app's `SharedSupport/dxmt/`, laid out as Wine's own DLLs are,
+and the app's Wine sets `WINEDLLPATH_DXMT` to it whenever it's there
+(`Wine.dxmtVariables`). Our builds look up the names their stubs hold in
+system32 (`d3d11`, `d3d10core`, `dxgi`, `winemetal`) on that path first
+(wine-mac-binaries' `renderer-dll-paths`, `winemetal-stub`). Beside the
+program its DLLs don't work: without an override Wine loads its own, and
+with one `winemetal.dll` loses its Unix half, `winemetal.so`. 0.80 is its
+last MIT release; later ones are LGPL. For Key Fairy Demo it took about
+1.2 ms of GPU time a frame and 1.1 GB, where DXVK-macOS took 3.0 ms and
+1.5 GB (Metal HUD, 2026-12-03), so the bundle uses it.
+
+Gcenx's DXVK-macOS (1.10.3, a fork of DXVK made for MoltenVK) gets 11_0 too, where
 DXVK's own releases can't make a device at all ([above](#dxvk-in-a-programs-folder)):
 `DO wine.dxvk --into=<the program's folder>` puts its 64-bit `d3d11.dll` and
 `d3d10core.dll` beside the program. It draws through a Vulkan surface, which

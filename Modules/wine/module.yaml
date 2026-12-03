@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 43
+release: 44
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -51,7 +51,7 @@ data: ["routine-errors.yaml"]
 # with a comment saying why it needs it.
 retired: ["prefix.yaml", "functions/keep-thread-handles", "functions/skip-synth-playout"]
 stages: ["stages/prefix", "stages/update"]  # FROM --module=wine@<version> prefix
-functions: ["functions/builtin-direct3d", "functions/cnc-ddraw", "functions/dxvk", "functions/prefix-settings"]  # DO wine.cnc-ddraw
+functions: ["functions/builtin-direct3d", "functions/cnc-ddraw", "functions/dxmt", "functions/dxvk", "functions/prefix-settings"]  # DO wine.cnc-ddraw
 assets: ["scenarios/starts-and-quits.yaml"]   # WrappPuppeteer's: a program with no menu, started and quit
 updates:
   # A wrapp whose prefix was set up by another prefix stage gets this

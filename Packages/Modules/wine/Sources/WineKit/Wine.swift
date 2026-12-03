@@ -20,6 +20,7 @@ private nonisolated let wineLogger = Logger(label: "au.gare.callum.second-chance
 /// A wrapp's Wine and the prefix it runs in.
 nonisolated public struct Wine: Sendable {
     let wineDir: URL
+    let dxmtDir: URL
     let binDir: URL
     public let prefix: URL
     let frameworksDir: URL
@@ -60,6 +61,7 @@ nonisolated public struct Wine: Sendable {
     public init(wrapp: URL, prefix: URL? = nil, engineHas: Set<String>? = nil) {
         let layout = WrappLayout(app: wrapp)
         self.wineDir = layout.wine
+        self.dxmtDir = layout.dxmt
         self.binDir = wineDir.appendingPathComponent("bin")
         self.prefix = prefix ?? layout.prefix
         self.frameworksDir = layout.frameworks
@@ -101,6 +103,16 @@ nonisolated public struct Wine: Sendable {
         let helpers = frameworksDir.appendingPathComponent(Self.helpersName)
         guard FileManager.default.fileExists(atPath: helpers.path) else { return [:] }
         return ["WINEMAC_PLUGINS": helpers.path]
+    }
+
+    /// DXMT's folder, for an app that carries it (`DO wine.dxmt`): our Wine
+    /// builds look up the names their stubs hold in system32 (d3d11,
+    /// d3d10core, dxgi, winemetal) in `WINEDLLPATH_DXMT` first, so DXMT's
+    /// DLLs and its winemetal.so are loaded as Wine's own. Beside the program
+    /// they aren't: winemetal loses its Unix half (docs/wine.md#direct3d-10-and-11).
+    var dxmtVariables: [String: String] {
+        guard FileManager.default.fileExists(atPath: dxmtDir.appendingPathComponent("x86_64-windows").path) else { return [:] }
+        return ["WINEDLLPATH_DXMT": dxmtDir.path]
     }
 
     /// The variables Second Chance sets for Wine, and only those.
@@ -167,6 +179,7 @@ nonisolated public struct Wine: Sendable {
             .merging(Self.keepsProgramsInBackground.load(ordering: .relaxed)
                      ? ["WINEMAC_ACTIVATION_POLICY": "accessory"] : [:]) { $1 }
             .merging(pluginVariables) { $1 }
+            .merging(dxmtVariables) { $1 }
             .merging(sessionVariables) { ours, _ in ours }
     }
 

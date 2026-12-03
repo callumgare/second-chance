@@ -1,0 +1,24 @@
+# DO wine.dxmt
+#
+# DXMT's Direct3D 10 and 11, which draw through Metal, in the app, for a
+# program that needs feature level 10_0 or more: Wine's own Direct3D gives at
+# most 9_3 on a Mac (docs/wine.md#direct3d-10-and-11). It goes in
+# SharedSupport/dxmt/, laid out as Wine's own DLLs are, and the app's Wine
+# looks it up there (WINEDLLPATH_DXMT, which our builds read, their stubs in
+# system32 holding the names), never beside the program: there winemetal
+# loses its Unix half. Its window draws only where the program's windows stay
+# Wine's own (LAUNCH --wine.window-host=off): the window host doesn't carry a
+# Metal layer yet.
+#
+# 3Shain's DXMT 0.80, from its makers' release, pinned by its hash: the last
+# MIT release (later ones are LGPL), whose licence the release leaves out, so
+# it's fetched from the same tag and kept beside it. Key Fairy Demo ran on it
+# at 11_0, with less GPU time and memory than DXVK-macOS (2026-12). What would
+# replace it: our Wine builds carrying a Direct3D 11 of their own.
+FUNCTION dxmt
+  RUN --mount=type=fetch,url=https://github.com/3Shain/dxmt/releases/download/v0.80/dxmt-v0.80-builtin.tar.gz,sha256=8f260e36b5739e68f3bad613381441385c4dc7b85b78ba8de653d5a6a264529d,target=/dxmt.tar.gz \
+      --mount=type=fetch,url=https://raw.githubusercontent.com/3Shain/dxmt/v0.80/LICENSE,sha256=6b928413c6308c106f3e0080bd94b6427b56d587d400fd40e6cbfbab7d9c4ae1,target=/dxmt-licence \
+      mkdir -p SharedSupport/dxmt && \
+      tar -xzf dxmt.tar.gz -C SharedSupport/dxmt --strip-components=1 && \
+      cp dxmt-licence SharedSupport/dxmt/LICENSE
+END
