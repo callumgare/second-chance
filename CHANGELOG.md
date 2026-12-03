@@ -2,6 +2,79 @@
 
 All notable changes to Second Chance.
 
+## 2.0.0 — 2026-12-03
+
+### New
+
+- Releases are now offically signed so no annoying prompt when you first run 🎉
+- Add a Window menu for your game's windows. Minimise, Zoom and Enter Full Screen work from the menu, and Control+Command+F takes a game in and out of fullscreen like other Mac apps.
+- Show a game's windows as its own app windows, with a title bar and a red close button. The close button asks "Quit?" first, since games save from their own menus.
+- Add a fullscreen button for games with a fixed-size window. The picture is scaled to fit the screen with black bars around it.
+- Support typing with Mac input methods, such as Japanese, in game windows.
+- Build a game from a Big Fish Games purchase. Choose Big Fish Games as the source on the welcome screen.
+
+### Improved
+
+- Run every game on a newer, signed version of the Mac Windows compatibility layer. The first start of a game may ask again for permissions such as the microphone.
+- Ask questions during a build in the main window instead of pop-up alerts. This covers disc 2, which game to get from a store, and how a free Steam game should start.
+- Keep the done screen open when you press Play Now, with a spinner until the game starts.
+- Show Play Now and Show in Finder as soon as the game is saved.
+- Say more clearly what the build is doing between steps.
+- Make the Nancy Drew games' fullscreen behave better when you unplug or switch displays, including on a laptop.
+- Keep the pointer where it should be in fullscreen. It is free over the menu bar, title bar and Dock, and works with a drawing tablet.
+- Let you copy and paste in Steam's sign-in window.
+- Keep your Steam and Big Fish sign-ins between builds and add Sign Out menu items.
+- Build a game's app faster when its install was already done once before.
+- Say when a game's app chosen for update is already up to date.
+- Add a clearer message when a build step fails, instead of blaming Second Chance's instructions.
+
+### Fixed
+
+- Fix the window freezing for a while after choosing Steam and clicking Continue.
+- Fix Waverly Academy getting slower the longer it was played.
+- Fix games not accepting clicks after you switched back to them, including on a Mac that had slept.
+- Fix a fullscreen game showing a blurred picture or the wrong size after a display was unplugged.
+- Fix Secrets Can Kill Remastered going to the Dock every time you switched to another app.
+- Fix Secrets Can Kill Remastered quitting after a display was unplugged.
+- Fix White Wolf's picture looking washed out, and its saves not loading at one puzzle.
+- Fix the Direct3D games' subtitles hanging White Wolf at a puzzle.
+- Fix a game's picture appearing in a corner, or at the wrong size, when it went in or out of fullscreen.
+- Fix some games not opening a window when started from Steam.
+- Fix Steam sessions staying open after the game quit.
+- Fix Her Interactive's Steam editions of some games quitting at once.
+- Fix a build of Warnings at Waverly Academy failing from its disc.
+- Fix some disc builds failing because a file on the disc couldn't be read.
+- Fix a disc image that was already in use by another build failing a build.
+- Fix rebuilding a disc game over its existing app failing to save.
+- Fix a build waiting for ever on a program left running by an installer.
+- Fix the Big Fish Game Manager's account being left in the game's app.
+- Fix Big Fish trials that sometimes hung when starting.
+- Fix Big Fish games getting stuck in a window with no working menu.
+- Fix a game's saved picture settings being lost when its window lost focus to another app.
+- Fix a white or grey strip at the edge of some games' pictures on large displays.
+- Fix the first click being ignored in some Nancy Drew games after another app's window appeared.
+- Fix a crash dialog from the compatibility layer holding up builds.
+- Fix a game quitting by itself being reported as a clean quit.
+- Fix some clean quits being reported as failures when a game logged routine errors.
+
+<details>
+<summary>Behind the scenes</summary>
+
+- The window host is a new feature: Wine's Mac driver can now show a program's windows as windows of the wrapp itself, through a Mach service, with its own pointer rules, fullscreen Spaces, scaled pictures, input-method support, puppet control and Quit handling. Many fixes above come from tuning it, and end-to-end pointer checks (Tools/pointer-checks) cover it.
+- Every program moved from Sikarugir's Wine 10 and Gcenx's builds to wine-mac-builds' signed and notarized 11.22, then 11.23 build 1, with Second Chance's fixes inside Wine itself. The in-process helpers load as the driver's plugins, and the workarounds older Wines needed (Cocoa start wait, screen depth helper, Rosetta fault fix, DirectMusic patch) were removed. Engine versions now say what they have (`has:`) and the wrapp acts on it.
+- Builds now go through one runner: each stage is built in its own tree, every step is keyed and cached as a layer, stores replaced volumes, signals watch steps while they run, and Steam, Big Fish, disc and Her downloads all build this way. Modules declare their instructions in module.yaml, can bring their own sandboxed program, and wrapp-builder checks, plans and formats Wrappfiles. A RUN no module claims is now a sandboxed shell command.
+- Added a Basilisk II module for classic 68k Mac programs, a DOSBox module, and a Big Fish module. ScummVM moved to 2026.4.0 and keeps every data file, with SCUMMVM.KEEP-DATA to slim an app.
+- Icon Lab, a tool for designing program icons, was built as a package with a web page and added to the Debug menu. ProgramImages and icon-extract find every image in a program, installer, disc or wrapp, reading PE/NE resources, classic Mac resource forks and HFS volumes. Icon Lab's many commits cover layers, masks, effects, pins, search merging and activity lanes.
+- sc was reworked: it now runs only where it started, and a new ./run-in tool runs it in Screen Slots slots, on a person's own screen or in a tart VM, with sharded integration runs. Test sessions, the screen lease and --on were removed. Also added: sc puppet (drive a game by hand, record, replay, OCR, audio), sc worktree, sc store, runtime copies, --bundle, --launcher, and release --pre for pre-releases.
+- Release tooling now signs with the Developer ID, notarizes, staples and checks Gatekeeper before zipping, and prints the published release's link. Engine download checks send each source's headers and name failures.
+- Failure reports now keep only the parts of a path that aren't the person's, replacing the rest with numbered placeholders. A drive-letter failure now reports which step failed, and repeated log lines are logged three times and then counted.
+- Added play-from-save integration tests for nearly every Nancy Drew game, plus scenarios in stages, tiers and fixtures, a puppet protocol package shared by WrappPuppeteer and sc, and screen recordings of failed runs with annotated chapters and captions.
+- Fixed hangs and races in tests and tools: Vision text recognition and Icon Lab analysis moved off Swift concurrency's thread pool, which hung 3-core CI runners; RPCConnection no longer slows with each message or waits on other connections; Process.output returns at exit instead of waiting for pipes; module programs answer an early hello and deliver events in order.
+- Fixed builds with Xcode 26's compiler, Xcode 26.6 and Xcode 27, and SwiftPM's newer resource bundle layout. Bundles' test fixtures are left out of the app's copy of Bundles, and loading a bundle no longer reads its tests.
+- Documentation: added docs/wine.md with faults found per Wine version, notes/ folders for bundles and modules, plans for the window host, pointer fixes, sc on Screen Slots and Wine fixes in our builds, and the Ingenious port, among others.
+
+</details>
+
 ## 2.0.0-beta.2 — 2026-11-17
 
 ### New
