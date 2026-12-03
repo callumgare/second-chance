@@ -1,5 +1,6 @@
 # Key Fairy: a Unity game, installed by Steam, which starts it.
 INPUT game
+INPUT launch-mode
 CONST install-dir = "C:/Program Files (x86)/Key Fairy"
 CONST program = "${const.install-dir}/Key Fairy/Key Fairy.exe"
 CONST saves-dir = "C:/users/crossover/AppData/LocalLow/Owl Machine/Key Fairy"
@@ -16,7 +17,15 @@ DO steam.install --game=${input.game} --into=${const.install-dir}
 DO wine.dxmt
 # Its saves and settings (save.fairy, saveSettings.fairy): the whole folder, which the game makes when it first runs
 LAUNCH --mount=type=store,source=saves,target=${const.saves-dir}/
-LAUNCH --wine.graphics=direct-3d --wine.window-host=off --steam.exe=${const.program} steam://rungameid/${input.game.app-id}
+IF ${input.launch-mode} = "direct"
+  # Steam taken away, and the game started by Wine
+  STEAM.REMOVE
+  LAUNCH --wine.graphics=direct-3d --wine.window-host=off ${const.program}
+ELSE
+  # Started by Steam, or by Wine when that fails
+  LAUNCH --wine.graphics=direct-3d --wine.window-host=off --steam.exe=${const.program} \
+      --fallback=${const.program} steam://rungameid/${input.game.app-id}
+END
 # Its icon, made in Icon Lab from the game's own art (assets/key-fairy.icon,
 # compiled by `sc generate`); key-fairy-2, its title's eye, is the other
 # design kept. The demo's have a Demo label over them.
