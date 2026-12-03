@@ -16,7 +16,11 @@
 //    painting of a new window goes through the window's surface image
 //    instead, so the first flushBuffer is the game's. cnc-ddraw presents from
 //    a timer whether the game has drawn or not, so the wrapp only reads this
-//    line for a Direct3D game.
+//    line for a Direct3D game. A game drawing through Vulkan (DXVK, or
+//    wined3d's Vulkan renderer) presents through MoltenVK instead, which
+//    takes a drawable from the view's CAMetalLayer for each frame it shows:
+//    -[CAMetalLayer nextDrawable], which nothing else in a Wine process
+//    calls, so the first is the game's first frame.
 //  - A quit request. ⌘Q in the game, Quit from its Dock menu, and logging out
 //    all reach the game's process as -[WineApplicationController
 //    applicationShouldTerminate:], which Wine passes on to the game's windows.
@@ -61,6 +65,18 @@ static void reportingFlushBuffer(id self, SEL _cmd) {
     if (!atomic_exchange(&gFrameReported, true)) {
         helperReport("QuitWatch", "notice", "first frame on screen");
     }
+}
+
+// MARK: - CAMetalLayer
+
+static IMP gMetalNextDrawable;
+
+static id reportingNextDrawable(id self, SEL _cmd) {
+    id drawable = ((id (*)(id, SEL))gMetalNextDrawable)(self, _cmd);
+    if (drawable && !atomic_exchange(&gFrameReported, true)) {
+        helperReport("QuitWatch", "notice", "first frame on screen");
+    }
+    return drawable;
 }
 
 // MARK: - WineApplicationController
@@ -245,6 +261,7 @@ static void quitWatchInit(void) {
         return;
     }
     gWineFlushBuffer = replaceOwnMethod(NSClassFromString(@"WineOpenGLContext"), @selector(flushBuffer), (IMP)reportingFlushBuffer);
+    gMetalNextDrawable = replaceOwnMethod(NSClassFromString(@"CAMetalLayer"), @selector(nextDrawable), (IMP)reportingNextDrawable);
     gWineShouldTerminate = replaceOwnMethod(NSClassFromString(@"WineApplicationController"),
                                             @selector(applicationShouldTerminate:), (IMP)reportingShouldTerminate);
     if (getenv("QUIT_KEY") && *getenv("QUIT_KEY")) {

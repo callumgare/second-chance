@@ -898,7 +898,12 @@ format](#how-they-get-into-the-game-process)) when each of these first happens:
   driver draws Direct3D through an OpenGL context, and a frame reaches the
   screen only when the game presents one: `wglSwapBuffers` ends there. Wine's
   own painting of a new window goes through the window's surface image
-  instead, so the first call is the game's.
+  instead, so the first call is the game's. Or from `-[CAMetalLayer
+  nextDrawable]`, for a game drawing through Vulkan (DXVK, or wined3d's
+  Vulkan renderer): MoltenVK takes a drawable from the view's Metal layer for
+  each frame it presents, and nothing else in a Wine process does. Without
+  it, Key Fairy Demo (DXVK) quitting from its menu was reported as quitting
+  before it drew anything.
 - `quit requested`, from `-[WineApplicationController applicationShouldTerminate:]`,
   which ⌘Q in the game, Quit from its Dock menu and a logout all reach. These go
   to the game's process, not the wrapp, so the wrapp can't see them itself.

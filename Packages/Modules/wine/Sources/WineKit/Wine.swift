@@ -154,8 +154,11 @@ nonisolated public struct Wine: Sendable {
             "WINEDLLOVERRIDES": "winemenubuilder.exe=d",
             "MVK_CONFIG_RESUME_LOST_DEVICE": "1",
             // MoltenVK logs at info by default: ~160 lines of extension and
-            // GPU listings per launch. Warnings and errors still come through.
-            "MVK_CONFIG_LOG_LEVEL": "2",
+            // GPU listings per launch. Its warnings say nothing is wrong
+            // either: DXVK growing its descriptor pools set off "VkDescriptorPool
+            // exhausted" thousands of times a second (Key Fairy Demo), the
+            // wrapp spending half a core logging them. Errors still come through.
+            "MVK_CONFIG_LOG_LEVEL": "1",
             "MVK_CONFIG_FULL_IMAGE_VIEW_SWIZZLE": "1",
             "MTL_HUD_ENABLED": "0",
             "MVK_CONFIG_FAST_MATH_ENABLED": "0",
