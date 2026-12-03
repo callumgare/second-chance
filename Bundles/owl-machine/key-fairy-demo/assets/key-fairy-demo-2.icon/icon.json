@@ -16,6 +16,24 @@
     {
       "layers" : [
         {
+          "image-name" : "f20c6378-cd60-4296-b385-0f98c728497a.png",
+          "name" : "demo-label"
+        }
+      ],
+      "lighting" : "combined",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    },
+    {
+      "layers" : [
+        {
           "image-name" : "610d0513-2281-40ae-b194-0bea76b0ad6e.png",
           "name" : "610d0513-2281-40ae-b194-0bea76b0ad6e"
         }
@@ -23,7 +41,7 @@
       "lighting" : "individual",
       "shadow" : {
         "kind" : "neutral",
-        "opacity" : 0.34999999999999998
+        "opacity" : 0.35
       },
       "specular" : true,
       "translucency" : {
