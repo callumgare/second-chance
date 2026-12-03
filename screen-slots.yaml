@@ -22,6 +22,7 @@ outputs:
   - DerivedData/sc-logs/
 env:
   - SECOND_CHANCE_MUTE
+  - SECOND_CHANCE_SHOW_UI                     # run-in sets it for a slot: a build there shows its window
   - SECOND_CHANCE_WINEDEBUG
   - SC_HERE
   - SC_RUNTIME_BUILD

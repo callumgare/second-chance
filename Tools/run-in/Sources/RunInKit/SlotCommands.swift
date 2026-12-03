@@ -159,6 +159,7 @@ enum SlotRun {
             if !arguments.contains("--here") { arguments.append("--here") }
         } else {
             environment.merge(SCNeeds.of(arguments).variables) { _, new in new }
+            showWindows(in: &environment)
             let home = "/Users/\(slot.user)"
             let carry = BundleCarry.plan(arguments, repoRoot: RunIn.repoRoot, slotHome: home)
             for bundle in carry.carried {
@@ -170,6 +171,17 @@ enum SlotRun {
         VMLaunchCommand.say("Running in \(address): ./sc \(arguments.joined(separator: " "))")
         let workspace = ownScreen ? ["--workspace", "checkout"] : []
         return try slots.foreground(["run", address] + workspace + ["--", "./sc"] + arguments, environment: environment)
+    }
+
+    /// What tells a headless build to show Second Chance's window
+    /// (CLIBuilder), as `sc --debug show-ui` does.
+    static let showUISetting = "SECOND_CHANCE_SHOW_UI"
+
+    /// A slot is a screen nobody works at, so a build there shows its window,
+    /// as a person building would see it, for whoever watches the slot. A
+    /// setting already made (`SECOND_CHANCE_SHOW_UI=0` hides it) is kept.
+    static func showWindows(in environment: inout [String: String]) {
+        if environment[showUISetting] == nil { environment[showUISetting] = "1" }
     }
 
     /// Claim, then decode which slot it gave.

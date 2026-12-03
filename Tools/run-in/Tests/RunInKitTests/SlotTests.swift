@@ -75,6 +75,16 @@ struct SlotTests {
         #expect(variables["SC_RUNTIME_ENV"] == environment)
     }
 
+    @Test("A slot's run shows a build's window unless told not to")
+    func showsWindows() {
+        var unset: [String: String] = [:]
+        SlotRun.showWindows(in: &unset)
+        #expect(unset["SECOND_CHANCE_SHOW_UI"] == "1")
+        var hidden = ["SECOND_CHANCE_SHOW_UI": "0"]
+        SlotRun.showWindows(in: &hidden)
+        #expect(hidden["SECOND_CHANCE_SHOW_UI"] == "0")
+    }
+
     @Test("A --bundle outside Bundles/ is carried into the slot's home; one in Bundles/ goes with the copy")
     func bundles() {
         let root = URL(fileURLWithPath: "/repo")
