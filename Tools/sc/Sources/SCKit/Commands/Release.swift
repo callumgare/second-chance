@@ -256,6 +256,7 @@ private struct Release {
         try await checkEngineSources()
         // Found out now rather than after the tests and the build.
         let developerID = build && !dryRun ? try await checkDistribution() : nil
+        let sentry = build && !dryRun && !buildOnly ? try await checkSentryUpload() : nil
 
         // Asked now, while someone is here to answer: the tests, build and
         // symbols upload take long enough that they may have walked away,
@@ -399,7 +400,7 @@ private struct Release {
         let screenshots = isPrerelease ? [] : try await retakeReadmeScreenshots(app: app, rollback: rollback)
 
         // 7. Debug symbols, so crash reports from this version can be read.
-        try await uploadDebugSymbols()
+        if let sentry { try await uploadDebugSymbols(to: sentry) }
 
         // 8. The update feed. Sparkle in the installed apps reads it from the
         // latest GitHub release and only installs what this key signed.
@@ -541,15 +542,20 @@ private struct Release {
         }
     }
 
-    /// Upload the Release build's debug symbols to Sentry, and keep a zip of
-    /// them beside the release. A crash report from this version is
-    /// unreadable without them, and the next build overwrites them, so a
-    /// failure stops the release here, before anything is published.
-    private func uploadDebugSymbols() async throws {
-        let symbols = ["Second Chance.app.dSYM", "WrappTemplate.app.dSYM"].map { repo.releaseProducts.appendingPathComponent($0) }
-        for dSYM in symbols where !FileManager.default.fileExists(atPath: dSYM.path) {
-            throw SCError("The Release build left no \(repo.display(dSYM)).")
-        }
+    /// Where the debug symbols go, and the sign-in that lets them.
+    struct SentryUpload {
+        let cli: String
+        let org: String
+        let project: String
+        /// The token from the login keychain; nil when sentry-cli's own
+        /// sign-in (`sentry-cli login`, kept in `~/.sentryclirc`) is used.
+        let token: String?
+    }
+
+    /// Everything the debug symbols' upload needs, checked before the tests
+    /// and the build rather than after them. A missing sign-in is asked
+    /// about: sign in, then try again, or stop.
+    private func checkSentryUpload() async throws -> SentryUpload {
         guard let sentryCLI = Proc.which("sentry-cli") else {
             throw SCError("sentry-cli isn't installed, and the release's debug symbols need uploading.",
                           hints: ["brew install getsentry/tools/sentry-cli"])
@@ -560,11 +566,44 @@ private struct Release {
             throw SCError(".env doesn't name the Sentry organisation and project to upload debug symbols to.",
                           hints: ["Set SENTRY_ORG and SENTRY_PROJECT in .env (see .env.example)."])
         }
-        let lookup = try await Proc.collect("/usr/bin/security", ["find-generic-password", "-s", "sentry-auth-token", "-w"])
-        let token = lookup.output.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard lookup.succeeded, !token.isEmpty else {
-            throw SCError("There's no Sentry auth token in the login keychain.",
-                          hints: ["security add-generic-password -s sentry-auth-token -a \"$USER\" -w <token> (docs/releasing.md)"])
+        while true {
+            let lookup = try await Proc.collect("/usr/bin/security", ["find-generic-password", "-s", "sentry-auth-token", "-w"])
+            let token = lookup.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            if lookup.succeeded, !token.isEmpty {
+                return SentryUpload(cli: sentryCLI, org: org, project: project, token: token)
+            }
+            if try await sentryCLISignedIn(sentryCLI) {
+                return SentryUpload(cli: sentryCLI, org: org, project: project, token: nil)
+            }
+            let question = "sentry-cli isn't signed in to Sentry, and there's no Sentry auth token in the login keychain. "
+                + "Sign in in another terminal with `sentry-cli login` (docs/releasing.md), then try again?"
+            guard try ui.confirm(question, default: true) == true else {
+                throw SCError("sentry-cli isn't signed in to Sentry, and there's no Sentry auth token in the login keychain.",
+                              hints: ["sentry-cli login", "or: security add-generic-password -s sentry-auth-token -a \"$USER\" -w <token> (docs/releasing.md)"])
+            }
+        }
+    }
+
+    /// Whether sentry-cli's own configuration signs it in, as
+    /// `sentry-cli login` leaves it.
+    private func sentryCLISignedIn(_ sentryCLI: String) async throws -> Bool {
+        let info = try await Proc.collect(sentryCLI, ["info", "--config-status-json"], env: ["SENTRY_LOAD_DOTENV": "0"], cwd: repo.root)
+        struct Status: Decodable {
+            struct Auth: Decodable { let successful: Bool? }
+            let auth: Auth?
+        }
+        guard let status = try? JSONDecoder().decode(Status.self, from: Data(info.output.utf8)) else { return false }
+        return status.auth?.successful == true
+    }
+
+    /// Upload the Release build's debug symbols to Sentry, and keep a zip of
+    /// them beside the release. A crash report from this version is
+    /// unreadable without them, and the next build overwrites them, so a
+    /// failure stops the release here, before anything is published.
+    private func uploadDebugSymbols(to sentry: SentryUpload) async throws {
+        let symbols = ["Second Chance.app.dSYM", "WrappTemplate.app.dSYM"].map { repo.releaseProducts.appendingPathComponent($0) }
+        for dSYM in symbols where !FileManager.default.fileExists(atPath: dSYM.path) {
+            throw SCError("The Release build left no \(repo.display(dSYM)).")
         }
 
         let archive = repo.releaseDir.appendingPathComponent("dSYMs.zip")
@@ -580,11 +619,12 @@ private struct Release {
             let zipped = try await Proc.collect("/usr/bin/ditto", ["-c", "-k", "--keepParent", staging.path, archive.path])
             guard zipped.succeeded else { throw SCError("ditto failed: \(zipped.error)") }
 
-            // Everything sentry-cli needs is passed in, so it reads no .env
-            // or .sentryclirc of its own.
-            let upload = try await Proc.collect(sentryCLI, ["debug-files", "upload", "--wait", staging.path], env: [
-                "SENTRY_AUTH_TOKEN": token, "SENTRY_ORG": org, "SENTRY_PROJECT": project, "SENTRY_LOAD_DOTENV": "0",
-            ], cwd: repo.root)
+            // The organisation and project are passed in, and it reads no
+            // .env of its own. The keychain's token, when there is one,
+            // overrides the sign-in in ~/.sentryclirc.
+            var env: [String: String?] = ["SENTRY_ORG": sentry.org, "SENTRY_PROJECT": sentry.project, "SENTRY_LOAD_DOTENV": "0"]
+            if let token = sentry.token { env["SENTRY_AUTH_TOKEN"] = token }
+            let upload = try await Proc.collect(sentry.cli, ["debug-files", "upload", "--wait", staging.path], env: env, cwd: repo.root)
             guard upload.succeeded else {
                 throw SCError("sentry-cli couldn't upload the debug symbols.", hints: [upload.output + upload.error])
             }

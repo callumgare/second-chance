@@ -101,8 +101,15 @@ alone, as it writes nothing).
   - `sentry-cli` (`brew install getsentry/tools/sentry-cli`; `sc setup`
     lists it);
   - `SENTRY_ORG` and `SENTRY_PROJECT` in `.env` (see `.env.example`);
-  - an auth token with the `project:releases` scope in the login keychain:
-    `security add-generic-password -s sentry-auth-token -a "$USER" -w <token>`.
+  - a sign-in to Sentry: `sentry-cli login`, which keeps a token in
+    `~/.sentryclirc`, or an auth token with the `project:releases` scope in
+    the login keychain,
+    `security add-generic-password -s sentry-auth-token -a "$USER" -w <token>`,
+    which is used ahead of the other when both are there.
+
+  All of this is checked before the tests and the build, not when the
+  upload comes. With no sign-in, the release asks you to sign in and try
+  again, and stops if you say no or there's no terminal to ask.
 - **`build/release/appcast.xml`**, the feed installed copies check for updates.
   It is signed with the Sparkle key in the login keychain, and the release
   stops if that key isn't the one the app trusts. A release can't be made
