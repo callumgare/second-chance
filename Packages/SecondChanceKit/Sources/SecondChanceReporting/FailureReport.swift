@@ -68,6 +68,10 @@ nonisolated public struct FailureReport: Sendable {
     /// The windows as they were when it failed, taken before the error
     /// screen replaced them; nil to take them as the report is sent.
     public var screenshots: ReportScreenshots?
+    /// The log of an earlier run, for a report of that run sent at this
+    /// one's start (a run that was killed): carried in place of this run's
+    /// log, and with no screenshots, as this run's windows say nothing of it.
+    public var earlierRunLog: URL?
 
     public init(what: String, kind: String, stage: String? = LogContext.stage.name, game: String? = nil,
                 source: String? = nil, engine: String? = nil, tags: [String: String] = [:],
@@ -118,6 +122,19 @@ nonisolated public struct FailureReport: Sendable {
         var result = stage
         while result.hasSuffix(".") { result.removeLast() }
         return result.trimmingCharacters(in: .whitespaces)
+    }
+}
+
+extension FailureReport {
+    /// The log a detailed report carries: the earlier run's it is about,
+    /// or this run's.
+    nonisolated func logText() -> String {
+        guard let earlierRunLog else { return LogExporter.render() }
+        do {
+            return String(decoding: try Data(contentsOf: earlierRunLog), as: UTF8.self)
+        } catch {
+            return "[the log of the run this report is about couldn't be read: \(error.localizedDescription)]\n"
+        }
     }
 }
 

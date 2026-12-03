@@ -109,6 +109,16 @@ class GameLauncher {
     /// the error window to show, and for the wrapp to wait on before it exits.
     nonisolated var failureReport: FailureReport? { shared.withLock { $0.failureReport } }
     nonisolated var reportTask: Task<ReportOutcome, Never>? { shared.withLock { $0.reportTask } }
+    /// This run's marker (`RunMarker`): kept up to date with how the game
+    /// is doing, so a run killed from outside says so at the next start.
+    var runMarker: RunMarkerFile?
+    /// Watches the running game for a freeze; nil until it runs, and for a
+    /// game whose frames say nothing (`LaunchWatchers.frameClock`).
+    private var freezeWatch: FreezeWatch?
+    /// Told, on the main thread, when the game froze, and when it drew
+    /// again: the notice the wrapp shows.
+    var onFroze: (() -> Void)?
+    var onResumed: (() -> Void)?
     private let cleanupQueue = DispatchQueue(label: "com.gamewrapper.cleanup")
     private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.WrappTemplate.GameLauncher")
 
@@ -228,6 +238,8 @@ class GameLauncher {
         logger.debug("[Cleanup/performCleanup] After cleanupQueue.sync block")
 
         logger.notice("[Cleanup] Starting cleanup process...")
+        // A game being stopped stops drawing: no freeze to tell of now.
+        freezeWatch?.stop()
         let onQuitStep = onQuitStep
         onQuitStep?(.closing)
 
@@ -365,10 +377,13 @@ class GameLauncher {
             let summary = FailureSummary.log(logger, what: "Running \(config.gameTitle)", files: files)
             let kind = failureKind(exitCode: exitCode, signal: signal)
             recordLaunch(outcome: kind)
+            var tags = failureTags(exitCode: exitCode, signal: signal)
+            // A game that ended while frozen (Force Quit of the game itself).
+            if let frozenFor = frozenAtEnd { tags["frozen_for"] = Self.frozenForTag(frozenFor) }
             report(FailureReport(
                 what: "Running the game", kind: kind,
                 game: config.gameSlug, engine: config.composition.engineTag,
-                tags: failureTags(exitCode: exitCode, signal: signal), summary: summary,
+                tags: tags, summary: summary,
                 diagnostics: diagnostics.map { diagnostics in { @Sendable in await diagnostics.bundleWhenComplete() } }
             ))
         } else {
@@ -413,6 +428,146 @@ class GameLauncher {
             $0.reportTask = sending
         }
         return true
+    }
+
+    // MARK: - A game that freezes
+
+    /// Whether the running game is frozen now (`FreezeWatch`).
+    var isFrozen: Bool { freezeWatch?.isFrozen == true }
+
+    /// The game controllers connected, watched for the whole run (`main`).
+    var controllers: GameControllers?
+    /// The game's own process, once it has been seen.
+    private var runningGamePid: pid_t?
+    /// How long after a freeze is found a second look is taken, if it
+    /// lasts: the same stacks twice tell stuck from slow.
+    nonisolated static let secondLookAfter: TimeInterval = 20
+
+    /// How long the game had been frozen when it ended; nil when it wasn't.
+    private var frozenAtEnd: TimeInterval?
+
+    /// Watch the game, now running with its window up, for a freeze: only
+    /// one whose frames say it's alive (`LaunchWatchers.frameClock`).
+    private func watchForFreezes() {
+        guard let clock = watchers?.frameClock else { return }
+        let showsGame = modules.showsGame
+        let gameWindowPid = gameWindowPid
+        let watch = FreezeWatch(clock: clock) {
+            if let windows = showsGame.windowsInWrapp() { return FreezeWatch.hostedWindowInView(windows) }
+            guard let pid = gameWindowPid.withLock({ $0 }) else { return false }
+            return FreezeWatch.ownWindowInView(pid: pid)
+        }
+        watch.onFroze = { [weak self] quiet in self?.gameFroze(quiet: quiet) }
+        watch.onResumed = { [weak self] _ in self?.gameResumed() }
+        watch.gamePid = runningGamePid ?? gameWindowPid.withLock { $0 }
+        freezeWatch = watch
+        watch.start()
+        // Wine's server, whose CPU the watch samples too: found once, off
+        // the main thread, as listing processes can take seconds.
+        let wine = config.wine
+        Task.detached(priority: .utility) {
+            let server = StartupDiagnostics.sessionPrograms(of: wine).first { $0.name.hasPrefix("wineserver") }?.pid
+            await MainActor.run { watch.serverPid = server }
+        }
+    }
+
+    /// The game froze: capture what it's stuck on while it still is, say so
+    /// in the run marker (a Force Quit next would leave it), and show the
+    /// notice.
+    private func gameFroze(quiet: TimeInterval) {
+        let frozenSince = Date().addingTimeInterval(-quiet)
+        runMarker?.update {
+            $0.state = .frozen
+            $0.frozenSince = frozenSince
+            $0.diagnostics = nil
+        }
+        let controllers = GameControllers.logDescription(controllers?.connected ?? [])
+        logger.notice("[Freeze] Game controllers connected: \(controllers)")
+        if let diagnostics = startupDiagnostics {
+            let marker = runMarker
+            let history = freezeWatch?.historyText() ?? ""
+            Task.detached(priority: .userInitiated) { [weak self, logger] in
+                guard let bundle = diagnostics.captureNowAndSayWhere(.frozen) else { return }
+                logger.notice("[Freeze] Diagnostics of the freeze: \(bundle.path)")
+                // Only if it is still this freeze's.
+                marker?.update { if $0.frozenSince == frozenSince { $0.diagnostics = bundle.path } }
+                diagnostics.writeFreezeState(into: bundle, quiet: quiet, history: history, controllers: controllers)
+                try? await Task.sleep(for: .seconds(Self.secondLookAfter))
+                let still = await MainActor.run {
+                    self?.freezeWatch?.isFrozen == true && marker?.current.frozenSince == frozenSince
+                }
+                let later = "\(Int(Self.secondLookAfter))s-later"
+                guard still, diagnostics.captureNowAndSayWhere(.frozen, inside: bundle, as: later) != nil else { return }
+                logger.notice("[Freeze] Still frozen \(Int(Self.secondLookAfter)) s on: a second look, in \(later) in the same bundle")
+            }
+        }
+        onFroze?()
+    }
+
+    private func gameResumed() {
+        runMarker?.update {
+            $0.state = .playing
+            $0.frozenSince = nil
+            $0.diagnostics = nil
+        }
+        onResumed?()
+    }
+
+    /// The tag for how long a game had been frozen: in whole tens of
+    /// seconds, so the tag's values stay few.
+    nonisolated static func frozenForTag(_ seconds: TimeInterval) -> String {
+        "\(Int(seconds / 10) * 10)s"
+    }
+
+    /// The player is quitting a game that has frozen: report it, as a launch
+    /// given up on is, since a frozen game never ends to be reported on its
+    /// own. Returns the report and its sending, for the info window to show.
+    func reportFreeze() -> (FailureReport, Task<ReportOutcome, Never>) {
+        let freeze = freezeReport(how: "quit")
+        logger.error("■ The player quit while the game was frozen\(frozenForText)")
+        recordLaunch(outcome: freeze.kind)
+        report(freeze)
+        runMarker?.update { $0.reported = true }
+        return (freeze, reportTask ?? Task { .disabled })
+    }
+
+    /// The Mac is logging out or shutting down while the game is frozen:
+    /// report it without asking, if the setting sends without asking, as
+    /// nothing may hold a logout up.
+    func reportFreezeWithoutAsking() {
+        let freeze = freezeReport(how: "logout")
+        logger.error("■ The Mac is logging out or shutting down while the game is frozen\(frozenForText)")
+        recordLaunch(outcome: freeze.kind)
+        guard let sending = FailureReporter.sendWithoutAsking(freeze) else { return }
+        shared.withLock {
+            $0.failureReport = freeze
+            $0.reportTask = sending
+        }
+        runMarker?.update { $0.reported = true }
+    }
+
+    /// How long the game has been frozen, for the log.
+    private var frozenForText: String {
+        freezeWatch?.frozenFor.map { " (for \(Int($0)) s)" } ?? ""
+    }
+
+    /// The report of a game that froze while it ran. `how`: quit by the
+    /// player, or by a logout.
+    private func freezeReport(how: String) -> FailureReport {
+        var files: [(String, String)] = []
+        if let bundle = startupDiagnostics?.lastBundle {
+            files.append(("Diagnostics", bundle.path))
+        }
+        let summary = FailureSummary.log(logger, what: "Playing \(config.gameTitle)", files: files)
+        var tags = failureTags(exitCode: nil, signal: nil)
+        tags["freeze_report"] = how
+        if let frozenFor = freezeWatch?.frozenFor { tags["frozen_for"] = Self.frozenForTag(frozenFor) }
+        tags["controllers"] = GameControllers.reportTag(controllers?.connected ?? [])
+        return FailureReport(
+            what: "Playing the game", kind: "frozen", game: config.gameSlug, source: config.gameSource,
+            engine: config.composition.engineTag, tags: tags, summary: summary,
+            diagnostics: startupDiagnostics.map { diagnostics in { @Sendable in await diagnostics.bundleWhenComplete() } }
+        )
     }
 
     /// Report the game's Wine having no display driver. `final`: the launch
@@ -575,6 +730,7 @@ class GameLauncher {
                 gameStarted = true
                 if startedElsewhere { gamePid = detectedPid }
                 diagnostics?.gameStarted(pid: detectedPid)
+                runningGamePid = detectedPid
 
                 // The game's window: in the wrapp when its windows are the
                 // wrapp's own (docs/wine.md), with nothing to bring forward,
@@ -594,6 +750,7 @@ class GameLauncher {
                         diagnostics?.gameWindowAppeared()
                         quitCheck?.windowDidAppear()
                         helperReport?.gameWindowAppeared()
+                        watchForFreezes()
                     }
                 }
             } else if startedElsewhere {
@@ -637,6 +794,9 @@ class GameLauncher {
         if gameStarted {
             LogContext.enterStage("Playing")
         }
+        if windowAppeared {
+            runMarker?.update { $0.state = .playing }
+        }
 
         // A logout or shutdown quits the game before the wrapp hears of it.
         let quitCheck = quitCheck
@@ -652,6 +812,9 @@ class GameLauncher {
         // game has started.
         let stopPid = launcher.windowMayBeAnotherProcess ? gameWindowPid.withLock({ $0 }) ?? gamePid : gamePid
         await gameMonitor.waitForGameToStop(gamePid: stopPid, process: launchResult.process)
+        frozenAtEnd = freezeWatch?.frozenFor
+        freezeWatch?.stop()
+        if freezeWatch?.isFrozen == true { onResumed?() }
         gameWindowPid.withLock { $0 = nil }
         // Judged straight away: how soon after a Wine error it came matters.
         // A wrapp that is quitting stopped the game itself, and a game killed

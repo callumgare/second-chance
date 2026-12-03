@@ -102,6 +102,8 @@
 				AppMenu.swift,
 				Configuration.swift,
 				DebugTools.swift,
+				EarlierRuns.swift,
+				FreezeWatch.swift,
 				GameLauncher.swift,
 				GameMonitor.swift,
 				InfoWindowController.swift,

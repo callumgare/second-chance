@@ -183,6 +183,23 @@ func main() {
     // Create game launcher
     let gameLauncher = GameLauncher(config: config, gameMonitor: gameMonitor, modules: modules)
     installDiagnosticsSignalHandler(gameLauncher)
+    // This run's marker, which every exit of its own removes, so one left
+    // behind says a run was killed; and what earlier runs left, reported
+    // once the app can ask.
+    let runMarker = EarlierRuns.start(in: EarlierRuns.directory(logs: gameLogs), config: config, log: launchLog)
+    gameLauncher.runMarker = runMarker
+    // The game controllers connected, at the start and as they come and
+    // go: in the log, the run marker and a freeze's report and bundle.
+    let controllers = GameControllers()
+    gameLauncher.controllers = controllers
+    controllers.start { change, now in
+        mainLogger.notice("[Controllers] Game controller \(change); connected now: \(GameControllers.logDescription(now))")
+        runMarker.update { $0.controllers = GameControllers.reportTag(now) }
+    }
+    if controllers.connected.isEmpty {
+        mainLogger.notice("[Controllers] No game controllers connected")
+        runMarker.update { $0.controllers = GameControllers.reportTag([]) }
+    }
 
     // Set the process name BEFORE initializing NSApplication
     ProcessInfo.processInfo.processName = "Nancy Drew"
@@ -258,6 +275,10 @@ func main() {
         }
     }
     infoWindow.onPossibleFailure = { gameLauncher.captureDiagnostics(.stalled) }
+    // A game that freezes once it runs: the notice, and its report on a quit.
+    infoWindow.reportFreeze = { gameLauncher.reportFreeze() }
+    gameLauncher.onFroze = { infoWindow.showFrozen() }
+    gameLauncher.onResumed = { infoWindow.hideFrozen() }
     gameLauncher.onQuitStep = { step in infoWindow.quitting(step) }
     if config.hasFallback {
         infoWindow.onLaunchWithoutSteam = {

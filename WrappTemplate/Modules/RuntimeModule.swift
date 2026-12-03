@@ -126,6 +126,9 @@ protocol GameStarting: RuntimeModule {
     /// quit request its Wine passes on). True when it was asked and the
     /// wrapp waits for it to go; false to quit as the wrapp otherwise does.
     func quitInWrapp() -> Bool
+    /// The game's windows, when the wrapp shows them as its own; nil when
+    /// they're another process's, or there are none yet.
+    func windowsInWrapp() -> [NSWindow]?
 }
 
 extension GameStarting {
@@ -135,6 +138,7 @@ extension GameStarting {
     func waitUntilShownInWrapp() async -> Bool? { nil }
     func connectedProgram(named exeName: String) -> pid_t? { nil }
     func quitInWrapp() -> Bool { false }
+    func windowsInWrapp() -> [NSWindow]? { nil }
 }
 
 /// How a started game is found and watched.
@@ -210,6 +214,9 @@ nonisolated final class LaunchWatchers: @unchecked Sendable {
     var helperReport: InProcessHelperReport?
     var quitCheck: GameQuitCheck?
     var copyProtection: CopyProtection?
+    /// The game's frame clock, for a game whose frames say it's alive
+    /// (Direct3D's): what the freeze watch reads once it runs.
+    var frameClock: FrameClock?
     let noDisplay: NoDisplaySignal
     let activity: LaunchActivityMonitor?
 

@@ -305,10 +305,12 @@ nonisolated public enum FailureReporter {
                 try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
                 let screenshots: [URL] = if let taken = report.screenshots {
                     taken.files
+                } else if report.earlierRunLog != nil {
+                    []
                 } else {
                     await WindowScreenshots.capture(into: workDirectory)
                 }
-                let zip = try ReportBundle.make(log: LogExporter.render(), diagnostics: diagnostics,
+                let zip = try ReportBundle.make(log: report.logText(), diagnostics: diagnostics,
                                                 screenshots: screenshots, redactor: redactor, in: workDirectory)
                 attachment = Attachment(path: zip.path, filename: "failure-report.zip", contentType: "application/zip")
             } catch {
@@ -459,6 +461,51 @@ nonisolated public enum FailureReporter {
         SentrySDK.flush(timeout: timeout)
     }
 
+    // MARK: An earlier run
+
+    /// A failure of the previous run, found at this one's start, with no
+    /// error screen to ask on: a run that was killed (`RunMarker`). Sent as
+    /// a crash from the previous run is, after asking if the setting says
+    /// to, or if this is the first failure: `title` heads the alert.
+    /// `diagnostics` is the bundle the report carries, for Show What's Sent….
+    @MainActor
+    public static func reportEarlierRun(_ report: FailureReport, title: String, diagnostics: URL?) {
+        guard isEnabled else { return }
+        let process = state.withLock { $0.process } ?? .wrapp
+        let preview: @MainActor () -> ReportPreview = {
+            ReportPreview.earlierRun(report, diagnostics: diagnostics, process: process)
+        }
+        guard let detail = earlierRunDetail(process: process, title: title, preview: preview) else {
+            logger.notice("Not sending the report of the previous run, as asked")
+            return
+        }
+        _ = sendInBackground(report, detail: detail)
+    }
+
+    /// How detailed a report of something the previous run left should be:
+    /// the setting's, or the person's answer when it says to ask (or this
+    /// is the first failure). Nil to send nothing. On the main queue, where
+    /// the alert runs.
+    @MainActor
+    private static func earlierRunDetail(process: Process, title: String?,
+                                         preview: @escaping @MainActor () -> ReportPreview) -> ReportDetail? {
+        let preferences = ReportingPreferences.load()
+        if preferences.level == .off {
+            return nil
+        } else if !canAsk(environment: ProcessInfo.processInfo.environment) {
+            logger.notice("Nobody to ask about the previous run: going by the setting (\(preferences.level))")
+            return defaultCrashDetail(for: preferences.level)
+        } else if !preferences.promptShown {
+            let answer = CrashReportPrompt.askHowDetailed(process: process, title: title, preview: preview)
+            ReportingPreferences.update { $0.answerFirstQuestion(answer) }
+            return answer
+        } else if let fixed = defaultCrashDetail(for: preferences.level) {
+            return fixed
+        } else {
+            return CrashReportPrompt.askWhatToSend(process: process, title: title, preview: preview)
+        }
+    }
+
     // MARK: The previous run's crash
 
     /// A crash the SDK found from the previous run (or an uncaught
@@ -477,7 +524,6 @@ nonisolated public enum FailureReporter {
             line += "\n  Crash report: \(crashReport.path)"
         }
         logger.error("\(line)")
-        let preferences = ReportingPreferences.load()
         // What Show What's Sent… shows, put together only if asked for.
         let tags = event.tags ?? [:]
         let crashedRunLog = previousRunLog(crashedAt: event.timestamp)
@@ -485,22 +531,7 @@ nonisolated public enum FailureReporter {
             ReportPreview.previousRunCrash(exception: exception, tags: tags, log: crashedRunLog,
                                            crashReport: crashReport, process: process)
         }
-        let detail: ReportDetail?
-        if preferences.level == .off {
-            detail = nil
-        } else if !canAsk(environment: ProcessInfo.processInfo.environment) {
-            detail = defaultCrashDetail(for: preferences.level)
-            logger.notice("Nobody to ask about the previous run's crash: going by the setting (\(preferences.level))")
-        } else if !preferences.promptShown {
-            let answer = CrashReportPrompt.askHowDetailed(process: process, preview: preview)
-            ReportingPreferences.update { $0.answerFirstQuestion(answer) }
-            detail = answer
-        } else if let fixed = defaultCrashDetail(for: preferences.level) {
-            detail = fixed
-        } else {
-            detail = CrashReportPrompt.askWhatToSend(process: process, preview: preview)
-        }
-        guard let detail else {
+        guard let detail = earlierRunDetail(process: process, title: nil, preview: preview) else {
             logger.notice("Not sending the report of the previous run's crash, as asked")
             return
         }

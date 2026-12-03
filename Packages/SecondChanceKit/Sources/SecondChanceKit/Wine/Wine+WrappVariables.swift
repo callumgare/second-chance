@@ -48,7 +48,8 @@ nonisolated extension Wine {
     /// Wine is emulating the display mode the game switched to (only in a game
     /// that may draw with Direct3D, or whose launch sets a display mode, whose
     /// GDI picture it puts where the mouse is), quit watch tells the wrapp when the game
-    /// first drew and whether it was asked to quit, and puppet control (only when WrappPuppeteer
+    /// first drew, when it last did (a Direct3D game's frame clock), and
+    /// whether it was asked to quit, and puppet control (only when WrappPuppeteer
     /// started the wrapp) lets it see and click the game. Every Mac-driver
     /// process loads them, so each is told which one is the game (by the
     /// .exe's name, which Wine puts in the process's argv[0]), and a Wine
@@ -122,6 +123,14 @@ nonisolated extension Wine {
         // lets the wrapp tell a game that quit before it drew anything from
         // a player quitting (GameQuitCheck).
         env["QUIT_WATCH_EXE"] = gameExe
+        // A game drawing with Direct3D presents frame after frame while it
+        // runs, so the quit watch keeps a clock of them, which tells the
+        // wrapp when the game has frozen (FreezeJudge). cnc-ddraw presents on
+        // a timer whatever the game does, and a GDI game draws only what
+        // changes, so their frames say nothing either way.
+        if graphicsAPI == .direct3D {
+            env[FrameClock.variable] = FrameClock.url().path
+        }
         // A launch that says --wine.quit-key has the quit watch press those
         // keys when the app is asked to quit, and with --wine.quit-confirm-key,
         // press those when it's asked again soon after: in canonical form,

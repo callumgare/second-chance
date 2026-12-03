@@ -140,6 +140,29 @@ nonisolated public enum CrashMarker {
         logger.error("\(message)")
     }
 
+    /// macOS's crash report of process `pid`, written since `date`, if it
+    /// crashed: the report's body names the process it is of. Read only
+    /// as far as that, in reports written since.
+    public static func crashReport(ofPid pid: Int32, after date: Date) -> URL? {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+        let reports = ((try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: [.contentModificationDateKey]
+        )) ?? []).filter { $0.pathExtension == "ips" }
+        return reports.first { report in
+            guard let modified = (try? report.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+                  modified >= date, let handle = try? FileHandle(forReadingFrom: report) else { return false }
+            defer { try? handle.close() }
+            let head = String(decoding: (try? handle.read(upToCount: 16_384)) ?? Data(), as: UTF8.self)
+            return Self.crashReport(head, isOf: pid)
+        }
+    }
+
+    /// Whether the start of a crash report, `head`, is of process `pid`.
+    static func crashReport(_ head: String, isOf pid: Int32) -> Bool {
+        head.range(of: #""pid"\s*:\s*\#(pid)\b"#, options: .regularExpression) != nil
+    }
+
     /// The newest crash report for this process written after `date`.
     public static func crashReport(after date: Date?) -> URL? {
         let dir = FileManager.default.homeDirectoryForCurrentUser

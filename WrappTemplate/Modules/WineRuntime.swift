@@ -109,6 +109,13 @@ final class WineRuntime: GameStarting {
         watchers.quitCheck = GameQuitCheck(
             graphicsAPI: graphics, throughSteam: config.composition.has(.steam),
             throughBigFish: config.composition.has(.bigFish))
+        // A game whose frames say it's alive keeps a clock of them, which
+        // the freeze watch reads once the game runs: afresh for this launch.
+        if let path = armingVariables[FrameClock.variable] {
+            let clock = FrameClock(url: URL(fileURLWithPath: path))
+            clock.remove()
+            watchers.frameClock = clock
+        }
         watchers.copyProtection = CopyProtection(exeAt: gameExe)
         if let copyProtection = watchers.copyProtection {
             logger.warning("[Game Launch] \(gameExe.lastPathComponent) is wrapped in \(copyProtection.name) copy protection, which may not run under Wine")
@@ -268,6 +275,11 @@ final class WineRuntime: GameStarting {
     /// them for Wine's own windows; else Wine's quit request, which the game
     /// answers as it would a Quit on Windows. A Quit soon after one the game
     /// didn't act on is the wrapp's own (false), ending the session.
+    func windowsInWrapp() -> [NSWindow]? {
+        guard shownInWrapp, let host = windowHost else { return nil }
+        return host.windows
+    }
+
     func quitInWrapp() -> Bool {
         guard let host = windowHost, let window = host.windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
         else { return false }

@@ -23,6 +23,18 @@
     "%@ needs Steam signed in to start. Open it again to have another go." : {
 
     },
+    "%@ seems to have stopped responding" : {
+
+    },
+    "%@ stopped responding" : {
+
+    },
+    "%@ stopped responding last time, and was closed" : {
+
+    },
+    "%@ was closed suddenly last time" : {
+
+    },
     "%lld earlier lines hidden" : {
 
     },
@@ -202,10 +214,19 @@
     "Installing Steam's update…" : {
 
     },
+    "It hasn't moved for a while. It may carry on by itself, so you can keep waiting, or quit it. If you quit, anything since you last saved will be lost." : {
+
+    },
+    "It still wasn't responding when you quit." : {
+
+    },
     "It's still trying, and this goes away if it gets going. Or you can sign in to Steam again from scratch: you'll need to sign in once more, and your other Nancy Drew games from Steam will ask you to sign in again once too." : {
 
     },
     "It's still trying. If it doesn't get going, you'll be able to sign in to Steam again from scratch." : {
+
+    },
+    "Keep Waiting" : {
 
     },
     "Later reports are sent the same way." : {

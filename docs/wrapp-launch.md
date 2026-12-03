@@ -129,6 +129,68 @@ in the log. It shows no save warning, and the settings of such a wrapp have
 no `GameEngine`: older readers' engines can't say it, so the launch does.
 WrappPuppeteer's `CoreTestModule` finds and ends it by its path.
 
+## A game that freezes
+
+Once a game is running, the launch's own watch is done, and a game that
+froze used to leave nothing but a log that stops. A Direct3D game presents
+frame after frame, menus and loading screens included, so its frames say
+whether it's alive: its quit watch helper keeps a clock of them in a file
+(`FrameClock`, [the frame clock](wine-in-process-helpers.md#the-frame-clock)),
+and the wrapp reads it once a second from the game's window first appearing
+(`FreezeWatch`). Only a game drawing with Direct3D (by its launch's
+`--wine.graphics`, or its `.exe`) is watched: cnc-ddraw presents on a timer
+whatever the game does, and a GDI game draws only what changes, so their
+frames say nothing either way. ScummVM, DOSBox and the rest aren't.
+
+`FreezeJudge` takes the game as frozen when no frame has come for 15 s
+while it was in front of the player the whole time: its window shown, not
+minimised or hidden, the active app's (the wrapp's own, for windows it
+hosts, else the game's process, by `CGWindowList`, which needs no
+permission for owners and bounds), with no second window of a game's size
+(a dialog the game waits on without drawing), the screen unlocked and the
+display awake, and not in the 5 s after the Mac or its display wakes. The
+quiet counts from the last frame or from when the game came into view,
+whichever is later, so a game that stops drawing in the background is never
+judged for it. Once 15 s have gone, the load is read (`SystemLoad`, off the
+main thread) and a heavily loaded Mac, or one whose load isn't known yet,
+gets `LoadingStage.heavyLoadFactor` times as long (45 s). Once frozen it
+stays so until a frame comes, wherever the game is then. Iji in a slot,
+playing, went at most 5 s without a frame.
+
+When it freezes, the wrapp:
+
+- logs `[Freeze] The game has drawn nothing for 16 s while in front of the
+  player: it seems frozen`, and the game controllers connected;
+- captures a diagnostics bundle (`frozen`, [below](#diagnostics-bundles)),
+  adding `freeze.txt`: the Mac's load, load average, thermal state, low
+  power mode, memory pressure and `vm_stat`, the controllers, and the minute
+  before, second by second (frames and frames a second, so a game slowing
+  to a stop reads apart from one that stopped dead; the game's and
+  `wineserver`'s CPU; whether it was in view), then the last frame and the
+  thread that presented it (`Thread_<id>`, as `sample` names it). If it's
+  still frozen 20 s later, a second capture goes in the same bundle's
+  `20s-later/`: the same stacks twice tell stuck from slow;
+- writes the freeze, and then the bundle, into the run marker
+  ([failure-reports.md](failure-reports.md#a-run-that-was-killed)), so a
+  Force Quit next leaves them for the next start's report;
+- shows a notice over the game, in its fullscreen Space if it has one
+  (`InfoWindowController.showFrozen`): "*Game* seems to have stopped
+  responding", Keep Waiting (which hides it; it comes back only after the
+  game draws and freezes again) or Quit, which reports the freeze
+  ([failure-reports.md](failure-reports.md#where-failures-are-reported)), as
+  Cmd-Q or the Dock's Quit does while it's frozen. A frozen game whose
+  windows are the wrapp's own isn't asked to quit, as it can't answer.
+
+A frame coming again ends it: `[Freeze] The game is drawing again, after
+66 s`, the notice goes and the marker says `playing`.
+
+The game controllers connected (`GameControllers`: gamepads, joysticks
+and multi-axis controllers, by IOKit, with their names, vendor and product
+ids and Bluetooth or USB) are logged at the start and as each connects or
+goes (`[Controllers]`), kept in the run marker, and given in a freeze's
+report by ids and transport alone (`controllers:054c:0ce6 bluetooth`).
+Listing gamepads needs no permission.
+
 ## Wine's desktop
 
 Left to Wine, a game's first
@@ -372,7 +434,9 @@ threshold stretched by `LoadingStage.heavyLoadFactor` on a heavily loaded Mac)
 (`slow-start`), Wine's unhandled-exception line (`crash`), still no window at
 25 s (`hang`), an exit before any window (`exited-before-window`), Wine's
 launcher exiting before the game's exe appears (`exited-before-game`), or the
-game quitting within 15 s of its window, unless it was asked to (`quit-early`) — and, at any stage,
+game quitting within 15 s of its window, unless it was asked to (`quit-early`), the running game
+freezing (`frozen`, [above](#a-game-that-freezes), with `freeze.txt` and a second look in
+`20s-later/`) — and, at any stage,
 Wine's desktop included, when the loading window says the launch may have
 failed (`stalled`), or whenever the wrapp gets SIGUSR1 (`manual`; sent twice a
 minute apart, the same stacks tell stuck from slow). Each holds a `sample` of

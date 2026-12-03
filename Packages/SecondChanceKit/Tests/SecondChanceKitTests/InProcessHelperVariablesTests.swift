@@ -35,6 +35,13 @@ struct InProcessHelperVariablesTests {
         #expect(variables("Wolf.exe", .direct3D, ["SECOND_CHANCE_MODE_SCALING": "0"])["EMULATED_MODE_SCALING_EXE"] == nil)
     }
 
+    @Test("Only a game drawing with Direct3D keeps a frame clock: cnc-ddraw's and GDI's frames say nothing of the game")
+    func framesAreTimedForDirect3D() {
+        #expect(variables("Secrets.exe", .direct3D)[FrameClock.variable] == FrameClock.url().path)
+        #expect(variables("Game.exe", .directDraw)[FrameClock.variable] == nil)
+        #expect(variables("Missing.exe", .unknown)[FrameClock.variable] == nil)
+    }
+
     @Test("A missing .exe draws with an unknown API, so both helpers that depend on it arm")
     func aMissingExeArmsBoth() {
         let missing = URL(fileURLWithPath: "/nonexistent/Missing.exe")

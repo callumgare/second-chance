@@ -11,7 +11,7 @@ wrapp does not have:
 | Display below the notch | `Packages/Modules/wine/InProcessHelpers/display_below_notch.m` | On a display with a notch, shows Wine only the part below it, so a game in a fullscreen Space gets mouse positions that match its picture | `NATIVE_FULLSCREEN_BELOW_NOTCH=1`, in every Wine process of a wrapp | `SECOND_CHANCE_NATIVE_FULLSCREEN=0` |
 | Cursor lock | `Packages/Modules/wine/InProcessHelpers/cursor_lock.m` | Gets cnc-ddraw to take hold of the mouse without swallowing the player's first click | `CURSOR_LOCK_EXE`, when the launch asks for it (`--wine.mouse=grab-early`, [below](#which-games-get-it)) | `SECOND_CHANCE_CURSOR_LOCK=0` |
 | Mode scaling | `Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m` | Makes up for what Wine gets wrong when it emulates the display mode a game switched to: keeps the game's borderless window at the top of the screen, its mode and window while it's in the background, and the pointer's hold right when the window grows; and tells native fullscreen when a window shows a GDI program's scaled picture | `EMULATED_MODE_SCALING_EXE`, unless the game draws through cnc-ddraw and its launch sets no display mode ([below](#mode-scaling)) | `SECOND_CHANCE_MODE_SCALING=0` |
-| Quit watch | `Packages/Modules/wine/InProcessHelpers/quit_watch.m` | Tells the wrapp when the game first put a frame on screen and whether anything asked it to quit, so a game that quits before it has started reads as a failure | `QUIT_WATCH_EXE`, for every Wine game ([below](#quit-watch)) | — (it only reports) |
+| Quit watch | `Packages/Modules/wine/InProcessHelpers/quit_watch.m` | Tells the wrapp when the game first put a frame on screen and whether anything asked it to quit, so a game that quits before it has started reads as a failure; and keeps a clock of its frames, so a game that freezes once running is told ([below](#the-frame-clock)) | `QUIT_WATCH_EXE`, for every Wine game ([below](#quit-watch)) | — (it only reports) |
 | Hidden windows | `Packages/Modules/wine/InProcessHelpers/hidden_windows.m` | Keeps Big Fish's Game Manager's windows off the screen, but while the person signs in (Wine's `ActivationPolicy` keeps it out of the Dock), and a crashing Steam program's console | `HIDDEN_WINDOWS_EXE`, set on the Game Manager, or `conhost.exe` on Steam; `*` for everything it runs during a build ([below](#hidden-windows)) | — |
 | Puppet control | `Packages/Modules/wine/InProcessHelpers/puppet_control.m` | Lets the integration tests' WrappPuppeteer capture and click the game window | `PUPPET_CONTROL_EXE`, set only when `SECOND_CHANCE_PUPPET_DIR` is | — (never armed for players) |
 | Audio levels | `Packages/Modules/wine/InProcessHelpers/audio_levels.m` | Measures how loud the game is from the samples it hands Core Audio, for puppet control's `audio`, so a test can tell a game whose sound works from one playing silence; and, muted, silences them once measured | As puppet control is, in a Wine game only ([below](#audio-levels)); muting by `SECOND_CHANCE_MUTE=1`, in every Wine process ([muting](#muting)) | — (never armed for players) |
@@ -953,6 +953,25 @@ DLL that won't load). The wrapp then exits 1, or with the game's own code if
 that wasn't 0. The game's exit is noticed the moment it happens (a
 `DispatchSource` process source in `GameMonitor`), so the time since the last
 Wine error is exact.
+
+### The frame clock
+
+A Direct3D game's launch also sets `SECOND_CHANCE_FRAME_CLOCK`
+(`FrameClock.variable`, by `Wine.inProcessHelperVariables`), naming a file
+of the wrapp's own (`second-chance-frame-clock-<wrapp pid>` in its
+temporary folder, so whichever starts the game, Steam or Big Fish's DRM
+included, names the same one). The quit watch counts every frame it sees
+(both hooks above) and, at most twice a second, writes 24 bytes at the
+file's start: the latest frame's time (`CLOCK_UPTIME_RAW` in nanoseconds,
+which reads the same in the translated game and the native wrapp, and
+stands still while the Mac sleeps), the count, and the presenting thread's
+id, each a little-endian `UInt64` (`FrameClock.decode`). The wrapp reads it
+once a second and judges a freeze
+([wrapp-launch.md](wrapp-launch.md#a-game-that-freezes)). It's a file rather
+than lines in the output: a frozen game, or one stopped outright
+(`kill -STOP`), can say nothing, while the clock stands still. cnc-ddraw's
+and GDI games get no clock, as their frames say nothing of the game. The
+armed line says `armed in Game.exe, timing frames` when the clock is open.
 
 ### A game that ignores the app's Quit
 

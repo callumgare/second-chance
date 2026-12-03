@@ -282,6 +282,24 @@ that outcome for `FailureReportCallout`.
   and a quit after it reports nothing more. The `stuck_report` tag says
   which it was: `gave-up` or `automatic`. An automatic one isn't counted
   as the launch's outcome in the success reports, which may yet be a game.
+- **A game that freezes.** Once a Direct3D game is running, a game that
+  stops drawing while it's in front of the player is taken as frozen
+  ([wrapp-launch.md](wrapp-launch.md#a-game-that-freezes)), and a notice
+  offers to keep waiting or quit. Quitting while it's frozen (the notice's
+  Quit, Cmd-Q, the Dock) reports it as `Playing the game` / `frozen`, as a
+  launch given up on is: `applicationShouldTerminate` asks
+  `InfoWindowController.giveUpIfFrozen`, which sends it through
+  `GameLauncher.reportFreeze`, shows it being sent or asks about it, and
+  quits again once it has gone or been declined. A detailed report carries
+  the freeze's diagnostics bundle (its `freeze.txt` and the second look 20 s
+  on, below). A logout or shutdown isn't held up for it: it's sent without
+  asking if the setting does (`reportFreezeWithoutAsking`). Its tags:
+  `freeze_report` (`quit`, `logout`, or `killed` for one found at the next
+  start), `frozen_for` (in tens of seconds, `30s`) and `controllers`. A game
+  that ends while frozen (the game's own process force quit) is reported as
+  any run that ends badly is, with `frozen_for` too.
+- **A run that was killed**, Force Quit or macOS, found at the next start
+  ([below](#a-run-that-was-killed)).
 - **Recognising a game.** `GameDetector` sends, without asking, a source
   nothing recognised that nearly matched a bundle (`Recognising the game` /
   `near-miss`) and one two bundles matched equally (`ambiguous`). A basic
@@ -303,6 +321,43 @@ that outcome for `FailureReportCallout`.
   or its boot (`ReportRedactor.crashReportIdentifiers`) emptied. The `.ips` has the stack of every
   thread, which matters when the SDK's own capture comes out short: one
   crash came in with a single frame on the crashed thread.
+
+### A run that was killed
+
+Force Quit is `SIGKILL`, which runs nothing of the wrapp's, so a wrapp
+killed while its game was frozen used to leave only a log that stops. Each
+run now keeps a marker (`RunMarker`, `RunMarkerFile`), `runs/run-<pid>.json`
+beside its launch logs in `~/Library/Logs/SecondChance/<slug>/`, holding its
+pid and the process's start time, the boot it ran in
+(`kern.bootsessionuuid`, and `kern.boottime` for a Mac that can't give the
+UUID), its log, whether it could send reports, the game controllers
+connected, and how the game was doing: `starting`, `playing`, or `frozen`
+since when with the freeze's diagnostics bundle. It's rewritten at once as
+any of that changes, so a kill at any moment leaves it current. Every exit
+the wrapp takes itself removes it: `exit`, which AppKit's quit ends in too,
+runs an `atexit` handler that unlinks it.
+
+At the next start (`EarlierRuns.start`, before this run's own marker is
+written) each marker another run left is judged (`RunMarker.verdict`):
+
+| What it says | What happens |
+| --- | --- |
+| Its process is still running (pid and start time match) | Another copy: left alone |
+| An earlier boot (power cut, panic, forced restart) | Logged, removed: nothing of ours ended it |
+| macOS has a crash report of its pid since it began | Logged, removed: the crash reports have it (Sentry's held-back crash, or `CrashMarker`'s line) |
+| That run couldn't report (Debug, a test) | Logged, removed |
+| Its freeze was already reported (at a quit) | Logged, removed |
+| Otherwise: killed in this boot | Reported, removed |
+
+A killed run is reported as `Playing the game` (or `Starting the game`,
+killed before its window came) / `frozen` when it was frozen, else
+`killed`, with `previous_run:killed`, `run_state` and `controllers`, asked
+about and sent as a previous run's crash is
+(`FailureReporter.reportEarlierRun`, the alert titled "*Game* stopped
+responding last time, and was closed" or "*Game* was closed suddenly last
+time"). A detailed one carries that run's log (`FailureReport.earlierRunLog`,
+in place of this run's, and no screenshots) and the freeze's bundle, if the
+newest-ten pruning hasn't removed it.
 
 ## Show What's Sent
 
@@ -356,7 +411,7 @@ Two counters, each with `game`, `source`, `engine` and `outcome`:
 | Metric | Counted in | `outcome` |
 | ------ | ---------- | --------- |
 | `build` | `WrappBuildViewModel.performBuild` | `ok`, or the failure's `ErrorChain.identifier`. A cancelled build isn't counted |
-| `launch` | `GameLauncher.handleGameTermination`, `reportStuckLaunch` | `ok`, or the failure report's kind: `quit-unexpectedly`, `never-started`, `killed-by-signal`, `exit-code`, `no-window`, `stuck` |
+| `launch` | `GameLauncher.handleGameTermination`, `reportStuckLaunch`, `reportFreeze` | `ok`, or the failure report's kind: `quit-unexpectedly`, `never-started`, `killed-by-signal`, `exit-code`, `no-window`, `stuck`, `frozen` |
 
 A launch is `ok` when the game ended cleanly, by the same test that decides
 whether a failure is reported, or when the player quit the wrapp while the

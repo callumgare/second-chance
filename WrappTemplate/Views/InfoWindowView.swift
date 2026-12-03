@@ -24,6 +24,13 @@ class InfoWindowViewModel: ObservableObject {
         /// The wrapp is quitting, and it's taking a moment: shown once a quit
         /// has run for `QuitStep.showAfter`, and updated as it gets firmer.
         case quitting(QuitStep)
+        /// The game, running, has stopped drawing while in front of the
+        /// player: it seems to have frozen (`FreezeWatch`). Keep Waiting or
+        /// Quit.
+        case frozen
+        /// The person quit a game that had frozen, and its report is being
+        /// sent (or asked about) before the wrapp quits.
+        case gaveUpFrozen
     }
 
     /// How far a quit has got, from asking the game nicely to making it stop.
@@ -121,6 +128,13 @@ class InfoWindowViewModel: ObservableObject {
     /// Reports a launch that has seemed stuck for `stuckReportAfter`, and
     /// carries on: whether it was sent. Once sent, a quit doesn't report it again.
     var reportStuckLaunchWithoutQuitting: (() -> Bool)?
+    /// Reports the game as frozen, for `giveUpIfFrozen`: the report and its
+    /// sending.
+    var reportFreeze: (() -> (FailureReport, Task<ReportOutcome, Never>))?
+    /// Whether the frozen game's report has gone, at a quit: once only.
+    private var freezeReported = false
+    /// Hides the frozen notice, for Keep Waiting.
+    var onKeepWaiting: (() -> Void)?
     /// How long into loading a launch that seems stuck is reported by itself.
     static let stuckReportAfter: TimeInterval = 5 * 60
     /// When the loading content first showed.
@@ -246,6 +260,29 @@ class InfoWindowViewModel: ObservableObject {
         failureReport.track(report, sending: sending)
         phase = .gaveUp
         checkForNewerRelease()
+        quitOnceReported()
+        return true
+    }
+
+    /// Quitting while the game is frozen: report it, then quit once the
+    /// report has gone or been declined. Returns whether it did, in which
+    /// case this quit should wait for that one. Whether the game is frozen
+    /// is the caller's to say (`GameLauncher.isFrozen`).
+    func giveUpIfFrozen() -> Bool {
+        guard !freezeReported, FailureReporter.isEnabled, let reportFreeze else { return false }
+        freezeReported = true
+        stopTimer()
+        let (report, sending) = reportFreeze()
+        failureReport.track(report, sending: sending)
+        phase = .gaveUpFrozen
+        checkForNewerRelease()
+        quitOnceReported()
+        return true
+    }
+
+    /// Quit again once the report the window shows has gone, or been
+    /// declined.
+    private func quitOnceReported() {
         quitWhenReported = failureReport.$outcome
             .receive(on: DispatchQueue.main)
             .sink { outcome in
@@ -261,7 +298,6 @@ class InfoWindowViewModel: ObservableObject {
                     break
                 }
             }
-        return true
     }
 
     func markGameLoaded() {
@@ -283,7 +319,7 @@ extension InfoWindowViewModel.Phase {
     /// The error and gave-up phases, which badge the icon.
     var isFailure: Bool {
         switch self {
-        case .error, .gaveUp: return true
+        case .error, .gaveUp, .frozen, .gaveUpFrozen: return true
         case .warning, .loading, .quitting: return false
         }
     }
@@ -314,6 +350,10 @@ struct InfoWindowView: View {
                     gaveUpContent
                 case .quitting(let step):
                     quittingContent(step)
+                case .frozen:
+                    frozenContent
+                case .gaveUpFrozen:
+                    gaveUpFrozenContent
                 }
             }
             // A lone line of loading text sits level with the icon's middle
@@ -676,6 +716,40 @@ struct InfoWindowView: View {
         }
     }
 
+    // MARK: - Frozen
+
+    private var frozenContent: some View {
+        Group {
+            message(String(localized: "\(viewModel.gameTitle) seems to have stopped responding"))
+                .accessibilityIdentifier("game-frozen")
+            informative(String(localized: """
+                It hasn't moved for a while. It may carry on by itself, so you can keep waiting, or quit it. \
+                If you quit, anything since you last saved will be lost.
+                """))
+            buttonBar {
+                Button("Quit") {
+                    NSApp.terminate(nil)
+                }
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("frozen-quit")
+                Button("Keep Waiting") {
+                    viewModel.onKeepWaiting?()
+                }
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("frozen-keep-waiting")
+            }
+        }
+    }
+
+    private var gaveUpFrozenContent: some View {
+        Group {
+            message(String(localized: "\(viewModel.gameTitle) stopped responding"))
+            informative(String(localized: "It still wasn't responding when you quit."))
+            newerReleaseNote
+            FailureReportCallout(model: viewModel.failureReport)
+        }
+    }
+
     // MARK: - Error
 
     private func errorContent(exitCode: Int32, explanation: String?) -> some View {
@@ -770,6 +844,15 @@ struct InfoWindowView: View {
         let vm = InfoWindowViewModel(stage: .startingGame(title: "Stay Tuned for Danger"), saveWarningEnabled: false,
                                      gameTitle: "Stay Tuned for Danger")
         vm.phase = .quitting(.forcing)
+        return vm
+    }())
+    .frame(width: InfoWindowView.width)
+}
+
+#Preview("Frozen") {
+    InfoWindowView(viewModel: {
+        let vm = InfoWindowViewModel(stage: .startingGame(title: "Key Fairy"), saveWarningEnabled: false, gameTitle: "Key Fairy")
+        vm.phase = .frozen
         return vm
     }())
     .frame(width: InfoWindowView.width)

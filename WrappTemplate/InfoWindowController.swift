@@ -46,6 +46,47 @@ class InfoWindowController: NSWindowController {
         return true
     }
 
+    /// Reports the frozen game; see `giveUpIfFrozen`.
+    var reportFreeze: (() -> (FailureReport, Task<ReportOutcome, Never>))? {
+        get { viewModel.reportFreeze }
+        set { viewModel.reportFreeze = newValue }
+    }
+
+    /// For `applicationShouldTerminate`, when the game is frozen: report
+    /// it first, and quit again once that's done. Returns whether it did,
+    /// in which case the quit should be cancelled for now. Main thread only.
+    func giveUpIfFrozen() -> Bool {
+        guard viewModel.giveUpIfFrozen() else { return false }
+        showFloating()
+        return true
+    }
+
+    /// The game seems to have frozen: say so, over it, wherever it is (its
+    /// fullscreen Space included), offering to keep waiting or quit.
+    func showFrozen() {
+        guard !viewModel.phase.isQuitting, !viewModel.phase.isFailure else { return }
+        viewModel.phase = .frozen
+        showFloating()
+    }
+
+    /// The game is drawing again: the notice goes, if it's up.
+    func hideFrozen() {
+        guard case .frozen = viewModel.phase else { return }
+        viewModel.phase = .loading
+        window?.orderOut(nil)
+    }
+
+    /// Over every window, in whichever Space is showing (a fullscreen
+    /// game's), and the wrapp active, so its buttons take the keys.
+    private func showFloating() {
+        guard let window else { return }
+        window.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])
+        window.level = .floating
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     var onLaunchWithoutSteam: (() -> Void)? {
         get { viewModel.onLaunchWithoutSteam }
         set { viewModel.onLaunchWithoutSteam = newValue }
@@ -138,6 +179,13 @@ class InfoWindowController: NSWindowController {
         // all that time would cover whatever the player went off to do.
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(updateLevel), name: name, object: nil)
+        }
+
+        // Keep Waiting: the notice goes, and the game is left to it. It
+        // comes back only if the game freezes again after drawing.
+        viewModel.onKeepWaiting = { [weak self] in
+            infoWindowControllerLogger.notice("[Freeze] The player chose to keep waiting")
+            self?.window?.orderOut(nil)
         }
 
         // Wire up the confirm callback: save pref then notify caller

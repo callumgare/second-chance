@@ -75,11 +75,47 @@ nonisolated struct ReportPreview: Sendable {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let screenshots: [URL] = if let taken = report.screenshots {
                 taken.files
+            } else if report.earlierRunLog != nil {
+                []
             } else {
                 await WindowScreenshots.capture(into: directory)
             }
-            let staging = try ReportBundle.stage(log: LogExporter.render(), diagnostics: diagnostics,
+            let staging = try ReportBundle.stage(log: report.logText(), diagnostics: diagnostics,
                                                  screenshots: screenshots, redactor: redactor, in: directory)
+            preview.files = files(in: staging)
+        } catch {
+            logger.error("Couldn't put together the files for the report preview: \(ErrorChain.describe(error))")
+        }
+        return preview
+    }
+
+    /// A failure of an earlier run, found at this one's start (a run that
+    /// was killed), as `FailureReporter.reportEarlierRun` would send it,
+    /// with `diagnostics`, its bundle. Quick enough to make on the main
+    /// thread, as the alert asking about it has to: no screenshots, which
+    /// this run's windows couldn't give, and no zip.
+    static func earlierRun(_ report: FailureReport, diagnostics: URL?, process: FailureReporter.Process) -> ReportPreview {
+        let redactor = ReportRedactor.current
+        var tags = report.tags
+        if let game = report.game { tags["game"] = game }
+        if let source = report.source { tags["source"] = source }
+        if let engine = report.engine { tags["engine"] = engine }
+        var fields = common(process: process)
+        fields.append(Field(label: String(localized: "What failed"), value: report.what))
+        fields.append(Field(label: String(localized: "How it failed"), value: report.kind))
+        if let stage = report.stage { fields.append(Field(label: String(localized: "Step"), value: stage)) }
+        fields += tagFields(tags, redactor: redactor)
+
+        var preview = ReportPreview(fields: fields)
+        if let summary = report.summary {
+            preview.detailedFields = [Field(label: String(localized: "Summary of the failure"), value: redactor.redact(summary))]
+        }
+        let directory = workDirectory()
+        preview.directory = directory
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let staging = try ReportBundle.stage(log: report.logText(), diagnostics: diagnostics,
+                                                 redactor: redactor, in: directory)
             preview.files = files(in: staging)
         } catch {
             logger.error("Couldn't put together the files for the report preview: \(ErrorChain.describe(error))")

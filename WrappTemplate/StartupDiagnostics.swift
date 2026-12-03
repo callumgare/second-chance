@@ -18,7 +18,7 @@
 //
 //  It also captures whenever the wrapp asks: when the loading window says the
 //  launch may have failed (`stalled`, at any stage, Wine's desktop included),
-//  and when the wrapp is sent SIGUSR1 (`manual`) — which, sent twice a minute
+//  when the game freezes once it runs (`frozen`, FreezeWatch), and when the wrapp is sent SIGUSR1 (`manual`) — which, sent twice a minute
 //  apart, tells a launch that is stuck (the same stacks both times) from one
 //  that is only slow.
 //
@@ -55,6 +55,9 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
         case stalled
         /// Asked for, with SIGUSR1. Captured every time it is asked.
         case manual
+        /// The game froze while it ran: no frame for a while, in front of
+        /// the player (`FreezeWatch`). Captured at each freeze.
+        case frozen
     }
 
     private let gameSlug: String
@@ -123,6 +126,17 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
     func captureNow(_ reason: Reason) {
         guard enabled else { return }
         queue.async { self.capture(reason) }
+    }
+
+    /// Capture a bundle now, for `reason`, and say where it is going, once
+    /// its quick part is written (the slow part carries on): for a caller
+    /// that records it, as the run marker does a freeze's. Nil when none
+    /// was begun. Not on the main thread.
+    /// `inside` puts the bundle in a folder of an earlier one, named
+    /// `as`: a second look at a freeze, beside the first.
+    func captureNowAndSayWhere(_ reason: Reason, inside parent: URL? = nil, as name: String? = nil) -> URL? {
+        guard enabled else { return nil }
+        return queue.sync { capture(reason, inside: parent.map { ($0, name ?? reason.rawValue) }) }
     }
 
     /// Call once the game's own process (not the wine launcher) is found.
@@ -212,21 +226,30 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
     // MARK: - Capture
 
     /// Runs on `queue`. Each reason is captured at most once per launch,
-    /// except `.manual`, captured whenever asked.
-    private func capture(_ reason: Reason) {
-        guard reason == .manual || !captured.contains(reason) else { return }
+    /// except `.manual`, captured whenever asked, and `.frozen`, at each
+    /// freeze. Returns the bundle begun, if one was.
+    @discardableResult
+    private func capture(_ reason: Reason, inside parent: (folder: URL, name: String)? = nil) -> URL? {
+        guard reason == .manual || reason == .frozen || !captured.contains(reason) else { return nil }
         captured.insert(reason)
 
         let now = Date()
         let dir: URL
         do {
-            dir = try makeBundleDirectory(reason: reason, at: now)
+            if let parent {
+                dir = parent.folder.appendingPathComponent(parent.name, isDirectory: true)
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            } else {
+                dir = try makeBundleDirectory(reason: reason, at: now)
+            }
         } catch {
             logger.warning("[Diagnostics] could not create bundle directory: \(error)")
-            return
+            return nil
         }
-        latestBundle = dir
-        latestReason = reason
+        if parent == nil {
+            latestBundle = dir
+            latestReason = reason
+        }
         let sinceStart = gameStartTime.map { String(format: "%.1fs", now.timeIntervalSince($0)) } ?? "n/a"
         logger.error("[Diagnostics] \(reason.rawValue) (\(sinceStart) after game start) — capturing to \(dir.path)")
 
@@ -302,6 +325,7 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
             }
             self.logger.error("[Diagnostics] \(reason.rawValue) bundle complete: \(dir.path)")
         }
+        return dir
     }
 
     /// The Wine processes of `wine`'s session: its prefix's programs, and
@@ -315,6 +339,44 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
         return processes.wine.filter { entry in
             inPrefix.contains(entry.pid) || wineFolder.map { entry.command.contains($0) } == true
         }
+    }
+
+    /// A freeze's own page in its bundle, `freeze.txt`: the Mac's state as
+    /// the freeze was found (load, memory, heat, power), the controllers
+    /// connected, and the minute before it second by second (`history`,
+    /// FreezeWatch's). Not on the main thread: it runs a few commands.
+    func writeFreezeState(into dir: URL, quiet: TimeInterval, history: String, controllers: String) {
+        let info = ProcessInfo.processInfo
+        let thermal = switch info.thermalState {
+        case .nominal: "nominal"
+        case .fair: "fair"
+        case .serious: "serious"
+        case .critical: "critical"
+        @unknown default: "unknown"
+        }
+        let loadAverage = runToString("/usr/sbin/sysctl", ["-n", "vm.loadavg"], timeout: 5).trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = [
+            "The game drew nothing for \(Int(quiet)) s while in front of the player (FreezeWatch).",
+            "",
+            "== controllers connected",
+            controllers,
+            "",
+            "== the Mac",
+            "load: \(SystemLoad.read()?.summary ?? "couldn't be read")",
+            "load average: \(loadAverage)",
+            "thermal state: \(thermal)",
+            "low power mode: \(info.isLowPowerModeEnabled ? "on" : "off")",
+            "App Nap: off for the wrapp for its whole run (ProcessInfo.beginActivity); the game's process is Wine's to say",
+            "physical memory: \(info.physicalMemory >> 30) GB",
+            "",
+            "== memory pressure",
+            runToString("/usr/bin/memory_pressure", ["-Q"], timeout: 10),
+            "== vm_stat",
+            runToString("/usr/bin/vm_stat", [], timeout: 5),
+            "== the last minute, second by second",
+            history,
+        ]
+        write(lines.joined(separator: "\n"), to: dir.appendingPathComponent("freeze.txt"))
     }
 
     private func captureSession(into file: URL) {

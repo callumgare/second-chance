@@ -183,6 +183,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateCancel
         }
 
+        // Quitting a game that has frozen: report it, then quit again. A
+        // logout or shutdown isn't held up for it: sent without asking, if
+        // the setting does, on the way out.
+        if !isCleaningUp, !relaunchWithoutSteam, (tryAgain ?? []).isEmpty, gameLauncher?.isFrozen == true {
+            if Self.isSystemQuit {
+                gameLauncher?.reportFreezeWithoutAsking()
+            } else if globalInfoWindow?.giveUpIfFrozen() == true {
+                mainLogger.notice("Quitting while the game is frozen: reporting it before quitting")
+                return .terminateCancel
+            }
+        }
+
         // Quitting with the first-failure question unanswered: send the
         // report basic, the error window saying so, then quit again.
         if !isCleaningUp, FailureReporter.sendUnansweredBeforeQuitting(then: {
@@ -196,8 +208,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Only the player's Quit: a log-out, restart or shutdown isn't held
         // up waiting on the game (the cleanup below ends it), nor is a
         // relaunch.
+        // Not a frozen one, which can't answer.
         if !isCleaningUp, !Self.isSystemQuit, !relaunchWithoutSteam, (tryAgain ?? []).isEmpty,
-           gameLauncher?.quitInWrapp() == true {
+           gameLauncher?.isFrozen != true, gameLauncher?.quitInWrapp() == true {
             mainLogger.notice("[Cleanup/AppDelegate] The game was asked to quit")
             return .terminateCancel
         }

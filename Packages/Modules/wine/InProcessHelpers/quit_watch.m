@@ -41,6 +41,16 @@
 //  (Icy Tower's Escape asks the player) and a second one soon after the
 //  confirm keys (Icy Tower's Escape held).
 //
+//  - The frames since. With SECOND_CHANCE_FRAME_CLOCK set (a game whose
+//    frames say it's alive: one drawing with Direct3D), every frame is
+//    counted and, at most twice a second, the time of the latest
+//    (CLOCK_UPTIME_RAW, in nanoseconds), the count and the thread that
+//    presented it are written to that file, 24 bytes at its start. The wrapp reads it once a second
+//    (FrameClock.swift) and, while the game is in front of the player and
+//    no frame comes, judges it frozen (FreezeJudge.swift). A file, not a
+//    line in the output: a frozen game, or one stopped outright, can say
+//    nothing, while a file's time goes on standing still.
+//
 //  Armed by QUIT_WATCH_EXE, in the process running that .exe.
 //
 //  Built into in_process_helpers.dylib by WrappTemplate/setup-wine.sh; see
@@ -49,7 +59,10 @@
 
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
+#include <errno.h>
+#include <pthread.h>
 #include <stdatomic.h>
+#include <time.h>
 
 #include "helper_common.h"
 
@@ -58,13 +71,54 @@
 static IMP gWineFlushBuffer;
 static atomic_bool gFrameReported;
 
+// MARK: - The frame clock
+
+/// The file SECOND_CHANCE_FRAME_CLOCK names, open for writing; -1 without one.
+static int gFrameClockFD = -1;
+/// Frames presented so far.
+static _Atomic uint64_t gFrames;
+/// When the clock was last written, in CLOCK_UPTIME_RAW nanoseconds; 0 before.
+static _Atomic uint64_t gFrameClockWrittenAt;
+/// How often at most the clock is written: often enough for a freeze to be
+/// told within a second, seldom enough to cost nothing at any frame rate.
+static const uint64_t kFrameClockEveryNanoseconds = 500 * 1000 * 1000;
+
+/// A frame reached the screen: say so the first time, and keep the clock.
+/// Called on whichever thread presents (the game's render thread).
+static void noteFrame(void) {
+    if (!atomic_exchange(&gFrameReported, true)) {
+        helperReport("QuitWatch", "notice", "first frame on screen");
+    }
+    if (gFrameClockFD < 0) return;
+    uint64_t frames = atomic_fetch_add(&gFrames, 1) + 1;
+    uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t last = atomic_load(&gFrameClockWrittenAt);
+    if (last != 0 && now - last < kFrameClockEveryNanoseconds) return;
+    // One thread writes each time: another presenting at once leaves it.
+    if (!atomic_compare_exchange_strong(&gFrameClockWrittenAt, &last, now)) return;
+    // Uptime first, then the count, then the thread that presented (its id
+    // as `sample` names it, Thread_<id>), little-endian (FrameClock.decode).
+    uint64_t thread = 0;
+    pthread_threadid_np(NULL, &thread);
+    uint64_t record[3] = { now, frames, thread };
+    pwrite(gFrameClockFD, record, sizeof(record), 0);
+}
+
+/// Opens the frame clock's file, when the wrapp asked for one.
+static void openFrameClock(void) {
+    const char *path = getenv("SECOND_CHANCE_FRAME_CLOCK");
+    if (!path || !*path) return;
+    gFrameClockFD = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (gFrameClockFD < 0) {
+        helperReport("QuitWatch", "warning", "can't open the frame clock %s (errno %d); a freeze can't be told", path, errno);
+    }
+}
+
 // `id`, not `NSOpenGLContext *`: the class is deprecated, and only its
 // method is called, through the original IMP.
 static void reportingFlushBuffer(id self, SEL _cmd) {
     ((void (*)(id, SEL))gWineFlushBuffer)(self, _cmd);
-    if (!atomic_exchange(&gFrameReported, true)) {
-        helperReport("QuitWatch", "notice", "first frame on screen");
-    }
+    noteFrame();
 }
 
 // MARK: - CAMetalLayer
@@ -73,9 +127,7 @@ static IMP gMetalNextDrawable;
 
 static id reportingNextDrawable(id self, SEL _cmd) {
     id drawable = ((id (*)(id, SEL))gMetalNextDrawable)(self, _cmd);
-    if (drawable && !atomic_exchange(&gFrameReported, true)) {
-        helperReport("QuitWatch", "notice", "first frame on screen");
-    }
+    if (drawable) noteFrame();
     return drawable;
 }
 
@@ -260,6 +312,7 @@ static void quitWatchInit(void) {
         helperReport("QuitWatch", "warning", "no -[WineOpenGLContext flushBuffer] or -[WineApplicationController applicationShouldTerminate:]; a game that quits before drawing anything isn't reported");
         return;
     }
+    openFrameClock();
     gWineFlushBuffer = replaceOwnMethod(NSClassFromString(@"WineOpenGLContext"), @selector(flushBuffer), (IMP)reportingFlushBuffer);
     gMetalNextDrawable = replaceOwnMethod(NSClassFromString(@"CAMetalLayer"), @selector(nextDrawable), (IMP)reportingNextDrawable);
     gWineShouldTerminate = replaceOwnMethod(NSClassFromString(@"WineApplicationController"),
@@ -271,5 +324,6 @@ static void quitWatchInit(void) {
             helperReport("QuitWatch", "warning", "no -[WineWindow windowShouldClose:]; the game's close button closes its window as Wine does");
         }
     }
-    helperReport("QuitWatch", "notice", "armed in %s", getenv("QUIT_WATCH_EXE"));
+    helperReport("QuitWatch", "notice", "armed in %s%s", getenv("QUIT_WATCH_EXE"),
+                 gFrameClockFD >= 0 ? ", timing frames" : "");
 }

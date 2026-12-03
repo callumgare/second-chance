@@ -16,9 +16,10 @@ enum CrashReportPrompt {
 
     /// The first failure: how detailed a report to send, now and later.
     /// `preview` puts together what it would send, for Show What's Sent….
-    static func askHowDetailed(process: FailureReporter.Process,
+    /// `title` says what happened, when it wasn't a crash.
+    static func askHowDetailed(process: FailureReporter.Process, title: String? = nil,
                                preview: @escaping @MainActor () -> ReportPreview) -> ReportDetail {
-        let alert = alert(process: process)
+        let alert = alert(process: process, title: title)
         alert.informativeText = "How much should the report include? \(FailureReportCallout.detailedIsWhatHelps)\n\n"
             + "Later reports are sent the same way."
         alert.addButton(withTitle: "Send Detailed Report")
@@ -28,9 +29,9 @@ enum CrashReportPrompt {
     }
 
     /// Reports are set to ask: what to send of this crash, or nil for nothing.
-    static func askWhatToSend(process: FailureReporter.Process,
+    static func askWhatToSend(process: FailureReporter.Process, title: String? = nil,
                               preview: @escaping @MainActor () -> ReportPreview) -> ReportDetail? {
-        let alert = alert(process: process)
+        let alert = alert(process: process, title: title)
         alert.informativeText = "Send a report about it, so it can be fixed? \(FailureReportCallout.levelExplanation)"
         alert.accessoryView = accessory(note: nil, preview: preview)
         alert.addButton(withTitle: "Send Detailed Report")
@@ -51,12 +52,13 @@ enum CrashReportPrompt {
         return view
     }
 
-    private static func alert(process: FailureReporter.Process) -> NSAlert {
+    private static func alert(process: FailureReporter.Process, title: String?) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = switch process {
+        let crashed = switch process {
         case .app: "Second Chance quit unexpectedly last time"
         case .wrapp: "This game's launcher quit unexpectedly last time"
         }
+        alert.messageText = title ?? crashed
         // Above a wrapp's loading window, which floats.
         alert.window.level = .modalPanel
         if process == .wrapp {
