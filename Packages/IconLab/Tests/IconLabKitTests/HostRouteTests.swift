@@ -53,7 +53,7 @@ nonisolated enum Xcode {
     }
 
     deinit {
-        do { try FileManager.default.removeItem(at: root) } catch { Issue.record("couldn't remove \(root.path): \(error)") }
+        ScratchFolder.remove(root)
     }
 
     func call(_ method: String, _ path: String, _ body: String? = nil) async -> APIResponse {

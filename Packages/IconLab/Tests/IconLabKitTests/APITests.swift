@@ -9,7 +9,7 @@ import Testing
     let api: IconLabAPI
 
     deinit {
-        do { try FileManager.default.removeItem(at: root) } catch { Issue.record("couldn't remove \(root.path): \(error)") }
+        ScratchFolder.remove(root)
     }
 
     init() throws {
