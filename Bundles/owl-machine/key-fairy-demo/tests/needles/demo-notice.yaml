@@ -1,0 +1,6 @@
+# The demo's notice, the first screen it waits on after its splash. OCR
+# reads its typewriter face loosely ("Hello Traveier,", "IUnderstand!"), so
+# the needle looks for words it reads the same each time.
+kind: "text"
+tags: ["running"]
+text: { strings: ["Understand", "This is a demo"] }

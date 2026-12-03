@@ -1,0 +1,19 @@
+# Key Fairy Demo: a Unity game, installed by Steam, which starts it.
+INPUT game
+CONST install-dir = "C:/Program Files (x86)/Key Fairy Demo"
+CONST program = "${const.install-dir}/Key Fairy/Key Fairy.exe"
+CONST saves-dir = "C:/users/crossover/AppData/LocalLow/Owl Machine/Key Fairy"
+STORE saves
+
+FROM --module=steam@1 client AS steam
+DO steam.install --game=${input.game} --into=${const.install-dir}
+# Unity 2021.3's player asks for Direct3D 11's feature level 10_0 or more,
+# which Wine's own Direct3D can't give on a Mac (9_3 at most): DXMT gives
+# 11_0, with less GPU time and memory than DXVK-macOS, which ran it too.
+# Its Metal layer shows nothing in the wrapp's window host, so the game's
+# windows stay Wine's own. Both go once our Wine builds carry a Direct3D 11
+# and the host carries Metal layers (docs/wine.md#direct3d-10-and-11).
+DO wine.dxmt
+# Its saves and settings (save.fairy, saveSettings.fairy): the whole folder, which the game makes when it first runs
+LAUNCH --mount=type=store,source=saves,target=${const.saves-dir}/
+LAUNCH --wine.graphics=direct-3d --wine.window-host=off --steam.exe=${const.program} steam://rungameid/${input.game.app-id}

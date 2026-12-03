@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "owl-machine/key-fairy-demo"
+version: 1
+title: "Key Fairy Demo"
+display-name: "Key Fairy Demo"
+
+volumes:
+  saves:
+    display-name: "settings and saved games"
+
+editions:
+  - id: "steam"
+    source: "steam"
+    build:
+      target: "steam"
+      inputs:
+        game: { type: "steam-game", app-id: 3539800, common-folder: "Key Fairy Demo" }
+    # drm left out: not known (it starts without Steam running), so it's started through Steam
+
+installed: [] # no disc or download builds it, so there's no installed copy to take
+
+tests:
+  scenario: "wine/starts-and-quits"
+  window: "fullscreen"
+
+notes:
+  about: "Owl Machine's free demo (2025) of Key Fairy, a hand-drawn pacifist bullet-hell by Niosis and Tex Barnes. A Unity 2021.3 game that draws with Direct3D 11 only."
+  quirks:
+    - "Unity asks for Direct3D 11's feature level 10_0 or more, which Wine's own Direct3D can't give on a Mac, so the app carries DXMT (DO wine.dxmt) and its windows stay Wine's own (--wine.window-host=off), as the wrapp's window host doesn't carry a Metal layer yet. DXVK-macOS (DO wine.dxvk) ran it too, with more GPU time and memory."
+    - "Steam starts it, but the game's own Steam connection fails ('steam isn't running'), so it earns no achievements; it plays and saves without them."
+    - "A Steam account needs the demo in its library first (its store page's Add to library), or the build says the account doesn't own it."
+  checked: "2026-12-03: built from Steam and played in a background login: the title menu, the first scenes with keys and mouse, music, a save continued after a relaunch, and quitting from its menu and the app (on DXVK-macOS; on DXMT, the title menu, quitting from it and its integration test)."
