@@ -88,9 +88,15 @@ as part of the engine, and the ROM is the person's, asked for once and kept
 - **cnc-ddraw** (DirectDraw 1–7): what the wine module uses for DirectDraw
   games (`DO wine.cnc-ddraw`; `docs/wine-in-process-helpers.md`).
 - **wined3d** (built in): Direct3D 1–9 over OpenGL 4.1. The default.
-- **DXMT / D3DMetal / DXVK+MoltenVK**: D3D10–12; not in the wine module,
-  and D3DMetal can't be redistributed. A program that needs them is out of
-  reach for now: say so.
+- **DXVK-macOS** (Gcenx's fork, 1.10.3): Direct3D 10 and 11 at feature
+  level 11_0 over MoltenVK, beside a 64-bit program with `DO wine.dxvk
+  --into=<its folder>`, its launch `--wine.window-host=off` until the window
+  host carries Vulkan surfaces (Key Fairy Demo, 2026-12;
+  `docs/wine.md#direct3d-10-and-11`). wined3d alone stops at 9_3 on a Mac.
+  DXVK's own releases can't make a device on MoltenVK.
+- **DXMT / D3DMetal**: D3D10–12 through Metal; not in the wine module (our
+  builds load a user-supplied one), and D3DMetal can't be redistributed.
+  D3D12 is out of reach for now: say so.
 - **dgVoodoo2** needs D3D11 underneath: not a Mac route.
 - **Glide** games need a Glide wrapper (nGlide/dgVoodoo): usually not a
   Mac route; look for a D3D or software renderer option in the game.
