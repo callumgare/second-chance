@@ -28,6 +28,10 @@ struct WrappBuildErrorTests {
         #expect(WrappBuildError(stepFailure: .recipe("Wrappfile:3: no stage")) == .buildRecipeProblem("Wrappfile:3: no stage"))
         #expect(failed.playerMessage != WrappBuildError.buildRecipeProblem("x").playerMessage)
         #expect(failed.errorDescription?.contains("the installer exited 1") == true)
+        // The log says what in the instructions is wrong; the screen doesn't.
+        let recipe = WrappBuildError.buildRecipeProblem("LAUNCH's files= mount of saves isn't in the app")
+        #expect(recipe.errorDescription?.contains("files= mount of saves") == true)
+        #expect(recipe.playerMessage.contains("files=") == false)
     }
 
     @Test("Out of space is found beneath the error it caused")

@@ -185,6 +185,8 @@ enum WrappBuildError: LocalizedError, Equatable {
             return String(localized: "Second Chance can't install the game from that. Choose the game's disc, or the file you downloaded from Her Interactive.")
         case .installIncomplete:
             return String(localized: "The game didn't install completely. Try again.")
+        case .buildRecipeProblem:
+            return Self.recipeProblem
         case .stepFailed:
             return String(localized: "Part of setting up the game didn't work. Try again, and if it happens again, the failure report helps get it fixed.")
         case .steamInstallFailed:
@@ -210,12 +212,17 @@ enum WrappBuildError: LocalizedError, Equatable {
         }
     }
 
+    private static var recipeProblem: String {
+        String(localized: "Second Chance's instructions for building this game have a problem. Updating Second Chance may fix it.")
+    }
+
     var errorDescription: String? {
         switch self {
         case .unsupportedEngine:
             return String(localized: "Second Chance doesn't know how to run this game yet.")
-        case .buildRecipeProblem:
-            return String(localized: "Second Chance's instructions for building this game have a problem. Updating Second Chance may fix it.")
+        case .buildRecipeProblem(let detail):
+            // The detail, for the log and sc: what in the instructions is wrong.
+            return "\(Self.recipeProblem) (\(detail))"
         case .steamGameNotOwned(let title):
             return String(localized: "Your Steam account doesn't own \(title)")
         case .steamNoGamesOwned:

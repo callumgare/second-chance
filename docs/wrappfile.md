@@ -622,7 +622,10 @@ app keeps no Wine.
   patterns matched in the target folder alone (not its subfolders). The
   target is a folder ending in `/` that the build made, which it checks
   (`WrappBuildHelper.checkLaunchMounts`), and the store is a kept one of
-  the app's own. Before the game starts, a matching file the build left
+  the app's own. A folder the program makes only when it first runs (most
+  games' `AppData` folder, as Key Fairy Demo's `LocalLow\Owl Machine\Key
+  Fairy`) is its alone: mount the store over the whole of it, with no
+  `files=`. Before the game starts, a matching file the build left
   there moves into the store when the store has none of that name (so the
   person's copy starts from the default), a link left into another store
   (a test's, since removed) is replaced, its file copied in if it's still
