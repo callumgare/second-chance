@@ -4,6 +4,7 @@ id: "owl-machine/key-fairy-demo"
 version: 1
 title: "Key Fairy Demo"
 display-name: "Key Fairy Demo"
+allow-paths: ["assets/"]   # its icons
 
 volumes:
   saves:

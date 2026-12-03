@@ -17,3 +17,8 @@ DO wine.dxmt
 # Its saves and settings (save.fairy, saveSettings.fairy): the whole folder, which the game makes when it first runs
 LAUNCH --mount=type=store,source=saves,target=${const.saves-dir}/
 LAUNCH --wine.graphics=direct-3d --wine.window-host=off --steam.exe=${const.program} steam://rungameid/${input.game.app-id}
+# Its icon, made in Icon Lab from the game's own art (assets/key-fairy-demo.icon,
+# compiled by `sc generate`); key-fairy-demo-2, its title's eye, is the other
+# design kept.
+COPY bundle:assets/key-fairy-demo.icns /Resources/key-fairy-demo.icns
+APP --icon=/Resources/key-fairy-demo.icns
