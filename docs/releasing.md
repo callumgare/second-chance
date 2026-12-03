@@ -96,8 +96,9 @@ alone, as it writes nothing).
   this version show function names
   ([failure-reports.md](failure-reports.md#symbolication)). `--build-only`
   skips this step. A failed upload stops the release before anything is
-  committed or published, because a release whose crashes can't be read is
-  worth fixing first. The upload needs:
+  committed or published, unless you try again
+  ([below](#when-a-step-fails)), because a release whose crashes can't be
+  read is worth fixing first. The upload needs:
   - `sentry-cli` (`brew install getsentry/tools/sentry-cli`; `sc setup`
     lists it);
   - `SENTRY_ORG` and `SENTRY_PROJECT` in `.env` (see `.env.example`);
@@ -109,11 +110,13 @@ alone, as it writes nothing).
 
   All of this is checked before the tests and the build, not when the
   upload comes. With no sign-in, the release asks you to sign in and try
-  again, and stops if you say no or there's no terminal to ask.
+  again.
 - **`build/release/appcast.xml`**, the feed installed copies check for updates.
   It is signed with the Sparkle key in the login keychain, and the release
-  stops if that key isn't the one the app trusts. A release can't be made
-  without the key. [updates.md](updates.md) covers the feed and the key.
+  can't go on without that key, or with one that isn't the one the app
+  trusts. The key is checked before the tests and the build too, once a
+  build has fetched Sparkle's tools on this Mac.
+  [updates.md](updates.md) covers the feed and the key.
 
 ## Release notes
 
@@ -162,6 +165,28 @@ section back, and what it says then goes into `build/release/RELEASE_NOTES.md`
 (the GitHub release's notes) and the appcast. Answering no stops the release. Run with no terminal to ask, it
 doesn't pause. The appcast gets the notes without their `<details>` sections,
 since Sparkle's update window renders Markdown but not HTML.
+
+## When a step fails
+
+Some steps can fail for a reason you can put right while the release waits:
+a key or sign-in missing from the keychain, the network, or Apple's or
+Sentry's service. Stopping at one of those after the tests and the build
+would mean doing them again, so the release shows why it failed and asks
+whether to try that step again. It asks about:
+
+- the Developer ID and notarytool checks before the build, and the Sentry
+  sign-in and Sparkle key;
+- signing with the Developer ID, notarizing, uploading the debug symbols and
+  writing the appcast;
+- the release commit and tag, and the push.
+
+Answering no, or running with no terminal to ask, stops the release as
+below. A failed test or build, a signature that doesn't verify or a build
+with no Sentry DSN isn't asked about: those need a change and a new build.
+Neither is `gh release create`, which can leave a draft behind that a second
+try would trip over: it names what's left to run instead.
+
+## When it stops
 
 If it fails or is interrupted partway, it takes its own changes back out of
 the project file, `CHANGELOG.md` and the release notes, so the tree is clean for

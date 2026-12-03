@@ -255,8 +255,9 @@ private struct Release {
         try await checkLint()
         try await checkEngineSources()
         // Found out now rather than after the tests and the build.
-        let developerID = build && !dryRun ? try await checkDistribution() : nil
+        let developerID = build && !dryRun ? try await retrying { try await checkDistribution() } : nil
         let sentry = build && !dryRun && !buildOnly ? try await checkSentryUpload() : nil
+        if build && !dryRun && !buildOnly { try await checkSparkleKey() }
 
         // Asked now, while someone is here to answer: the tests, build and
         // symbols upload take long enough that they may have walked away,
@@ -361,7 +362,7 @@ private struct Release {
         }
         try checkSentryDSN(in: app)
         guard let developerID else { throw SCError("Building a release without having found the Developer ID to sign it with.") }
-        try await signForDistribution(app, identity: developerID)
+        try await retrying { try await signForDistribution(app, identity: developerID) }
         // A bundle whose signature doesn't hold up (a file changed after
         // signing, a nested one unsigned) installs, then won't open.
         let verified = try await Proc.collect("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
@@ -369,7 +370,7 @@ private struct Release {
             throw SCError("\(repo.display(app))'s code signature doesn't verify.", hints: [verified.error])
         }
         if notarize {
-            try await notarizeAndStaple(app)
+            try await retrying { try await notarizeAndStaple(app) }
         } else {
             ui.warning("Not notarized (--skip-notarization): a copy downloaded from elsewhere won't open without approval in System Settings → Privacy & Security.")
         }
@@ -400,15 +401,15 @@ private struct Release {
         let screenshots = isPrerelease ? [] : try await retakeReadmeScreenshots(app: app, rollback: rollback)
 
         // 7. Debug symbols, so crash reports from this version can be read.
-        if let sentry { try await uploadDebugSymbols(to: sentry) }
+        if let sentry { try await retrying { try await uploadDebugSymbols(to: sentry) } }
 
         // 8. The update feed. Sparkle in the installed apps reads it from the
         // latest GitHub release and only installs what this key signed.
-        try await writeAppcast(app: app, version: version, notes: ReleaseNotes.forUpdateWindow(notes))
+        try await retrying { try await writeAppcast(app: app, version: version, notes: ReleaseNotes.forUpdateWindow(notes)) }
 
         // 9. Commit and tag locally — still undoable, so the rollback covers
         // them too. Pushing is what other people see, so `run` asks first.
-        try await commitAndTag(version: version, also: screenshots)
+        try await retrying { try await commitAndTag(version: version, also: screenshots) }
         return (version, branch, publishWhenBuilt)
     }
 
@@ -554,7 +555,7 @@ private struct Release {
 
     /// Everything the debug symbols' upload needs, checked before the tests
     /// and the build rather than after them. A missing sign-in is asked
-    /// about: sign in, then try again, or stop.
+    /// about (`retrying`): sign in, then try again, or stop.
     private func checkSentryUpload() async throws -> SentryUpload {
         guard let sentryCLI = Proc.which("sentry-cli") else {
             throw SCError("sentry-cli isn't installed, and the release's debug symbols need uploading.",
@@ -566,7 +567,7 @@ private struct Release {
             throw SCError(".env doesn't name the Sentry organisation and project to upload debug symbols to.",
                           hints: ["Set SENTRY_ORG and SENTRY_PROJECT in .env (see .env.example)."])
         }
-        while true {
+        return try await retrying {
             let lookup = try await Proc.collect("/usr/bin/security", ["find-generic-password", "-s", "sentry-auth-token", "-w"])
             let token = lookup.output.trimmingCharacters(in: .whitespacesAndNewlines)
             if lookup.succeeded, !token.isEmpty {
@@ -575,12 +576,9 @@ private struct Release {
             if try await sentryCLISignedIn(sentryCLI) {
                 return SentryUpload(cli: sentryCLI, org: org, project: project, token: nil)
             }
-            let question = "sentry-cli isn't signed in to Sentry, and there's no Sentry auth token in the login keychain. "
-                + "Sign in in another terminal with `sentry-cli login` (docs/releasing.md), then try again?"
-            guard try ui.confirm(question, default: true) == true else {
-                throw SCError("sentry-cli isn't signed in to Sentry, and there's no Sentry auth token in the login keychain.",
-                              hints: ["sentry-cli login", "or: security add-generic-password -s sentry-auth-token -a \"$USER\" -w <token> (docs/releasing.md)"])
-            }
+            throw SCError("sentry-cli isn't signed in to Sentry, and there's no Sentry auth token in the login keychain.",
+                          hints: ["Sign in in another terminal: sentry-cli login",
+                                  "or: security add-generic-password -s sentry-auth-token -a \"$USER\" -w <token> (docs/releasing.md)"])
         }
     }
 
@@ -631,6 +629,60 @@ private struct Release {
         }
     }
 
+    /// The Sparkle key, checked before the tests and the build, as the
+    /// feed is written after them. Its tools come with the Sparkle package,
+    /// which the build fetches: until a build has, it's checked only when
+    /// the feed is written.
+    private func checkSparkleKey() async throws {
+        let generateKeys = repo.sparkleTools.appendingPathComponent("generate_keys")
+        let infoPlist = repo.root.appendingPathComponent("SecondChance/Info.plist")
+        guard FileManager.default.isExecutableFile(atPath: generateKeys.path),
+              let appKey = NSDictionary(contentsOf: infoPlist)?["SUPublicEDKey"] as? String else { return }
+        try await retrying {
+            try await ui.progressStep("Sparkle key", success: "The Sparkle signing key is in the login keychain") { _ in
+                try await checkSparkleKey(generateKeys: generateKeys, appKey: appKey)
+            }
+        }
+    }
+
+    /// Fail unless the login keychain holds the Sparkle key whose public
+    /// half is `appKey`, the one installed copies check updates against.
+    private func checkSparkleKey(generateKeys: URL, appKey: String) async throws {
+        let lookup = try await Proc.collect(generateKeys.path, ["-p"])
+        let keychainKey = lookup.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard lookup.succeeded, !keychainKey.isEmpty else {
+            throw SCError("There's no Sparkle signing key in the login keychain.",
+                          hints: ["Import it in another terminal with `\(repo.display(generateKeys)) -f <exported key file>` (docs/updates.md)."])
+        }
+        guard keychainKey == appKey else {
+            throw SCError("The keychain's Sparkle key isn't the one in SecondChance/Info.plist.",
+                          hints: ["Keychain: \(keychainKey)", "Info.plist: \(appKey)",
+                                  "Installed copies would reject an update signed with it (docs/updates.md)."])
+        }
+    }
+
+    /// Run a step that can fail for a reason the person can put right while
+    /// the release waits: a key or sign-in missing from the keychain, the
+    /// network, Apple's or Sentry's service. Stopping would mean the tests,
+    /// the build and notarization again, so on a failure it shows why and
+    /// asks whether to try again. No, or no one to ask, stops the release
+    /// as before. Ctrl-C isn't asked about.
+    private func retrying<T>(_ step: () async throws -> T) async throws -> T {
+        while true {
+            do {
+                return try await step()
+            } catch {
+                if error is CancellationError || Task.isCancelled || !ui.canPrompt { throw error }
+                let shown = error as? SCError ?? SCError(error.localizedDescription)
+                if shown.alreadyReported { throw error }
+                ui.error(shown)
+                guard try ui.confirm("Try that step again? Put it right first; no stops the release.", default: true) == true else {
+                    throw SCError.reported(exitCode: shown.exitCode)
+                }
+            }
+        }
+    }
+
     /// Sign the zip with the Sparkle key in the login keychain and write
     /// `appcast.xml` for it, with the release notes embedded. Stops if the
     /// key isn't the one the app checks updates against: the release would
@@ -652,17 +704,7 @@ private struct Release {
         let repoURL = String(feed[..<feedRange.lowerBound])
 
         try await ui.progressStep("Update feed", success: "Signed the update and wrote \(repo.display(appcast))") { _ in
-            let lookup = try await Proc.collect(generateKeys.path, ["-p"])
-            let keychainKey = lookup.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard lookup.succeeded, !keychainKey.isEmpty else {
-                throw SCError("There's no Sparkle signing key in the login keychain.",
-                              hints: ["Import it with `\(repo.display(generateKeys)) -f <exported key file>` (docs/updates.md)."])
-            }
-            guard keychainKey == appKey else {
-                throw SCError("The keychain's Sparkle key isn't the one in SecondChance/Info.plist.",
-                              hints: ["Keychain: \(keychainKey)", "Info.plist: \(appKey)",
-                                      "Installed copies would reject an update signed with it (docs/updates.md)."])
-            }
+            try await checkSparkleKey(generateKeys: generateKeys, appKey: appKey)
 
             // generate_appcast reads every archive in a directory, finds the
             // notes by the archive's name and moves things it considers old
@@ -815,11 +857,13 @@ private struct Release {
         }
         // Each step throws its failure from inside, so it ends on a ✖ rather
         // than its success message.
-        try await ui.progressStep("Push", success: "Pushed \(branch) and \(tag)") { _ in
-            let pushed = try await git(["push", "origin", branch, tag])
-            guard pushed.succeeded else {
-                throw SCError("git push failed — \(tag) is still committed and tagged locally.",
-                              hints: [pushed.error, "Then run: \(pushLine) && \(releaseLine)"])
+        try await retrying {
+            try await ui.progressStep("Push", success: "Pushed \(branch) and \(tag)") { _ in
+                let pushed = try await git(["push", "origin", branch, tag])
+                guard pushed.succeeded else {
+                    throw SCError("git push failed — \(tag) is still committed and tagged locally.",
+                                  hints: [pushed.error, "Then run: \(pushLine) && \(releaseLine)"])
+                }
             }
         }
         let created = try await ui.progressStep("GitHub \(what)", success: "Created the \(tag) \(what)") { _ in
