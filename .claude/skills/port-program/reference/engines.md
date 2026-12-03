@@ -44,7 +44,7 @@ an emulator almost always: no ROM, no OS to install.
 
 | Module | Engine | Version (Modules/*/module.yaml) | Notes |
 | --- | --- | --- | --- |
-| wine | Our Wine 11.22 build, with Mac fixes (x86_64, wine-mac-builds) | `wine@11.22-macfixes.1` | 32-bit programs through WoW64 under Rosetta; cnc-ddraw; `EmulateModeset` on. Direct3D through wined3d over OpenGL 4.1 (DX ≤ 9 is fine; 10/11 limited) |
+| wine | Our Wine 11.23 build, with Mac fixes (x86_64, wine-mac-builds) | `wine@11.23-macfixes.1` | 32-bit programs through WoW64 under Rosetta; cnc-ddraw; `EmulateModeset` on. Direct3D through wined3d over OpenGL 4.1 (DX ≤ 9 is fine; 10/11 limited) |
 | dosbox | DOSBox | see module | `LAUNCH C:/…` on DOSBox's C:, `--dosbox.overlay` volumes |
 | scummvm | ScummVM 2026.4.0 (2026.3.0 kept for pinning) | see module | Installed with every data file ScummVM has; once the game runs, keep only what it needs with `SCUMMVM.KEEP-DATA <file>…` (`nancy.dat`; a Mac or Director game may need `classicmacfonts.dat`, `macgui.dat`). To see inside a game, its debugger console, driven through `sc puppet` (`reference/troubleshooting.md#scummvm`) |
 

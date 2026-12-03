@@ -13,7 +13,7 @@ INPUT disc-1
 INPUT disc-2
 
 FROM scratch AS prefix
-USE wine@11.22-macfixes.1 # a module, with a version constraint
+USE wine@11.23-macfixes.1 # a module, with a version constraint
 
 # The CD edition (its manifest says build: { target: "disc" })
 FROM prefix AS disc
@@ -419,7 +419,7 @@ FUNCTION pre-install-setup
       --mount=type=store,source=wine-documents,target=C:/users/crossover/Documents
 END
 
-FROM --module=wine@11.22-macfixes.1 prefix AS prefix
+FROM --module=wine@11.23-macfixes.1 prefix AS prefix
 DO pre-install-setup
 LAUNCH --wine.mouse=grab-early --wine.graphics=direct-draw ${const.program}
 ```

@@ -525,7 +525,7 @@ class Draft:
         out.append(f"CONST install-dir = {quote(install_dir)}")
         out.append(f'CONST program = "${{const.install-dir}}/{exe}"'
                    + (f"  # {self.program[1]}" if self.program else "  # TODO: nothing said which program it starts"))
-        out += ["", "FROM --module=wine@11.22-macfixes.1 prefix AS draft"]
+        out += ["", "FROM --module=wine@11.23-macfixes.1 prefix AS draft"]
         uses = sorted(self.uses | ({"installer"} if self.install and self.install[0].startswith("INSTALLER.") else set()))
         out += [f"USE {u}" for u in uses]
         body = list(self.before)
@@ -713,7 +713,7 @@ def draft_pk(ident: str) -> Draft:
         if kind == "setEngine":
             eng = (props or {}).get("engine", {})
             d.notes.append(f"Porting Kit ran it on {eng.get('type', '?')} Wine {eng.get('version', '?')} "
-                           f"({eng.get('bits', '?')}-bit engine); this draft uses wine@11.22-macfixes.1, Second Chance's")
+                           f"({eng.get('bits', '?')}-bit engine); this draft uses wine@11.23-macfixes.1, Second Chance's")
         elif kind == "installWinetrick":
             verb = (props or {}).get("name", "")
             if verb in d.map["windows-versions"]:

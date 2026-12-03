@@ -25,5 +25,8 @@ at 800x600 (or the forced size) and scaled up.
 The mode the game chose stays for the whole run: a game in mode 2 whose
 display is unplugged asks for a mode the display left may not have
 ([docs/wine.md](../../../docs/wine.md#a-mode-bigger-than-the-display)).
-In mode 0 it asks for 800x600 (or its forced size), which every Mac display
-offers, so it's expected to survive an unplug; that hasn't been tried.
+Our 11.22 build refused it and the game quit; our 11.23 build keeps the
+mode and scales it to the display left, and Secrets Can Kill Remastered
+carries on (2026-12-03). In mode 0 it asks for 800x600 (or its forced
+size), which every Mac display offers, so it's expected to survive an
+unplug on either; that hasn't been tried.

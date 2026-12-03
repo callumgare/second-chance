@@ -17,7 +17,7 @@ Modules/
   releases.json             each module's releases, as recorded (generated)
   wine/
     module.yaml
-    stages/prefix           the Wrappfile a new prefix is set up by (FROM --module=wine@11.22-macfixes.1 prefix)
+    stages/prefix           the Wrappfile a new prefix is set up by (FROM --module=wine@11.23-macfixes.1 prefix)
     stages/update           the wine-prefix update, over an old app's prefix (FROM ${input.previous})
     functions/builtin-direct3d  Wine's own Direct3D before a program's (DO wine.builtin-direct3d)
     functions/cnc-ddraw     cnc-ddraw, for a DirectDraw game (DO wine.cnc-ddraw)
@@ -58,14 +58,14 @@ id: "wine"                     # a shipped module's is one name; one someone add
 release: 1                     # our fixes beneath its versions; counts up
 native: "wine"                 # its Swift: Packages/Modules/wine, compiled into Second Chance
 versions:                      # what this release provides, as a bundle names it with @
-  - version: "11.22-macfixes.1"
+  - version: "11.23-macfixes.1"
     has: ["msync", …]          # an engine's: what it has that the module would make up for (below)
     package: { … }             # an engine's: what it is made from (below)
-  - version: "11.23-macfixes.1"
-    preview: true              # only where a constraint names it exactly (wine@11.23-macfixes.1), never `wine` or `wine@11`
+  - version: "11.24-macfixes.1"
+    preview: true              # only where a constraint names it exactly (wine@11.24-macfixes.1), never `wine` or `wine@11`
 data: ["routine-errors.yaml"]
 retired: ["prefix.yaml", "functions/keep-thread-handles"]  # what a release dropped (below)
-stages: ["stages/prefix", "stages/update"]  # Wrappfiles a bundle builds FROM (FROM --module=wine@11.22-macfixes.1 prefix)
+stages: ["stages/prefix", "stages/update"]  # Wrappfiles a bundle builds FROM (FROM --module=wine@11.23-macfixes.1 prefix)
 functions: ["functions/builtin-direct3d", "functions/cnc-ddraw", "functions/prefix-settings"]
 allow-paths: ["assets/"]       # folders of its own its stages and functions may read files from
 updates:                       # its default updates, after a bundle's
@@ -467,8 +467,8 @@ builds. Wine's:
   and MoltenVK among them, found through its own `@loader_path` run paths:
   that folder goes in `SharedSupport/wine`, `Frameworks` stays empty, and
   only the template's `cabextract` is taken. A build from wine-mac-builds
-  (source `wine-mac-builds`, 11.22-macfixes.1, the one the module offers
-now) is the same kind of Wine,
+  (source `wine-mac-builds`, 11.22-macfixes.1 and 11.23-macfixes.1, which
+every program runs on now) is the same kind of Wine,
   with its tree, licences and all, at the top of its archive, and goes in
   the same way. `Wine` points GStreamer at the
   engine's own plugins when it has them (`gstreamerPlugins`), with a plugin
@@ -807,10 +807,9 @@ module's data directly. The wine module's names:
 | `host-event-time` | The host mode turns an event's time, on `-[NSEvent timestamp]`'s clock, into Wine's ticks as the plain driver does | the window host sends times on that clock; without it, on the clock Wine's ticks count on, sleep included, which the driver then takes as they are ([wine.md](wine.md#host-events-hours-old)) |
 | `color-depth` | Wine tells one program the screen has the depth `AppDefaults\<exe>\Mac Driver\ColorDepth` names (`8`, `16`), in gdi32, with a system palette at 8 bits, and the rest of Wine stays at 32 | a bundle sets it for a program that won't run on more colours (Webmaster, `WINE.REGISTRY`) |
 
-Our 11.22 build, the one version the module offers, has them all but
-`host-event-time`, which comes with our 11.23 build (there will be no
-11.22 build 2), and isn't added to a version until one is out with it;
-Sikarugir's 10.0_8, which it offered until 2026-12, had only `msync`. A name is added
+Our 11.23 build, which every program runs on, has them all; our 11.22
+build, which they ran on until it came, has all but `host-event-time`;
+Sikarugir's 10.0_8, which the module offered until 2026-12, had only `msync`. A name is added
 here when the code that acts on it is, and to a version when a build of it
 has been seen to have it, not because its version number says it should.
 
@@ -891,7 +890,7 @@ by itself
 
 ## Releases
 
-A module has **versions**, which bundles constrain (`USE wine@11.22-macfixes.1`), and
+A module has **versions**, which bundles constrain (`USE wine@11.23-macfixes.1`), and
 **releases**, our fixes beneath them: one number per module, counting up,
 never written in a bundle. `Modules/releases.json` records every release: the
 versions it provided, its functions and data, and a hash of every file in its

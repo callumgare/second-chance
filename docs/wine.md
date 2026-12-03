@@ -9,12 +9,18 @@ as a whole, to a newer Wine. How Wine is fetched, prepared and patched is
 
 ## What we have
 
-The wine module (`Modules/wine/module.yaml`) offers one version, fetched
-from its maker and prepared on the Mac that builds:
+The wine module (`Modules/wine/module.yaml`) offers two versions, each
+fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
-| `11.22-macfixes.1` | WineHQ's 11.22 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 1, signed and notarized) | Every program Wine runs |
+| `11.23-macfixes.1` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 1, signed and notarized) | Every program Wine runs |
+| `11.22-macfixes.1` | The same from WineHQ's 11.22, without `host-event-time` or the fixes for [a display unplugged](#a-display-unplugged) | Wrapps built before 2026-12-03, until they're updated |
+
+From 11.23, wine-mac-builds signs its programs with identifiers starting
+`au.gare.callum.wine` (`io.github.callumgare.wine-mac-builds` before), and
+macOS keeps a privacy answer (the microphone, which Steam touches) for an
+identifier, so a wrapp's first start on 11.23 asks again.
 
 Until 2026-12 the module also offered Sikarugir's 10.0_8 (most of the Nancy
 Drew games), Gcenx's builds of WineHQ's 11.0 and 11.21, and trial builds of
@@ -261,7 +267,13 @@ The rules a host must keep, each learnt the hard way:
   (`find_monitor_from_path Failed to find monitor` from then on) and falls
   back to a 1024x768 screen, which is where White Wolf's 1024x768 and Old
   Clock's pointer held to the top left come from
-  ([a display unplugged](#a-display-unplugged)).
+  ([a display unplugged](#a-display-unplugged)); our 11.23 build fixes
+  that and switches to the mode the game had
+  ([a mode bigger than the display](#a-mode-bigger-than-the-display)).
+  On it, Old Clock's cnc-ddraw window is still given a frame scaled from
+  the display that went (1440x810, its picture cut, on a 1920x1080
+  display) until the player switches away and back (2026-12-03), which the
+  host has yet to fix.
 - The player can put any window with a title bar in a fullscreen Space. One
   the program lets resize is given the screen's frame; one it doesn't (a
   game's fixed 640x480 window) keeps its size as the program sees it, and
@@ -498,20 +510,20 @@ AppKit's takes the title bar off).
 
 | Fault | Affects | Fixed in | What we do |
 | ----- | ------- | -------- | ---------- |
-| [WMI deadlock](#wmi-deadlock) | 9.3 to 10.4 | 10.5 (11.0 stable) | None needed on 11.22; a Big Fish trial is still started again in a fresh session if its DRM ends without the game |
-| [Big Fish's programs crash](#big-fishs-programs-crash-on-wine-11) | WineHQ's 11.21 under Rosetta | Our 11.22 builds | Big Fish runs on our 11.22 build |
-| [Iji crashes at start](#iji-crashes-on-wine-11) | 11.6 onwards (WineHQ's) | Our 11.x builds | Iji runs on our 11.22 build |
+| [WMI deadlock](#wmi-deadlock) | 9.3 to 10.4 | 10.5 (11.0 stable) | None needed on 11.x; a Big Fish trial is still started again in a fresh session if its DRM ends without the game |
+| [Big Fish's programs crash](#big-fishs-programs-crash-on-wine-11) | WineHQ's 11.21 under Rosetta | Our 11.22 builds | Big Fish runs on our 11.23 build |
+| [Iji crashes at start](#iji-crashes-on-wine-11) | 11.6 onwards (WineHQ's) | Our 11.x builds | Iji runs on our 11.23 build |
 | [DirectMusic's slow stop](#directmusics-slow-stop) | 10.0 | 11.2 | Iji runs on 11.x |
 | [Allegro's exit hang](#allegros-exit-hang) | Every Wine so far | Not fixed | `WINE.PATCH keep-thread-handles` (Icy Tower) |
-| [Steam's bootstrapper](#steams-bootstrapper) | Kegworks' Wine 9 (CX24) | 10.0_8 | Steam runs on our 11.22 build |
+| [Steam's bootstrapper](#steams-bootstrapper) | Kegworks' Wine 9 (CX24) | 10.0_8 | Steam runs on our 11.23 build |
 | [Armadillo under Rosetta](#armadillo-under-rosetta) | Every Wine (Rosetta's) | Our builds (`rosetta-fs-addr32`, `rosetta-softice-probes`) | Big Fish runs on our builds |
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
-| [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.22 build |
+| [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.23 build |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
-| [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build, not out yet (`host-event-time`) | The host sends its times on Wine's ticks' clock |
-| [A display unplugged](#a-display-unplugged) | Every Wine (WineHQ's master too) | Our 11.23 build, not out yet | Nothing: a game whose display goes gets a 1024x768 screen until then |
-| [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Not fixed: undecided | Nothing yet |
+| [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build (`host-event-time`) | Programs run on 11.23; on 11.22 the host sends its times on Wine's ticks' clock |
+| [A display unplugged](#a-display-unplugged) | Every Wine (WineHQ's master too) | Our 11.23 build | Programs run on 11.23 |
+| [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Our 11.23 build (a kept mode, scaled) | Programs run on 11.23 |
 
 ### WMI deadlock
 
@@ -653,7 +665,8 @@ have no such file and run on Wine's own Direct3D. So their Steam stages run
 ### A display unplugged
 
 Three faults meet a program whose display is unplugged, all fixed in our
-11.23 build (not out yet; checked on a local build, 2026-12-02):
+11.23 build (build 1, 2026-12-03; checked on its trial builds 2026-12-02
+and -03):
 
 - `win32u-registry-open-link`: win32u's `reg_create_key` drops
   `REG_OPTION_OPEN_LINK`, so the link `HKCC\…\Control\Video\{guid}\0000`
@@ -678,7 +691,30 @@ whose display goes.
 
 ### A mode bigger than the display
 
-When a Direct3D 9 game's device is lost (wined3d marks it so when the game
+Fixed in our 11.23 build by keeping the mode (`win32u-kept-display-mode`),
+for a Wine with `EmulateModeset` on, as every prefix of ours has; with it
+off, nothing changes. Before a display change, win32u keeps the modes the
+displays had (up to 8, in the volatile key
+`HKLM\System\CurrentControlSet\Control\WineKeptDisplayModes`, logged
+`keeping …` in `+system`), and a mode a program asks for that the display
+left doesn't list is accepted if it's one of them (`using kept mode …`) and
+scaled to fit, as any emulated mode is. More than that, when the primary
+display goes and the new primary's mode differs, win32u switches it to the
+one the primary had at once (`primary display removed: switching to …`),
+sending `WM_DISPLAYCHANGE`, rather than waiting for the game's next reset;
+the restorer puts the mode back when the program ends. So the game's
+picture is scaled to the display it's moved to straight away. Checked with
+a virtual 2560x1440 display made main and taken away, the other display at
+1920x1080 (2026-12-03): Secrets Can Kill Remastered, White Wolf,
+Bioscopia, Webmaster and Iji carried on under the window host with their
+picture right (Iji's by its log), as did Secrets Can Kill with a second
+display smaller than the kept mode left; with Wine's own windows it
+carried on too. Direct3D then logs `wined3d_restore_display_modes Failed to read
+the current display mode` for the display that went as the game is
+switched away from and back to: wined3d's list of outputs from the
+device's creation is never refreshed. Nothing comes of it.
+
+What happened before: when a Direct3D 9 game's device is lost (wined3d marks it so when the game
 loses focus while fullscreen, and Wine's own Mac driver reports a loss of
 focus as the game's display goes), the game resets it
 (`IDirect3DDevice9::Reset`) with the present parameters it chose at the
@@ -690,9 +726,8 @@ only modes that fit), and a game with no fallback quits. Under the window
 host no loss of focus reaches it as its display goes, so it carries on with
 its picture cropped, and quits at its first loss of focus after. Windows
 tells a program its display changed (`WM_DISPLAYCHANGE`, a lost device),
-but nothing makes it pick a mode again. Whether Wine should accept the mode
-the display had before it changed and scale it down is undecided. Secrets
-Can Kill Remastered meets it (its bundle's notes).
+but nothing makes it pick a mode again. Secrets Can Kill Remastered met it
+(its bundle's notes).
 
 ### Cocoa's 5 s start
 

@@ -9,7 +9,7 @@ STORE saves
 STORE replays
 CONST install-dir = "C:/IcyTower"
 
-FROM --module=wine@11.22-macfixes.1 prefix AS download
+FROM --module=wine@11.23-macfixes.1 prefix AS download
 DO wine.cnc-ddraw
 # Allegro's windowed driver (its Fullscreen: No, and its first try at every
 # start) checks that its window's client area is the 640x480 it asked for.

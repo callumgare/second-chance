@@ -35,6 +35,15 @@ Nothing tells it to pick a mode again. Mode 0 asks for 800x600 (or the
 forced size), which every display offers, so it should survive; that hasn't
 been tried. Mode 2 is sharper on a big display.
 
+That was on our 11.22 build. On our 11.23 build, which keeps the mode a
+display had and switches to it as the display goes
+([docs/wine.md](../../../../docs/wine.md#a-mode-bigger-than-the-display)),
+it carries on in mode 2. With the window host its picture is scaled to
+the display left, at once and after switching away and back; with Wine's
+own windows it carries on too, its picture not looked at (tried 2026-12-03
+with a 2560x1440 display taken away, a 1920x1080 one left, and with a
+second 1920x1080 one beside it).
+
 ## Minimising itself
 
 As a fullscreen Direct3D game, it minimises itself whenever it loses focus

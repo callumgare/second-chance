@@ -1,15 +1,16 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 41
+release: 42
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
   # Sikarugir's Mac fixes ported to it (msync among them) and ours, among
   # them the app-embedded Mac driver that shows a program's windows in the
   # wrapp's own (docs/wine.md). Every library it needs is inside it, as in a
-  # WineHQ build, and it's signed and notarized. Every Wine program runs on
-  # it: its fixes replaced the helpers and patches older Wines needed.
+  # WineHQ build, and it's signed and notarized. Its fixes replaced the
+  # helpers and patches older Wines needed. Every Wine program ran on it
+  # until 11.23-macfixes.1.
   - version: "11.22-macfixes.1"
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
     package:
@@ -20,6 +21,24 @@ versions:
           sha256: "6df8e73d7ef0ae3974310bba656fa5f86564ec08eeb2d208c840b88fc93ddc5f"
           size: 215770752
           urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.22-build1-macos-x86_64/wine-macfixes-11.22-build1-macos-x86_64.tar.xz"]
+        - id: "wineskin"
+          sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
+          size: 84533420
+          urls: ["https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz"]
+  # The same, from WineHQ's 11.23: its host mode reads an event's time on
+  # the Mac's clock (host-event-time), and a display unplugged under a
+  # program's mode switches to the mode it had, scaled
+  # (docs/wine.md#a-display-unplugged). Every Wine program runs on it.
+  - version: "11.23-macfixes.1"
+    has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
+    package:
+      # EngineTree's hash of the prepared tree (`sc engine prepare`).
+      prepared: "2956b639a6f445b9033da9d828269cd5cbb44c20bcc3668d549966a52c3a6eca"
+      sources:
+        - id: "wine-mac-builds"
+          sha256: "b27cfbaf20e49bee7f534a90f391eeca3349528cd2ca556867c8716eb0bb3b3e"
+          size: 215822008
+          urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build1-macos-x86_64/wine-macfixes-11.23-build1-macos-x86_64.tar.xz"]
         - id: "wineskin"
           sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
           size: 84533420
