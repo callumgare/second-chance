@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "owl-machine/key-fairy"
+version: 1
+title: "Key Fairy"
+display-name: "Key Fairy"
+allow-paths: ["assets/"]   # its icons
+
+volumes:
+  saves:
+    display-name: "settings and saved games"
+
+editions:
+  - id: "steam"
+    source: "steam"
+    build:
+      target: "steam"
+      inputs:
+        game: { type: "steam-game", app-id: 2878580, common-folder: "Key Fairy" }
+    # drm left out: not known, so it's started through Steam
+
+installed: [] # no disc or download builds it, so there's no installed copy to take
+
+tests:
+  scenario: "wine/starts-and-quits"
+  window: "fullscreen"
+
+notes:
+  about: "Owl Machine's Key Fairy (2026), a hand-drawn pacifist bullet-hell by Niosis and Tex Barnes. A Unity game that draws with Direct3D 11, as its demo does."
+  quirks:
+    - "Built as its demo is (owl-machine/key-fairy-demo): Unity asks for Direct3D 11's feature level 10_0 or more, which Wine's own Direct3D can't give on a Mac, so the app carries DXMT (DO wine.dxmt) and its windows stay Wine's own (--wine.window-host=off), as the wrapp's window host doesn't carry a Metal layer yet."
+    - "Its saves are in the same LocalLow folder as the demo's, which the demo says carry over to the full game; each app keeps its own copy."
+  checked: "2026-12-03: made from the demo's bundle, with the full game's app id, install folder and launch from its Steam app info (api.steamcmd.net). Not built or played yet: the test account doesn't own it."

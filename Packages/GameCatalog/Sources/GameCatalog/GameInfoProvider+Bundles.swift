@@ -70,6 +70,15 @@ nonisolated extension GameInfoProvider {
             displayName: "Ingenious"
         ),
         GameInfo(
+            id: "key-fairy",
+            title: "Key Fairy",
+            diskCount: 1,
+            graphics: .direct3D,
+            steam: .init(appID: 2878580, installDir: "Key Fairy", exe: "Key Fairy.exe"),
+            program: "owl-machine/key-fairy",
+            displayName: "Key Fairy"
+        ),
+        GameInfo(
             id: "key-fairy-demo",
             title: "Key Fairy Demo",
             diskCount: 1,

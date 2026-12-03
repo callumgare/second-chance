@@ -1,0 +1,46 @@
+{
+  "fill-specializations" : [
+    {
+      "value" : {
+        "automatic-gradient" : "srgb:0.01176,0.01176,0.01176,1.00000"
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "automatic-gradient" : "srgb:0.00392,0.00392,0.00392,1.00000"
+      }
+    }
+  ],
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "5d499ae1-3fd2-4bf2-aca9-27a0d2c75b51.png",
+          "name" : "5d499ae1-3fd2-4bf2-aca9-27a0d2c75b51"
+        },
+        {
+          "image-name" : "53d84d93-27cf-4153-81bc-e8f03935520e.png",
+          "name" : "53d84d93-27cf-4153-81bc-e8f03935520e"
+        },
+        {
+          "image-name" : "9539efe6-43f7-470b-bf15-b2f93f20924a.png",
+          "name" : "9539efe6-43f7-470b-bf15-b2f93f20924a"
+        }
+      ],
+      "lighting" : "combined",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.34999999999999998
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : "shared"
+  }
+}

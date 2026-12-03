@@ -1,0 +1,5 @@
+# The title menu, the first screen it waits on: its first and last choices,
+# which OCR reads cleanly in the demo's typewriter face.
+kind: "text"
+tags: ["running"]
+text: { strings: ["Enter The Woods", "Flee"] }
