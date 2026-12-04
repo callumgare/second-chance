@@ -88,7 +88,8 @@ The host's side is in the wine module's package and the wrapp:
 
 - `WineWindowHost` (the `WineHost` target, which needs AppKit, so builds
   never link it): one window per program window, the program's GDI
-  surfaces and its OpenGL views as layers, input and focus, the cursor and
+  surfaces and its OpenGL views as layers, its Metal views as the layer
+  trees they draw in ([Metal views](#metal-views)), input and focus, the cursor and
   where the program confines it, minimising, zooming and fullscreen in a
   Space (each asked of the program, which answers with its window state),
   files dragged onto a window, typing through a Mac input method (the
@@ -391,6 +392,39 @@ driver; `TEST_RUNNER_SECOND_CHANCE_HOST_WINDOWS=0 sc test integration
 <game>` passes the switch through xcodebuild to run it with Wine's own
 windows.
 
+### Metal views
+
+A program drawing through Metal (DXMT's Direct3D 11, or Vulkan through
+MoltenVK: DXVK, vkd3d) presents to a `CAMetalLayer`, not through a
+surface the host is sent. A driver whose Wine has it offers
+`WMH_FEATURE_VIEW_LAYERS` in its hello, and a host that takes it is sent
+`view_layer` for such a view: the id of a Core Animation context the
+program's process exports the layer with. The host shows it with a
+`CALayerHost` (Core Animation's private class for another process's layer
+tree, which Wine's own driver uses too) whose `contextId` is that id, as
+the one sublayer of the view's layer (`WineWindowHost.showLayerTree`), so
+it's placed, hidden, stacked over the window's own picture and older
+views, clipped and scaled (a scaled fullscreen, a scaled window, a Space
+change) as any view is. The remote layer's origin is its top left
+(`isGeometryFlipped`), its bounds the view's size in points, sized again
+whenever the view's frame changes. The program draws without a message
+per frame, and Wine paces itself, so a view with a layer tree counts as
+having its picture from then on: where the picture is (`pictureShown`,
+which the pointer and the picture's shape go by), whether a held window
+has been drawn in (`hasPicture`), and a resize waits for no frame. A new
+`view_layer` for the view replaces the tree (the driver sends one at each
+new swap chain: a resize, fullscreen); context 0, `view_destroy`,
+`window_destroy` and the process's connection going end it.
+
+The host takes the feature only where `CALayerHost` exists
+(`canShowLayerTrees`; it logs when it doesn't), and the wrapp turns it
+down under the debug switch `SECOND_CHANCE_VIEW_LAYERS=0` (`sc --debug
+no-view-layers`): such a view then shows nothing, as before. On Wine's
+side, `WINEMAC_HOST_NO_VIEW_LAYERS=1` keeps the driver from offering it.
+A Wine that doesn't offer it shows nothing in a hosted Metal view, which
+is why a program drawing so on one says `--wine.window-host=off`
+([Direct3D 10 and 11](#direct3d-10-and-11)).
+
 ### The pointer
 
 A program confines the pointer with `ClipCursor` (cnc-ddraw does, to its
@@ -519,7 +553,7 @@ AppKit's takes the title bar off).
 | [Armadillo under Rosetta](#armadillo-under-rosetta) | Every Wine (Rosetta's) | Our builds (`rosetta-fs-addr32`, `rosetta-softice-probes`) | Big Fish runs on our builds |
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.23 build |
-| [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxmt` (or `wine.dxvk`) and `--wine.window-host=off` (Key Fairy Demo) |
+| [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxmt` (or `wine.dxvk`), and `--wine.window-host=off` on a Wine without view layers (Key Fairy Demo) |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 | [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build (`host-event-time`) | Programs run on 11.23; on 11.22 the host sends its times on Wine's ticks' clock |
@@ -691,13 +725,18 @@ last MIT release; later ones are LGPL. For Key Fairy Demo it took about
 Gcenx's DXVK-macOS (1.10.3, a fork of DXVK made for MoltenVK) gets 11_0 too, where
 DXVK's own releases can't make a device at all ([above](#dxvk-in-a-programs-folder)):
 `DO wine.dxvk --into=<the program's folder>` puts its 64-bit `d3d11.dll` and
-`d3d10core.dll` beside the program. It draws through a Vulkan surface, which
-the window host doesn't carry yet (our builds' host takes GDI surfaces and
-OpenGL views, not the Metal layer MoltenVK presents to), so the program's
-window stays black in the wrapp's: its launch says `--wine.window-host=off`
+`d3d10core.dll` beside the program. Both draw into a `CAMetalLayer` (DXMT
+itself, DXVK through MoltenVK), not a surface the window host is sent, so
+on a Wine whose driver doesn't offer view layers the program's window stays
+black in the wrapp's: its launch says `--wine.window-host=off`
 ([wrappfile.md](wrappfile.md#the-launch-volumes-and-app)), keeping its
-windows Wine's own. Both go once our builds carry a Direct3D 11 of their own
-(DXMT) and the host carries Metal layers, which wine-mac-binaries plans.
+windows Wine's own. The host shows such a view's layer tree where the
+driver offers it ([Metal views](#metal-views)); wine-mac-binaries' 11.23
+test builds do (`view_layer`), no published build yet. Once the bundle's
+Wine is a published build that does, its launch can drop
+`--wine.window-host=off` (checked first in a slot: the picture in the
+wrapp's window, fullscreen and windowed, a resize, clicks). The DLLs go
+once our builds carry a Direct3D 11 of their own (DXMT).
 
 ### A display unplugged
 

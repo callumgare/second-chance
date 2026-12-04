@@ -557,13 +557,16 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     }
 
     /// Where the picture shows in the content (points, y up): the program's
-    /// views shown, which are its picture where it has them, else its
+    /// views shown that have a picture (a frame, or a layer tree), which
+    /// are its picture where it has them, else its
     /// surface, kept to the part the picture is in where the program names
     /// one (`WineWindowHost.picturePart`): Webmaster's surface, its 640x480
     /// stage as Wine scales it, reaches past its picture with black.
     var pictureShown: CGRect {
         guard let content = contentView?.layer else { return .zero }
-        let shown = (pictureLayer.sublayers ?? []).filter { !$0.isHidden && $0.contents != nil }
+        let shown = (pictureLayer.sublayers ?? []).filter { layer in
+            !layer.isHidden && (layer.contents != nil || layer.sublayers?.contains { $0.name == WineWindowHost.layerTreeName } == true)
+        }
         let views = shown.filter { $0 !== surfaceLayer }
         var rect = (views.isEmpty ? shown : views).reduce(CGRect.null) { $0.union(content.convert($1.frame, from: pictureLayer)) }
         if let part = host.picturePart(of: self) {

@@ -258,6 +258,7 @@ They map onto the app's and wrapp's own switches:
 | `no-rosetta-fixes`        | `SECOND_CHANCE_ROSETTA_FIXES=0`       |           |               | ✓           |
 | `no-basilisk-display`     | `SECOND_CHANCE_BASILISK_DISPLAY=0`    |           |               | ✓           |
 | `no-host-windows`         | `SECOND_CHANCE_HOST_WINDOWS=0`        |           |               | ✓           |
+| `no-view-layers`          | `SECOND_CHANCE_VIEW_LAYERS=0`         |           |               | ✓           |
 | `scummvm=<channels>`      | `SECOND_CHANCE_SCUMMVM_DEBUG=<channels>` |        |               | ✓           |
 | `record-input`            | `SECOND_CHANCE_RECORD_INPUT=<file>`   |           |               | ✓           |
 | `no-prestart-desktop`     | `SECOND_CHANCE_PRESTART_DESKTOP=0`    |           |               | ✓           |

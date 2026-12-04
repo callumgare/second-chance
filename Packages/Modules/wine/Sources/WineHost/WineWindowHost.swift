@@ -3,8 +3,8 @@
 //  WineHost
 //
 //  The windows of the Wine programs that connect to a WineHostService:
-//  one WineProgramWindow per program window, the GDI surfaces and OpenGL
-//  views they draw, the cursor and where the program confines it, and
+//  one WineProgramWindow per program window, the GDI surfaces, OpenGL
+//  views and Metal views' layer trees they draw, the cursor and where the program confines it, and
 //  quitting. Generic: nothing here knows Second Chance (docs/wine.md).
 
 import AppKit
@@ -30,6 +30,20 @@ public final class WineWindowHost {
     /// for a program that fits its picture to its window, black around it
     /// (cnc-ddraw's `maintas`): any other shape only adds black.
     public var keepsPictureShape = false
+    /// Whether the host takes a Metal view's picture as Core Animation's
+    /// own layer tree (`WMH_FEATURE_VIEW_LAYERS`), shown with a
+    /// `CALayerHost` (`showLayerTree`): a game drawing through DXMT or
+    /// MoltenVK (DXVK, vkd3d) shows in the window then; without it, such a
+    /// view shows nothing. Taken by default where the private class is
+    /// there (`canShowLayerTrees`), and never where it isn't. Set before
+    /// the program connects: each connection keeps what it was answered.
+    public var takesViewLayers = WineWindowHost.canShowLayerTrees {
+        didSet { takeViewLayers() }
+    }
+    /// Whether this Mac's Core Animation has `CALayerHost`, the private
+    /// class that shows another process's layer tree.
+    public nonisolated static var canShowLayerTrees: Bool { layerHostClass != nil }
+    nonisolated static var layerHostClass: CALayer.Type? { NSClassFromString("CALayerHost") as? CALayer.Type }
     /// A window without a title bar that covers its screen is held back
     /// until it stops covering it or the game asks for fullscreen:
     /// cnc-ddraw's window starts so for a second or more, blank, before it
@@ -201,6 +215,14 @@ public final class WineWindowHost {
         var window: wmh_window_id = 0
         var frame = wmh_rect()
         var shownSurface: wmh_surface_id = 0
+        /// The Core Animation context its picture is (view_layer: a Metal
+        /// view's), and the `CALayerHost` showing it in `layer`; 0 and nil
+        /// while it has none.
+        var context: UInt32 = 0
+        var layerTree: CALayer?
+        /// Whether it has a picture: a frame, or a layer tree the program
+        /// draws in without telling the host of each frame.
+        var hasPicture: Bool { shownSurface != 0 || context != 0 }
         /// Its frame changed size since its last frame: what it shows was
         /// drawn for the old size.
         var awaitingFrame = false
@@ -224,9 +246,16 @@ public final class WineWindowHost {
     public init(service: WineHostService) {
         self.service = service
         defer { watchPointer() }
+        takeViewLayers()
+        if !Self.canShowLayerTrees {
+            logger.notice("[WineHost] Core Animation has no CALayerHost here: a Metal view's picture can't be shown")
+        }
         service.onConnect = { [weak self] connection in
             self?.programs[connection.port] = Program(connection: connection)
             self?.keyboardChanged(connection)
+            if connection.features & WMH_FEATURE_VIEW_LAYERS != 0 {
+                logger.debug("[WineHost] \(connection.exeName) gives its Metal views' pictures as layer trees")
+            }
         }
         service.onDisconnect = { [weak self] connection in self?.disconnected(connection) }
         service.onMessage = { [weak self] connection, message in self?.handle(message, from: connection) ?? false }
@@ -429,7 +458,7 @@ public final class WineWindowHost {
         case WMH_KIND_SURFACE_REMOVE:
             if let ref = message.read(wmh_surface_ref.self) { program.surfaces[ref.surface] = nil }
         case WMH_KIND_WINDOW_CREATE: windowCreated(message, program)
-        case WMH_KIND_VIEW_CREATE...WMH_KIND_VIEW_FRAME_READY: view(kind, message, program)
+        case WMH_KIND_VIEW_CREATE...WMH_KIND_VIEW_LAYER: view(kind, message, program)
         case WMH_KIND_CURSOR_SET...WMH_KIND_CURSOR_CLIP: cursor(kind, message, connection)
         case WMH_KIND_IME_KEY: imeKey(message, connection)
         case WMH_KIND_IME_RECT:
@@ -466,6 +495,8 @@ public final class WineWindowHost {
     private func disconnected(_ connection: WineHostConnection) {
         guard let program = programs.removeValue(forKey: connection.port) else { return }
         program.windows.values.forEach { $0.orderOut(nil) }
+        // Its layer trees went with the process; nothing is left showing them.
+        program.views.values.forEach { endLayerTree(of: $0) }
         pendingRelease.removeAll { $0.0 === program }
         updatePresentation()
         if programs.isEmpty || clipOwner == connection.port {
@@ -510,6 +541,7 @@ public final class WineWindowHost {
             program.focusWhenPlaced.remove(ref.window)
             closesInSpace(window)
             if window.shownSurface != 0 { release(window.shownSurface, of: program) }
+            for view in program.views.values where view.window == ref.window { endLayerTree(of: view) }
             updatePresentation()
             followCoveringWindows()
         case WMH_KIND_WINDOW_FEATURES:
@@ -736,11 +768,12 @@ public final class WineWindowHost {
     static let pictureWaitSeconds: TimeInterval = 5
 
     /// Whether the game has drawn in a window at its size: a frame of a view
-    /// in it (cnc-ddraw's OpenGL picture), or, in a window with no view, a
-    /// frame since it last changed size.
+    /// in it (cnc-ddraw's OpenGL picture) or a view's layer tree (a Metal
+    /// game's), or, in a window with no view, a frame since it last changed
+    /// size.
     private func hasPicture(_ window: WineProgramWindow, _ program: Program) -> Bool {
         let views = program.views.values.filter { $0.window == window.id }
-        guard views.isEmpty else { return views.contains { $0.shownSurface != 0 } }
+        guard views.isEmpty else { return views.contains(where: \.hasPicture) }
         return program.drawnSinceSized.contains(window.id)
     }
 
@@ -1093,13 +1126,16 @@ public final class WineWindowHost {
         let window = program.windows[view.window]
         switch kind {
         case WMH_KIND_VIEW_DESTROY:
+            endLayerTree(of: view)
             view.layer.removeFromSuperlayer()
             if view.shownSurface != 0 { release(view.shownSurface, of: program) }
             program.views[ref.view] = nil
             if let window { windowLayoutChanged(window) }
         case WMH_KIND_VIEW_FRAME:
             guard let frame = message.read(wmh_view_frame.self) else { return }
-            if frame.frame.width != view.frame.width || frame.frame.height != view.frame.height { view.awaitingFrame = true }
+            // A layer tree is drawn at the view's size by the program, with
+            // no frame to wait for.
+            if frame.frame.width != view.frame.width || frame.frame.height != view.frame.height, view.context == 0 { view.awaitingFrame = true }
             view.window = frame.window
             view.frame = frame.frame
             let rect = frame.frame
@@ -1114,7 +1150,7 @@ public final class WineWindowHost {
             guard let hidden = message.read(wmh_view_hidden.self) else { return }
             view.layer.isHidden = hidden.hidden != 0
             view.hiddenByProgram = hidden.hidden != 0
-            view.hiddenAt = hidden.hidden != 0 && view.shownSurface != 0 ? Date() : nil
+            view.hiddenAt = hidden.hidden != 0 && view.hasPicture ? Date() : nil
             if let window {
                 windowLayoutChanged(window)
                 // Still hidden after a moment: the surface is decided again.
@@ -1152,9 +1188,100 @@ public final class WineWindowHost {
                 place(view, program)
                 if let window { updateSurfaceShown(window, program) }
             }
+        case WMH_KIND_VIEW_LAYER:
+            guard let tree = message.read(wmh_view_layer.self) else { return }
+            showLayerTree(tree, in: view, program)
         default:
             break
         }
+    }
+
+    /// A process's window, and the layer tree a view of it shows: for tests.
+    func programWindow(_ id: wmh_window_id, ofProcess pid: pid_t) -> WineProgramWindow? {
+        programs.values.first { $0.connection.pid == pid }?.windows[id]
+    }
+    func layerTree(ofView id: UInt32, ofProcess pid: pid_t) -> CALayer? {
+        programs.values.first { $0.connection.pid == pid }?.views[id]?.layerTree
+    }
+
+    /// The name of the `CALayerHost` in a view's layer (`pictureShown` looks for it).
+    static let layerTreeName = "wine.view-layer-tree"
+
+    /// The connections answered from now on take view layers, or don't.
+    private func takeViewLayers() {
+        if takesViewLayers, Self.canShowLayerTrees {
+            service.features |= WMH_FEATURE_VIEW_LAYERS
+        } else {
+            service.features &= ~WMH_FEATURE_VIEW_LAYERS
+        }
+    }
+
+    /// A layer showing Core Animation context `context` (another process's
+    /// layer tree): a `CALayerHost`, Core Animation's private class, as the
+    /// plain driver uses it for its own remote layers. Nil where it's missing.
+    nonisolated static func layerHost(for context: UInt32) -> CALayer? {
+        guard let host = layerHostClass?.init() else { return nil }
+        host.setValue(NSNumber(value: context), forKey: "contextId")
+        return host
+    }
+
+    /// view_layer: the view's picture is from now on the layer tree of a
+    /// Core Animation context (a Metal view's, DXMT's or MoltenVK's), shown
+    /// by a `CALayerHost` filling the view's layer, so it's placed, hidden,
+    /// clipped and scaled as the view is. The program draws in it without
+    /// a message per frame. Context 0 ends it; a new one replaces it, as the
+    /// program sends at each new swap chain (a resize, fullscreen).
+    private func showLayerTree(_ tree: wmh_view_layer, in view: View, _ program: Program) {
+        let window = program.windows[view.window]
+        let had = view.context != 0
+        endLayerTree(of: view)
+        guard tree.context != 0 else {
+            logger.debug("[WineHost] \(program.connection.exeName) view \(tree.view): its layer tree ended")
+            if let window { windowLayoutChanged(window) }
+            return
+        }
+        guard let host = Self.layerHost(for: tree.context) else {
+            logger.warning("[WineHost] \(program.connection.exeName) view \(tree.view): no CALayerHost to show layer tree \(tree.context)")
+            return
+        }
+        host.name = Self.layerTreeName
+        // The remote layer's origin is at the top left, its bounds the
+        // view's size in points.
+        host.anchorPoint = .zero
+        host.isGeometryFlipped = true
+        host.actions = ["bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        view.context = tree.context
+        view.layerTree = host
+        // Nothing of a surface beneath it: it's the view's picture now.
+        view.layer.contents = nil
+        view.layer.setAffineTransform(.identity)
+        if view.shownSurface != 0 {
+            release(view.shownSurface, of: program)
+            view.shownSurface = 0
+        }
+        view.awaitingFrame = false
+        view.layer.addSublayer(host)
+        place(view, program)
+        let scale = String(format: "%g", tree.contents_scale)
+        logger.debug("[WineHost] \(program.connection.exeName) view \(tree.view): layer tree \(tree.context), scale \(scale)\(had ? ", replacing its last" : "")")
+        guard let window else { return }
+        if !had {
+            logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) view's first layer tree, shown \(window.isVisible)")
+            window.pictureDrawn(size: (view.frame.width, view.frame.height))
+            releaseIfHeld(window, program)
+            if leavingSpace === window { leaveSpaceIfWaiting(window) }
+        }
+        windowLayoutChanged(window)
+    }
+
+    /// The view shows no layer tree any more.
+    private func endLayerTree(of view: View) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.layerTree?.removeFromSuperlayer()
+        CATransaction.commit()
+        view.layerTree = nil
+        view.context = 0
     }
 
     private func place(_ view: View, _ program: Program) {
@@ -1184,6 +1311,7 @@ public final class WineWindowHost {
         view.layer.setAffineTransform(.identity)
         view.layer.frame = WineHostGeometry.layerFrame(frame, contentHeight: content.bounds.height)
         view.layer.setAffineTransform(transform)
+        view.layerTree?.frame = view.layer.bounds
     }
 
     // MARK: - The cursor

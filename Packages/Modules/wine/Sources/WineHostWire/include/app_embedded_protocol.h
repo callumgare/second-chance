@@ -102,6 +102,7 @@ enum {
     WMH_KIND_VIEW_FRAME,
     WMH_KIND_VIEW_HIDDEN,
     WMH_KIND_VIEW_FRAME_READY,
+    WMH_KIND_VIEW_LAYER,                /* struct wmh_view_layer; needs WMH_FEATURE_VIEW_LAYERS */
     WMH_KIND_CURSOR_SET = 50,           /* PORTS (image only): [0] the image's IOSurface, moved */
     WMH_KIND_CURSOR_WARP,
     WMH_KIND_CURSOR_CLIP,
@@ -133,6 +134,7 @@ enum {
 #define WMH_FEATURE_INPUT         (1u << 1)
 #define WMH_FEATURE_GL_VIEWS      (1u << 2)   /* takes view surfaces */
 #define WMH_FEATURE_CURSOR        (1u << 3)   /* takes cursor_set, cursor_warp, cursor_clip */
+#define WMH_FEATURE_VIEW_LAYERS   (1u << 4)   /* takes view_layer */
 
 struct wmh_hello {
     uint32_t protocol_version;          /* WMH_PROTOCOL_VERSION */
@@ -303,6 +305,25 @@ struct wmh_view_frame_ready {
     uint32_t       width, height;       /* as registered */
     uint32_t       flags;               /* WMH_SURFACE_* */
     uint32_t       reserved;
+};
+
+/* view_layer: from now on, the view's picture is the layer tree of Core
+ * Animation context `context` (a CAContextID), not surfaces. The host shows
+ * it with a CALayerHost whose contextId is `context`, in the view's frame,
+ * above the window's own picture and above views created before it,
+ * clipped to the window's content area, and only while the view isn't
+ * hidden. The remote layer's bounds are the view frame's size, in the
+ * protocol's space, so the host scales it with the window and changes
+ * nothing inside it. context 0: the view goes back to having no picture
+ * (or to view_frame_ready surfaces, if any come). A new view_layer for the
+ * same view replaces the old context; the driver sends one whenever the
+ * context changes. view_destroy, window_destroy and the end of the
+ * connection end it too. */
+struct wmh_view_layer {
+    uint32_t view;
+    uint32_t context;                   /* CAContextID; 0: none */
+    double   contents_scale;            /* the remote layer's contentsScale: 1, or 2 with RetinaMode */
+    uint32_t reserved[2];
 };
 
 /* ---- cursor ----

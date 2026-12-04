@@ -195,6 +195,12 @@ final class WineRuntime: GameStarting {
             host.holdsCoveringWindows = true
         }
         host.grabsPointerEarly = grabsPointerEarly
+        // A Metal view's picture (DXMT, MoltenVK) shown as its layer tree,
+        // where the driver offers it, unless the debug switch says not to.
+        if ProcessInfo.processInfo.environment["SECOND_CHANCE_VIEW_LAYERS"] == "0" {
+            host.takesViewLayers = false
+            logger.notice("[Wine] Metal views' layer trees not taken (SECOND_CHANCE_VIEW_LAYERS=0): such a view shows nothing")
+        }
         if let picture = config.launch.picture {
             host.programPicture = CGSize(width: picture.width, height: picture.height)
         }

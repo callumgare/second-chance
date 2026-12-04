@@ -163,7 +163,7 @@ struct WineHostServiceTests {
 /// This test's side of a connection, as a driver has it: the service's port
 /// looked up, a receive port of its own sent in hello, and the connection's
 /// port from hello_reply.
-private nonisolated final class FakeDriver: @unchecked Sendable {
+nonisolated final class FakeDriver: @unchecked Sendable {
     private let service: mach_port_t
     private let own: mach_port_t
     private(set) var connection = mach_port_t(MACH_PORT_NULL)

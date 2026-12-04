@@ -611,7 +611,11 @@ direct assignment.
   ([docs/modules.md](docs/modules.md#the-mac-in-the-wrapps-window)),
   `SECOND_CHANCE_HOST_WINDOWS=0` leaves a Wine game's windows Wine's own
   rather than the wrapp's, which they are whenever the game's Wine can
-  ([docs/wine.md](docs/wine.md#a-programs-windows-in-the-wrapps-own)), and
+  ([docs/wine.md](docs/wine.md#a-programs-windows-in-the-wrapps-own)),
+  `SECOND_CHANCE_VIEW_LAYERS=0` has the wrapp's window host turn down a
+  Metal view's layer tree, so a hosted game drawing through DXMT or
+  MoltenVK shows nothing, as before the host took them
+  ([docs/wine.md](docs/wine.md#metal-views)), and
   `SECOND_CHANCE_WINE_SYNC=esync` or `none` turns off Wine's msync, or msync
   and esync both, so every wait goes through wineserver — for every Wine
   program, the build's too.
