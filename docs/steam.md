@@ -160,7 +160,13 @@ thrown away after, then the edition is built. In order:
    (`steamGameNotOwned`). Then Steam is stopped, its session saved, and the
    tree thrown away.
 5. **Build the edition**, in a build folder of its own: the client stage
-   again (restored from the same layer), then the edition's steps. At
+   again (restored from the same layer), then the edition's steps: the
+   whole plan, through the runner, so a target built from another stage
+   (`FROM scummvm AS steam`, or a prefix at another Wine than the client
+   stage's, `FROM --module=wine@11.23-macfixes.3 prefix AS steam`, that
+   copies the game from a `steam-files` stage) is built on that stage's
+   chain, the client stage's tree only copied from
+   ([wrappfile.md](wrappfile.md#plans)). At
    `STEAM.INSTALL`, Steam only installs a queued game when it starts, so the
    executor restores the session, queues the install and starts Steam, which
    signs straight back in.

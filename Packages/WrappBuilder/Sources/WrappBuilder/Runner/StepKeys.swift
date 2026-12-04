@@ -54,12 +54,7 @@ nonisolated struct StepKeys: Sendable {
     static func make(for plan: BuildPlan, configuration: RunnerConfiguration, trees: [String: URL]) async throws -> StepKeys {
         var made = StepKeys()
         for stage in plan.stages {
-            var parent: LayerKey
-            switch stage.from {
-            case .scratch, .input: parent = base()
-            case .stage(let name): parent = made.last(of: name) ?? base()
-            case .module(let id, _, let moduleStage): parent = made.last(of: "\(id.lowercased())/\(moduleStage)") ?? base()
-            }
+            var parent = stage.parent.flatMap(made.last(of:)) ?? base()
             var keys: [LayerKey] = []
             for (index, step) in stage.steps.enumerated() {
                 let context = LocalStepContext(tree: trees[stage.name] ?? URL(fileURLWithPath: "/"), step: step, plan: plan,
@@ -106,7 +101,10 @@ nonisolated struct StepKeys: Sendable {
                 if let module = step.module, let executor = configuration.executors[module] {
                     inputs += try await executor.keyInputs(for: step, in: context).inputs.map { LayerKey.Input($0.name, $0.value) }
                 }
-                let key = LayerKey(slot: "\(stage.name) \(index + 1): \(step.keyword)", parent: parent, inputs: inputs)
+                // A module stage's slot leaves out the version telling it from
+                // another of the plan's: the same layer as a plan with that
+                // version alone, its ENGINE step's input telling versions apart.
+                let key = LayerKey(slot: "\(stage.unversionedName) \(index + 1): \(step.keyword)", parent: parent, inputs: inputs)
                 keys.append(key)
                 parent = key
             }

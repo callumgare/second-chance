@@ -35,12 +35,7 @@ nonisolated struct StageTrees: Sendable {
     init(plan: BuildPlan, in folder: URL) {
         let stages = plan.stages
         func parent(of stage: PlannedStage) -> Int? {
-            let name: String
-            switch stage.from {
-            case .scratch, .input: return nil
-            case .stage(let parent): name = parent
-            case .module(let id, _, let moduleStage): name = "\(id.lowercased())/\(moduleStage)"
-            }
+            guard let name = stage.parent else { return nil }
             return stages.firstIndex { $0.name == name }
         }
         let parents = stages.map(parent(of:))

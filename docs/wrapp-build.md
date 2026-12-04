@@ -389,7 +389,11 @@ app's tree ([Updating a wrapp](#updating-a-wrapp)) ([steam.md](steam.md#the-buil
   carries on in its parent's tree, so a linear chain is one tree; where
   stages branch, the next has a clone (`clonefile`, so it costs nothing until
   a file changes). `COPY --from=<stage>` reads that stage's tree. The
-  target's tree is the wrapp.
+  target's tree is the wrapp. A stage's parent is the one the plan says it's
+  built from (`PlannedStage.parent`), which for a module stage two versions
+  of are planned is the one its `FROM`'s constraint picks
+  (`wine/prefix@11.23-macfixes.3`, whose tree is
+  `wine-prefix@11.23-macfixes.3.app`; [wrappfile.md](wrappfile.md#plans)).
 - **`USE` sets a module up**, once per tree: the core's `ENGINE` step, which
   installs, replaces or leaves the module's engine (from the engine store,
   [modules.md](modules.md#engine-packages)), then the steps its `module.yaml`
@@ -568,6 +572,11 @@ goes by, is the time of an empty file of the store's own,
   drives a `BASILISK.RUN`'s Mac, a Big Fish install's
   edition). So a change anywhere changes every key after it, and none before.
   `LayerKey.formatVersion` is raised when what goes into a key changes.
+  A key's slot names its stage without the version a second version of a
+  module stage is told apart by (`wine/prefix`, not
+  `wine/prefix@11.23-macfixes.3`), so that stage's layers are the ones a
+  plan with that version alone keeps; its `ENGINE` step's engine keeps the
+  versions' keys apart.
 - **A build restores the deepest layer each stage has kept**, replays its
   lasting events (so the screens and tests see what a fresh build would),
   and runs from the step after it. A stage nothing still to run reads isn't

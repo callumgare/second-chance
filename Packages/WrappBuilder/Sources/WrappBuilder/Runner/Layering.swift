@@ -86,13 +86,7 @@ nonisolated final class Layering: Sendable {
         return needed
     }
 
-    static func parent(of stage: PlannedStage) -> String? {
-        switch stage.from {
-        case .scratch, .input: nil
-        case .stage(let name): name
-        case .module(let id, _, let moduleStage): "\(id.lowercased())/\(moduleStage)"
-        }
-    }
+    static func parent(of stage: PlannedStage) -> String? { stage.parent }
 
     /// Put the deepest kept layer of `stage` in its tree, and replay its
     /// lasting events, each tagged `replayed`: the index of its step, or nil

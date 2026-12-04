@@ -70,7 +70,10 @@ public nonisolated enum WrappfileTool {
         let plan = try planned(bundle: folder, modules: modules, edition: edition, target: target, conditions: conditions,
                                allowPaths: allowPaths, output: output)
         for stage in plan.stages {
-            output.result("FROM \(stage.from) AS \(stage.name)   [\(stage.modules.joined(separator: ", "))]")
+            // A second version of a module's stage (`wine/prefix@…`) is named,
+            // as its FROM reads the same as the first's.
+            let on = stage.parent.map { $0.contains("@") ? "   (on \($0))" : "" } ?? ""
+            output.result("FROM \(stage.from) AS \(stage.name)\(on)   [\(stage.modules.joined(separator: ", "))]")
             for step in stage.steps {
                 output.result("  \(step)    # \(step.origin)")
             }

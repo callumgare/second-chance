@@ -55,7 +55,10 @@ struct BundlePlanCommand: AsyncParsableCommand {
             return
         }
         for stage in plan.stages {
-            session.ui.result("FROM \(stage.from) AS \(stage.name)   [\(stage.modules.joined(separator: ", "))]")
+            // A second version of a module's stage (`wine/prefix@…`) is named,
+            // as its FROM reads the same as the first's.
+            let on = stage.parent.map { $0.contains("@") ? "   (on \($0))" : "" } ?? ""
+            session.ui.result("FROM \(stage.from) AS \(stage.name)\(on)   [\(stage.modules.joined(separator: ", "))]")
             for step in stage.steps {
                 session.ui.result("  \(step)    # \(step.origin)")
             }

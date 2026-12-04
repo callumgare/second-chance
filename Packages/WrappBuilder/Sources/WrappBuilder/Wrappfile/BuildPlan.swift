@@ -46,6 +46,28 @@ public nonisolated struct BuildPlan: Sendable, Equatable {
 
     public var target: PlannedStage? { stages.last }
 
+    /// The stages whose trees `stage` carries on in, the first first, and
+    /// `stage` last: what its tree is made by, as a stage it only copies
+    /// from (`COPY --from`) isn't.
+    public func chain(of stage: PlannedStage) -> [PlannedStage] {
+        var chain = [stage]
+        while let parent = chain[0].parent, let found = stages.last(where: { $0.name == parent }), !chain.contains(found) {
+            chain.insert(found, at: 0)
+        }
+        return chain
+    }
+
+    /// The target's chain: what the built app's tree is made by.
+    public var targetChain: [PlannedStage] { target.map(chain(of:)) ?? [] }
+
+    /// The version of `module`'s engine the built app has: the last
+    /// `ENGINE` of it in the target's chain, which is the one its tree
+    /// keeps, whatever other version a stage it copies from has.
+    public func engineVersion(_ module: String) -> String? {
+        targetChain.flatMap(\.steps).last { $0.module == nil && $0.instruction == "ENGINE" && $0.arguments.first?.hasPrefix("\(module)@") == true }?
+            .arguments.first.map { String($0.dropFirst(module.count + 1)) }
+    }
+
     /// The steps of the bundle's own stages: what a builder runs, a module's
     /// stage (`wine/prefix`, the prefix Wine's build makes) being the
     /// module's to make. Not the steps only the runner carries out: a
@@ -60,8 +82,18 @@ public nonisolated struct BuildPlan: Sendable, Equatable {
 }
 
 public nonisolated struct PlannedStage: Sendable, Equatable {
+    /// Its name: the bundle's, or a module's stage's, `<module>/<stage>`
+    /// (`wine/prefix`). A plan with a second version of the same module
+    /// stage (`FROM --module=wine@11.23-macfixes.3 prefix` beside the
+    /// steam module's client stage, from 11.23-macfixes.1's) names the one
+    /// planned second `<module>/<stage>@<version>`
+    /// (`wine/prefix@11.23-macfixes.3`), so each is a stage of its own.
     public let name: String
     public let from: StageSource
+    /// The planned stage it's built from, by name, whose tree it carries on
+    /// in: `from`'s stage, or for a module's stage, the one at the version
+    /// its constraint picks. Nil for one from scratch or an input.
+    public let parent: String?
     /// The modules it has, by id, its dependencies' and `FROM`'s included.
     public let modules: [String]
     public let steps: [PlannedStep]
@@ -71,10 +103,13 @@ public nonisolated struct PlannedStage: Sendable, Equatable {
     /// key, and passed to the caller unread as the build reaches them.
     public let emits: [PlannedEmit]
 
+    /// `parent` defaults to the stage `from` names (`wine/prefix` for
+    /// `FROM --module=wine@… prefix`), as when the plan has one version of it.
     public init(name: String, from: StageSource, modules: [String], steps: [PlannedStep], module: String? = nil,
-                emits: [PlannedEmit] = []) {
+                emits: [PlannedEmit] = [], parent: String? = nil) {
         self.name = name
         self.from = from
+        self.parent = parent ?? Self.parentName(from)
         self.modules = modules
         self.steps = steps
         self.module = module
@@ -102,6 +137,26 @@ public nonisolated struct PlannedStage: Sendable, Equatable {
 
     /// A module's stage (`wine/prefix`, named `<module>/<stage>`).
     public var isModuleStage: Bool { module != nil }
+
+    /// The stage `from` names, as the plan names it when it has one
+    /// version of it: `<module>/<stage>` for a module's.
+    static func parentName(_ from: StageSource) -> String? {
+        switch from {
+        case .scratch, .input: nil
+        case .stage(let name): name
+        case .module(let id, _, let stage): "\(id.lowercased())/\(stage)"
+        }
+    }
+
+    /// Its name without the version that tells it from another version of
+    /// the same module stage (`wine/prefix` for
+    /// `wine/prefix@11.23-macfixes.3`): what its layers are keyed by, so
+    /// they're the same layers whichever version a plan has first. The
+    /// version is in the keys all the same, through its `ENGINE` step.
+    public var unversionedName: String {
+        guard isModuleStage, let at = name.firstIndex(of: "@") else { return name }
+        return String(name[..<at])
+    }
 
     /// What its steps say, one a line, as planned: what a wrapp's lock
     /// records of a module's stage, so its `when-changed` update runs when
@@ -369,15 +424,16 @@ public nonisolated struct BuildPlanner {
         let globals = try context.globalScope()
         var stages: [PlannedStage] = []
         var modulesByStage: [String: StageModules] = [:]
+        var moduleStageNames: [String: String] = [:]
         for name in order {
             guard let stage = wrappfile.stage(named: name) else {
                 throw PlanError(description: "the Wrappfile has no stage called \(name)")
             }
             // A module's stage that is a Wrappfile (`FROM wine@10/prefix`) is
-            // planned first, once, as a stage of its own (`wine/prefix`),
-            // after the module stage it's built from, if any.
-            try context.planModuleStages(stage.from, into: &stages, known: &modulesByStage)
-            let planned = try context.plan(stage, globals: globals, inheriting: modulesByStage)
+            // planned first, once for each version of it, as a stage of its
+            // own (`wine/prefix`), after the module stage it's built from, if any.
+            try context.planModuleStages(stage.from, into: &stages, known: &modulesByStage, names: &moduleStageNames)
+            let planned = try context.plan(stage, globals: globals, inheriting: modulesByStage, moduleStages: moduleStageNames)
             modulesByStage[name] = planned.modules
             stages.append(planned.stage)
         }
@@ -483,7 +539,9 @@ public nonisolated struct BuildPlanner {
         let context = Context(planner: planner, edition: manifest.editions[0], conditions: .thisMac, recorder: Recorder())
         var stages: [PlannedStage] = []
         var known: [String: StageModules] = [:]
-        try context.planModuleStages(StageSource.module(id: id, constraint: constraint, stage: name), into: &stages, known: &known)
+        var names: [String: String] = [:]
+        try context.planModuleStages(StageSource.module(id: id, constraint: constraint, stage: name), into: &stages, known: &known,
+                                     names: &names)
         return stages
     }
 
@@ -632,10 +690,15 @@ public nonisolated struct BuildPlanner {
             order.append(name)
         }
 
-        func plan(_ stage: Stage, globals: Scope, inheriting: [String: StageModules]) throws(PlanError) -> (stage: PlannedStage, modules: StageModules) {
+        /// `inheriting` has the stages planned before it, by name, and
+        /// `moduleStages` the names of the module stages among them, by
+        /// `moduleStageKey`.
+        func plan(_ stage: Stage, globals: Scope, inheriting: [String: StageModules],
+                  moduleStages: [String: String] = [:]) throws(PlanError) -> (stage: PlannedStage, modules: StageModules) {
             var scope = globals
             scope.frames.append([:])
             scope.otherStages = inheriting
+            var parent: String?
             switch stage.from {
             case .input(let name):
                 // The tree an input names, whose launch it keeps (an
@@ -648,10 +711,14 @@ public nonisolated struct BuildPlanner {
                     throw PlanError(description: "Wrappfile:\(stage.line): FROM ${input.\(name)}, but there's no INPUT \(name)")
                 }
                 scope.modules.fromInput = true
-            case .stage(let parent): scope.modules = inheriting[parent] ?? StageModules()
-            case .module(let id, let constraint, let moduleStage):
-                if let inherited = inheriting["\(id.lowercased())/\(moduleStage)"] {
+            case .stage(let name):
+                scope.modules = inheriting[name] ?? StageModules()
+                parent = name
+            case .module(let id, let constraint, _):
+                // The module's stage at the version the constraint picks.
+                if let name = moduleStageName(stage.from, in: moduleStages), let inherited = inheriting[name] {
                     scope.modules = inherited
+                    parent = name
                 } else {
                     try addModule(id, constraint: constraint, as: nil, to: &scope, origin: "Wrappfile:\(stage.line)")
                 }
@@ -661,32 +728,66 @@ public nonisolated struct BuildPlanner {
             try expand(stage.body, scope: &scope, origin: "Wrappfile", into: &steps)
             let (run, emits) = PlannedStage.separatingEmits(steps)
             let planned = PlannedStage(name: stage.name ?? "", from: stage.from,
-                                       modules: Array(Set(scope.modules.aliases.values)).sorted(), steps: run, emits: emits)
+                                       modules: Array(Set(scope.modules.aliases.values)).sorted(), steps: run, emits: emits,
+                                       parent: parent)
             return (planned, scope.modules)
+        }
+
+        /// The version of a module a stage that has none of it yet takes
+        /// for `constraint`: the highest it picks, a preview only when the
+        /// constraint names it exactly (`WrappfileChecker.picks`).
+        func pickedVersion(_ id: String, constraint: String?) -> String? {
+            (planner.modules[id.lowercased()]?.manifest.versions ?? [])
+                .filter { WrappfileChecker.picks($0.version, preview: $0.preview == true, for: constraint) }
+                .map(\.version)
+                .max { WrappfileChecker.compare($0, $1) == .orderedAscending }
+        }
+
+        /// What tells a module's stage at one version from the same stage
+        /// at another, as `planModuleStages` records its name by.
+        func moduleStageKey(_ id: String, _ stage: String, constraint: String?) -> String {
+            "\(id.lowercased())/\(stage.lowercased())@\(pickedVersion(id, constraint: constraint) ?? "")"
+        }
+
+        /// The planned name of the module stage `from` names, at the
+        /// version its constraint picks; nil when it's no module stage, or
+        /// one not planned.
+        func moduleStageName(_ from: StageSource, in names: [String: String]) -> String? {
+            guard case .module(let id, let constraint, let stage) = from else { return nil }
+            return names[moduleStageKey(id, stage, constraint: constraint)]
         }
 
         /// A module's stage, planned with the module as `self` and at the
         /// version the bundle's `FROM` picked, which its own `USE` of the
         /// module takes.
         /// The module stage `from` names, if it's one that is a Wrappfile, and
-        /// each it's built from before it, each planned once: added to
-        /// `stages` and `known`, by `<module>/<stage>`.
+        /// each it's built from before it, each planned once for each version
+        /// of its module the constraints pick: added to `stages` and `known`,
+        /// by `<module>/<stage>`, or `<module>/<stage>@<version>` for a
+        /// second version of one, and to `names` by `moduleStageKey`.
         func planModuleStages(_ from: StageSource, into stages: inout [PlannedStage],
-                              known: inout [String: StageModules]) throws(PlanError) {
+                              known: inout [String: StageModules], names: inout [String: String]) throws(PlanError) {
             guard case .module(let id, let constraint, let name) = from, let module = planner.modules[id.lowercased()],
                   let found = try planner.moduleStageFile(name, of: module) else { return }
-            let key = "\(module.manifest.id)/\(name)"
-            guard known[key] == nil else { return }
-            try planModuleStages(found.from, into: &stages, known: &known)
-            let planned = try planModuleStage(found, named: key, module: module, constraint: constraint, inheriting: known)
-            known[key] = planned.modules
+            let key = moduleStageKey(id, name, constraint: constraint)
+            guard names[key] == nil else { return }
+            try planModuleStages(found.from, into: &stages, known: &known, names: &names)
+            // The first version keeps the name a plan with one has, so its
+            // layers and everything naming it (`wine/prefix`) are as before.
+            let plain = "\(module.manifest.id)/\(name)"
+            let stageName = stages.contains { $0.name == plain }
+                ? "\(plain)@\(pickedVersion(id, constraint: constraint) ?? "")" : plain
+            let planned = try planModuleStage(found, named: stageName, module: module, constraint: constraint, inheriting: known,
+                                              parent: moduleStageName(found.from, in: names))
+            known[stageName] = planned.modules
+            names[key] = stageName
             stages.append(planned.stage)
         }
 
-        func planModuleStage(_ stage: Stage, named name: String, module: ModuleFolder,
-                             constraint: String?, inheriting: [String: StageModules] = [:]) throws(PlanError) -> (stage: PlannedStage, modules: StageModules) {
+        func planModuleStage(_ stage: Stage, named name: String, module: ModuleFolder, constraint: String?,
+                             inheriting: [String: StageModules] = [:], parent: String? = nil) throws(PlanError) -> (stage: PlannedStage, modules: StageModules) {
             var scope = Scope()
-            if case .module(let parent, _, let parentStage) = stage.from, let inherited = inheriting["\(parent.lowercased())/\(parentStage)"] {
+            if let parent, let inherited = inheriting[parent] {
                 scope.modules = inherited
             }
             // An update stage, from the old app its caller gives
@@ -704,21 +805,17 @@ public nonisolated struct BuildPlanner {
             try expand(stage.body, scope: &scope, origin: "\(module.manifest.id)/\(path)", into: &steps)
             let (run, emits) = PlannedStage.separatingEmits(steps)
             let planned = PlannedStage(name: name, from: stage.from, modules: Array(Set(scope.modules.aliases.values)).sorted(), steps: run,
-                                       module: module.manifest.id, emits: emits)
+                                       module: module.manifest.id, emits: emits, parent: parent)
             return (planned, scope.modules)
         }
 
         func addModule(_ id: String, constraint: String?, as alias: String?, to scope: inout Scope, origin: String) throws(PlanError) {
             let id = id.lowercased()
             let module = planner.modules[id]
-            let versions = (module?.manifest.versions ?? [])
-                .filter { WrappfileChecker.picks($0.version, preview: $0.preview == true, for: constraint) }
-                .map(\.version)
-                .sorted { WrappfileChecker.compare($0, $1) == .orderedAscending }
             if let had = scope.modules.versions[id], let constraint, !WrappfileChecker.matches(had, constraint) {
                 throw PlanError(description: "\(origin): the stage has \(id) \(had) already, which isn't \(constraint)")
             }
-            if scope.modules.versions[id] == nil, let picked = versions.last { scope.modules.versions[id] = picked }
+            if scope.modules.versions[id] == nil, let picked = pickedVersion(id, constraint: constraint) { scope.modules.versions[id] = picked }
             scope.modules.aliases[(alias ?? WrappfileChecker.ownName(id)).lowercased()] = id
             for dependency in module?.manifest.dependsOn ?? [] {
                 let (dependencyID, dependencyConstraint) = WrappfileChecker.splitConstraint(dependency)

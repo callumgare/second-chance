@@ -862,6 +862,24 @@ FROM prefix AS disc   [installer, nancy-drew, wine]
   NANCY-DREW.CONFIGURE-INI wine:C:/…    # nancy-drew/functions/configure-ini:8 from Wrappfile:17
 ```
 
+A module's stage that a stage is built from (`FROM --module=wine@11.23-macfixes.1
+prefix`) is planned as a stage of its own before it, named
+`<module>/<stage>` (`wine/prefix`), after any module stage it's built from in
+turn (Steam's `client` is `FROM --module=wine@… prefix`), each once for each
+version its constraints pick (the highest each picks, a preview only where
+one names it exactly, as `USE` picks). Two versions of one module's stage
+in a plan are two stages, each with its own `ENGINE`: the first planned keeps
+`<module>/<stage>`, so a plan with one version names it as it always has, and
+another is `<module>/<stage>@<version>` (`wine/prefix@11.23-macfixes.3`, for
+a target `FROM --module=wine@11.23-macfixes.3 prefix` that copies a game
+from Steam's client stage, whose prefix is 11.23-macfixes.1's). Every `FROM`
+is built from the one its own constraint picks (`PlannedStage.parent`), and
+the app has the engine of the target's chain, the stages whose trees it
+carries on in (`BuildPlan.targetChain`, `engineVersion`), not of a stage it
+only copies from. `sc bundle plan` names such a stage's parent after its
+`FROM` (`(on wine/prefix@11.23-macfixes.3)`), which reads the same as the
+first version's.
+
 `wrapp-builder plan <bundle folder>` prints the same, with `--target` for a
 stage other than the edition's, `--edition` for whose inputs it's given,
 `--input <name>=<value>`, and `--allow-path` ([below](#what-a-build-may-read)).

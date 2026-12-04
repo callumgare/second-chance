@@ -151,15 +151,17 @@ nonisolated enum ShippedBundles {
                 for path in module.manifest.stages ?? [] {
                     let name = (path as NSString).lastPathComponent
                     if BuildPlanner.isBuiltFromInput(id, name, modules: modules) { continue }
-                    let planned = try plan?.stages.first { $0.module == id && $0.name == "\(id)/\(name)" }
+                    // The one the app's tree is made by, when the plan has
+                    // two versions of it (`wine/prefix@…`).
+                    let planned = try plan?.targetChain.last { $0.module == id && $0.unversionedName == "\(id)/\(name)" }
+                        ?? plan?.stages.first { $0.module == id && $0.name == "\(id)/\(name)" }
                         ?? BuildPlanner.moduleStage(id, name, constraint: nil, modules: modules)
                     files[path] = planned?.plannedTextHash
                 }
                 // The version the plan laid in (its ENGINE step, `wine@11.21`),
                 // and that version's package: a module may offer several.
-                let planned = plan?.stages.lazy.flatMap(\.steps).first {
-                    $0.instruction == "ENGINE" && $0.arguments.first?.hasPrefix("\(id)@") == true
-                }?.arguments.first.map { String($0.dropFirst(id.count + 1)) }
+                // The target's chain's, as a stage it copies from may have another.
+                let planned = plan?.engineVersion(id)
                 let version = planned ?? module.manifest.versions.first?.version
                 // What an engine's version has, which the wrapp reads from here
                 // (`Wine.engineHas`); a module with no engine records nothing.
