@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import Synchronization
 import Testing
 @testable import SCKit
 import WrappBuilder
@@ -878,11 +879,11 @@ struct SigningTests {
     }
 
     @Test("adhoc asks nothing of the keychain, CI is ad hoc without a word, and SC_SIGN is checked")
-    func requested() throws {
-        #expect(try Signing.choose(.adhoc, environment: [:]) == .adHoc(nil))
-        #expect(try Signing.choose(nil, environment: ["SC_SIGN": "adhoc"]) == .adHoc(nil))
-        #expect(try Signing.choose(nil, environment: ["CI": "true"]) == .adHoc(nil))
-        #expect(throws: SCError.self) { try Signing.choose(nil, environment: ["SC_SIGN": "maybe"]) }
+    func requested() async throws {
+        #expect(try await Signing.choose(.adhoc, environment: [:]) == .adHoc(nil))
+        #expect(try await Signing.choose(nil, environment: ["SC_SIGN": "adhoc"]) == .adHoc(nil))
+        #expect(try await Signing.choose(nil, environment: ["CI": "true"]) == .adHoc(nil))
+        await #expect(throws: SCError.self) { try await Signing.choose(nil, environment: ["SC_SIGN": "maybe"]) }
     }
 
     @Test("codesign's keychain complaint becomes a few plain words")
@@ -1054,5 +1055,72 @@ struct DistributionSigningTests {
         #expect(Notarization.profile(settings: [:]) == "notary")
         #expect(Notarization.profile(settings: ["NOTARY_KEYCHAIN_PROFILE": ""]) == "notary")
         #expect(Notarization.profile(settings: ["NOTARY_KEYCHAIN_PROFILE": "other"]) == "other")
+    }
+}
+
+@Suite("Reaching the login keychain through the GUI session")
+struct LoginKeychainTests {
+    /// Whether this user is logged in at the Mac, so a job can be started in
+    /// their GUI session.
+    static let guiSessionExists: Bool = {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["print", "gui/\(getuid())"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }()
+
+    @Test("a file's added lines come whole, the last unfinished one only once it's done")
+    func lines() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sc-lines-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        var reader = LineReader(file: file)
+        #expect(reader.read(finished: false).isEmpty)
+        try Data("one\ntw".utf8).write(to: file)
+        #expect(reader.read(finished: false) == ["one"])
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("o\nthree".utf8))
+        try handle.close()
+        #expect(reader.read(finished: false) == ["two"])
+        #expect(reader.read(finished: true) == ["three"])
+        #expect(reader.read(finished: true).isEmpty)
+    }
+
+    @Test("the job runs the program with its arguments, its environment and folder, writing the status last")
+    func job() throws {
+        let job = GUISessionJob("codesign", ["--sign", "a b"], env: ["SC_TEST": "1", "HOME": nil], cwd: URL(fileURLWithPath: "/tmp"),
+                                mergeOutput: false)
+        let plist = job.propertyList
+        let arguments = try #require(plist["ProgramArguments"] as? [String])
+        #expect(Array(arguments.suffix(4)) == ["sc-job", "codesign", "--sign", "a b"])
+        let environment = try #require(plist["EnvironmentVariables"] as? [String: String])
+        #expect(environment["SC_TEST"] == "1")
+        #expect(environment["HOME"] == nil)
+        #expect(environment["SC_JOB_DIR"] == job.folder.path)
+        #expect(plist["WorkingDirectory"] as? String == "/tmp")
+        #expect(job.script.hasSuffix("mv \"$SC_JOB_DIR/status.part\" \"$SC_JOB_DIR/status\""))
+        #expect(job.script.contains("2>\"$SC_JOB_DIR/err\""))
+        #expect(GUISessionJob("x", [], env: [:], cwd: nil, mergeOutput: true).script.contains("2>&1"))
+    }
+
+    @Test("a job in the GUI session hands back its output, errors and status",
+          // Needs this user logged in at the Mac: there's no GUI session to start a job in otherwise.
+          .enabled(if: guiSessionExists))
+    func roundTrip() async throws {
+        let collected = try await GUISessionJob("/bin/sh", ["-c", "launchctl managername; echo \"$SC_TEST\" >&2; exit 3"],
+                                                env: ["SC_TEST": "said"], cwd: nil, mergeOutput: false).collect()
+        #expect(collected.status == 3)
+        #expect(collected.output == "Aqua\n")
+        #expect(collected.error == "said\n")
+
+        let lines = Mutex<[String]>([])
+        let status = try await GUISessionJob("/bin/sh", ["-c", "echo one; echo two >&2; printf three"], env: [:], cwd: nil, mergeOutput: true)
+            .stream { line in lines.withLock { $0.append(line) } }
+        #expect(status == 0)
+        #expect(lines.withLock { $0 } == ["one", "two", "three"])
     }
 }

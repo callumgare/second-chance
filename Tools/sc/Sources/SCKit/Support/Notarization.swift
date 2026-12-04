@@ -87,7 +87,7 @@ enum DistributionSigning {
                 try entitlements.write(to: file)
                 arguments += ["--entitlements", file.path]
             }
-            let signed = try await Proc.collect("/usr/bin/codesign", arguments + [code.path])
+            let signed = try await LoginKeychain.collect("/usr/bin/codesign", arguments + [code.path])
             guard signed.succeeded else {
                 throw SCError("Couldn't sign \(code.path) with the Developer ID.",
                               hints: [Signing.reason(fromCodesignOutput: signed.output + signed.error)])
@@ -160,7 +160,7 @@ enum Notarization {
     /// Fail unless notarytool can use `profile` here: it's saved, the
     /// keychain holding it can be opened, and Apple accepts the credentials.
     static func check(profile: String) async throws {
-        let history = try await Proc.collect("/usr/bin/xcrun", ["notarytool", "history"] + credentials(profile) + ["--output-format", "json"])
+        let history = try await LoginKeychain.collect("/usr/bin/xcrun", ["notarytool", "history"] + credentials(profile) + ["--output-format", "json"])
         guard history.succeeded else {
             let said = (history.error + history.output).trimmingCharacters(in: .whitespacesAndNewlines)
             var hints = [said]
@@ -198,14 +198,14 @@ enum Notarization {
     /// Send `zip` (of the app) to Apple and wait for its answer. Throws with
     /// Apple's reasons when it isn't accepted.
     static func submit(_ zip: URL, profile: String) async throws -> Submission {
-        let submitted = try await Proc.collect("/usr/bin/xcrun", [
+        let submitted = try await LoginKeychain.collect("/usr/bin/xcrun", [
             "notarytool", "submit", zip.path,
         ] + credentials(profile) + ["--wait", "--output-format", "json"])
         guard let submission = submission(fromJSON: submitted.output) else {
             throw SCError("notarytool couldn't submit the app.", hints: [submitted.error + submitted.output])
         }
         guard submission.status == "Accepted" else {
-            let log = try await Proc.collect("/usr/bin/xcrun", ["notarytool", "log", submission.id] + credentials(profile))
+            let log = try await LoginKeychain.collect("/usr/bin/xcrun", ["notarytool", "log", submission.id] + credentials(profile))
             let issues = issues(fromLogJSON: log.output)
             throw SCError("Apple didn't notarize the app: \(submission.status)\(submission.message.map { " (\($0))" } ?? "").",
                           hints: issues.isEmpty ? ["xcrun notarytool log \(submission.id) " + credentials(profile).joined(separator: " ")] : issues)

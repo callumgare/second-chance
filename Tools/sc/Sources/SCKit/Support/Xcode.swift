@@ -39,8 +39,8 @@ struct Xcode {
 
     /// How this build signs (`Signing`), saying so when it's ad hoc for a
     /// reason someone may not expect.
-    private func signing() throws -> Signing.Choice {
-        let choice = try Signing.choose(sign)
+    private func signing() async throws -> Signing.Choice {
+        let choice = try await Signing.choose(sign)
         if let note = choice.note { ui.detail(note) }
         return choice
     }
@@ -60,13 +60,13 @@ struct Xcode {
     func buildApp(configuration: String = "Debug") async throws {
         try refuseInRuntimeCopy("build the app")
         try Proc.require("xcbeautify", brew: "xcbeautify")
-        let args = arguments(configuration: configuration, signing: try signing()) + ["build"]
+        let args = arguments(configuration: configuration, signing: try await signing()) + ["build"]
         try await ui.logStep(
             configuration == "Debug" ? "Build Second Chance" : "Build Second Chance (\(configuration))",
             log: "build-\(configuration.lowercased())", formatting: .xcbeautify,
             success: configuration == "Debug" ? "Built Second Chance" : "Built Second Chance (\(configuration))"
         ) { sink in
-            try await Proc.stream("xcodebuild", args, env: Self.environment, cwd: repo.root) { await sink.line($0) }
+            try await LoginKeychain.stream("xcodebuild", args, env: Self.environment, cwd: repo.root) { await sink.line($0) }
         }
     }
 
@@ -114,9 +114,9 @@ struct Xcode {
     func buildForTesting() async throws {
         try refuseInRuntimeCopy("build for testing")
         try Proc.require("xcbeautify", brew: "xcbeautify")
-        let args = ["build-for-testing"] + testArguments + ["ONLY_ACTIVE_ARCH=NO"] + (try signing()).overrides
+        let args = ["build-for-testing"] + testArguments + ["ONLY_ACTIVE_ARCH=NO"] + (try await signing()).overrides
         try await ui.logStep("Build for testing", log: "build-for-testing", formatting: .xcbeautify, success: "Built for testing") { sink in
-            try await Proc.stream("xcodebuild", args, env: Self.environment, cwd: repo.root) { await sink.line($0) }
+            try await LoginKeychain.stream("xcodebuild", args, env: Self.environment, cwd: repo.root) { await sink.line($0) }
         }
     }
 

@@ -41,7 +41,7 @@ enum Signing {
 
     /// What `requested` (else `SC_SIGN`) comes to here. Tries the identity at
     /// most once per run.
-    static func choose(_ requested: Mode?, environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Choice {
+    static func choose(_ requested: Mode?, environment: [String: String] = ProcessInfo.processInfo.environment) async throws -> Choice {
         let mode = try requested ?? environment["SC_SIGN"].flatMap { value -> Mode? in
             guard !value.isEmpty else { return nil }
             guard let mode = Mode(rawValue: value) else {
@@ -53,7 +53,7 @@ enum Signing {
         case .adhoc:
             return .adHoc(nil)
         case .identity:
-            switch probed() {
+            switch await probed() {
             case .usable: return .identity
             case .none: throw SCError("--sign identity: you have no Apple Development certificate to sign with.")
             case .unusable(let why):
@@ -63,7 +63,7 @@ enum Signing {
         case nil:
             // GitHub Actions sets CI: it has no identity, and says nothing about it.
             if environment["CI"] == "true" { return .adHoc(nil) }
-            return choice(for: probed())
+            return choice(for: await probed())
         }
     }
 
@@ -77,8 +77,15 @@ enum Signing {
         }
     }
 
-    static let unusableHint = "Its key is in your login keychain, which only your own GUI session can open: "
-        + "for a build signed with it, run sc in a terminal on that Mac's screen."
+    static var unusableHint: String {
+        if LoginKeychain.reachedThroughGUISession {
+            return "sc tried it in your GUI session, where codesign fails like this when the key doesn't let it sign without asking: "
+                + "add codesign to the key's partition list (docs/releasing.md#signing-and-notarization)."
+        }
+        return "Its key is in your login keychain, which only your own GUI session can open: "
+            + "for a build signed with it, run sc in a terminal on that Mac's screen, or log in there and run sc release, "
+            + "which runs what needs the keychain in that session."
+    }
 
     /// What trying the identity found.
     enum Probe: Equatable {
@@ -92,15 +99,15 @@ enum Signing {
     private static let cache = Mutex<Probe?>(nil)
 
     /// Try the identity, once per run of sc.
-    static func probed() -> Probe {
+    static func probed() async -> Probe {
         if let known = cache.withLock({ $0 }) { return known }
-        let found = probe()
+        let found = await probe()
         cache.withLock { $0 = found }
         return found
     }
 
     /// List the identities, then sign a scratch file with the first.
-    static func probe() -> Probe { tryIdentity(identityPrefix).probe }
+    static func probe() async -> Probe { await tryIdentity(identityPrefix).probe }
 
     /// What `security find-identity` lists for a Developer ID: the one a
     /// release is signed with for people to download (`DistributionSigning`).
@@ -108,8 +115,8 @@ enum Signing {
 
     /// The Developer ID identity's SHA-1, once it has signed a scratch file
     /// here. Throws when there's none, or its key can't be used from here.
-    static func developerID() throws -> String {
-        let tried = tryIdentity(developerIDPrefix)
+    static func developerID() async throws -> String {
+        let tried = await tryIdentity(developerIDPrefix)
         switch tried.probe {
         case .usable:
             if let hash = tried.hash { return hash }
@@ -123,9 +130,10 @@ enum Signing {
     }
 
     /// Find the first identity whose name starts with `prefix`, and sign a
-    /// scratch file with it.
-    static func tryIdentity(_ prefix: String) -> (probe: Probe, hash: String?) {
-        guard let listing = run("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]), listing.status == 0,
+    /// scratch file with it, where the login keychain is reached
+    /// (`LoginKeychain`).
+    static func tryIdentity(_ prefix: String) async -> (probe: Probe, hash: String?) {
+        guard let listing = await run("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]), listing.status == 0,
               let hash = identity(prefix, findIdentityOutput: listing.output) else { return (.none, nil) }
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("sc-signing-probe-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -134,7 +142,7 @@ enum Signing {
         } catch {
             return (.unusable("couldn't write a file to try it on: \(error.localizedDescription)"), hash)
         }
-        guard let signed = run("/usr/bin/codesign", ["--force", "--sign", hash, scratch.path]) else {
+        guard let signed = await run("/usr/bin/codesign", ["--force", "--sign", hash, scratch.path]) else {
             return (.unusable("codesign couldn't be run"), hash)
         }
         return (signed.status == 0 ? .usable : .unusable(reason(fromCodesignOutput: signed.output)), hash)
@@ -166,17 +174,8 @@ enum Signing {
     }
 
     /// Run a tool, keeping stdout and stderr together. Nil when it couldn't be started.
-    private static func run(_ path: String, _ arguments: [String]) -> (status: Int32, output: String)? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let output = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: output, as: UTF8.self))
+    private static func run(_ path: String, _ arguments: [String]) async -> (status: Int32, output: String)? {
+        guard let result = try? await LoginKeychain.collect(path, arguments) else { return nil }
+        return (result.status, result.output + result.error)
     }
 }

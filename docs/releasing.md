@@ -268,8 +268,16 @@ there already; it asks for your login password:
 The Developer ID and the profile are looked for before the tests and the build, and the profile is
 tried against Apple then: the release stops there when either is missing or
 can't be used. Both are in the login keychain, which only your own GUI
-session can open, so a release from an agent's shell or over SSH stops
-there too ([dev-cli.md](dev-cli.md#signing)).
+session can open ([dev-cli.md](dev-cli.md#signing)). So a release run
+outside it (over SSH, from an agent's shell) while you're logged in at the
+Mac runs what needs the keychain in that session, each as a launchd job in
+your `gui/<uid>` domain (`LoginKeychain`, `GUISessionJob`): the builds, which
+sign with the Apple Development identity, signing with the Developer ID,
+notarytool, Sparkle's tools and the Sentry token's lookup. Everything else,
+and every question it asks, stays in your terminal. Those jobs can't answer a
+dialog, so each key needs `codesign` in its partition list, as above. With
+nobody logged in at the Mac, the release stops at the Developer ID as
+before.
 
 xcodebuild builds the app signed with the Apple Development identity (with
 `--sign identity`, as for any build that must not be ad hoc), and leaves

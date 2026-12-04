@@ -250,6 +250,14 @@ private struct Release {
             try await preflight()
         }
 
+        // Over SSH (or from an agent's shell) the login keychain is shut, so
+        // what needs it runs in the person's GUI session when they're logged
+        // in at the Mac (`LoginKeychain`), and the questions stay here.
+        if build && !dryRun, await LoginKeychain.reachThroughGUISessionIfNeeded() {
+            ui.detail("This shell isn't in your GUI session (as over SSH), so the builds and what needs the login keychain "
+                + "(signing, notarizing, the Sparkle key) run there, as launchd jobs.")
+        }
+
         // Lint, before anything is generated: a release can go out with lint
         // failures, but only when someone says so.
         try await checkLint()
@@ -487,7 +495,7 @@ private struct Release {
         return try await ui.progressStep("Developer ID", success: notarize
             ? "The Developer ID and the notarytool profile \(profile) can be used here"
             : "The Developer ID can be used here") { _ in
-            let identity = try Signing.developerID()
+            let identity = try await Signing.developerID()
             if notarize { try await Notarization.check(profile: profile) }
             return identity
         }
@@ -568,7 +576,7 @@ private struct Release {
                           hints: ["Set SENTRY_ORG and SENTRY_PROJECT in .env (see .env.example)."])
         }
         return try await retrying {
-            let lookup = try await Proc.collect("/usr/bin/security", ["find-generic-password", "-s", "sentry-auth-token", "-w"])
+            let lookup = try await LoginKeychain.collect("/usr/bin/security", ["find-generic-password", "-s", "sentry-auth-token", "-w"])
             let token = lookup.output.trimmingCharacters(in: .whitespacesAndNewlines)
             if lookup.succeeded, !token.isEmpty {
                 return SentryUpload(cli: sentryCLI, org: org, project: project, token: token)
@@ -648,7 +656,7 @@ private struct Release {
     /// Fail unless the login keychain holds the Sparkle key whose public
     /// half is `appKey`, the one installed copies check updates against.
     private func checkSparkleKey(generateKeys: URL, appKey: String) async throws {
-        let lookup = try await Proc.collect(generateKeys.path, ["-p"])
+        let lookup = try await LoginKeychain.collect(generateKeys.path, ["-p"])
         let keychainKey = lookup.output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard lookup.succeeded, !keychainKey.isEmpty else {
             throw SCError("There's no Sparkle signing key in the login keychain.",
@@ -717,7 +725,7 @@ private struct Release {
             try (notes + "\n").write(to: staging.appendingPathComponent("SecondChance.md"), atomically: true, encoding: .utf8)
 
             try? FileManager.default.removeItem(at: appcast)
-            let result = try await Proc.collect(generateAppcast.path, [
+            let result = try await LoginKeychain.collect(generateAppcast.path, [
                 "--embed-release-notes",
                 "--download-url-prefix", "\(repoURL)/releases/download/v\(version)/",
                 "--full-release-notes-url", "\(repoURL)/releases",
