@@ -554,6 +554,7 @@ AppKit's takes the title bar off).
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.23 build |
 | [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxmt` (or `wine.dxvk`), and `--wine.window-host=off` on a Wine without view layers (Key Fairy Demo) |
+| [A fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Our builds before 11.23 build 3, under Rosetta | 11.23-macfixes.3 | Key Fairy and its demo run on it |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 | [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build (`host-event-time`) | Programs run on 11.23; on 11.22 the host sends its times on Wine's ticks' clock |
@@ -731,12 +732,31 @@ on a Wine whose driver doesn't offer view layers the program's window stays
 black in the wrapp's: its launch says `--wine.window-host=off`
 ([wrappfile.md](wrappfile.md#the-launch-volumes-and-app)), keeping its
 windows Wine's own. The host shows such a view's layer tree where the
-driver offers it ([Metal views](#metal-views)); wine-mac-binaries' 11.23
-test builds do (`view_layer`), no published build yet. Once the bundle's
-Wine is a published build that does, its launch can drop
-`--wine.window-host=off` (checked first in a slot: the picture in the
-wrapp's window, fullscreen and windowed, a resize, clicks). The DLLs go
-once our builds carry a Direct3D 11 of their own (DXMT).
+driver offers it ([Metal views](#metal-views)): `11.23-macfixes.3` does
+(`view_layer`), and Key Fairy and its demo run on it, in the wrapp's
+window, with no `--wine.window-host=off` (a preview version of the wine
+module, which only they name until every program's integration test has
+run on it). The DLLs go once our builds carry a Direct3D 11 of their own
+(DXMT).
+
+### A fault as Rosetta delivers a signal
+
+Under Rosetta, a signal (a GC's thread suspend, `GetThreadContext`, an APC
+through `SIGUSR1`) that arrives just as an instruction faults is set up
+first, and the `SIGSEGV` then comes with that signal's frame as its
+context: `rip` at `_sigtramp`'s entry, `rsp` at the top of the signal stack.
+Wine took that for a fault on the signal stack, logged `nested exception on
+signal stack` and ended the thread, which leaves no crash: the game's
+picture just stops. A program that faults often makes it likely: Key
+Fairy's Unity throws a `NullReferenceException` (a handled null read) every
+frame while a game controller is connected, and on `11.23-macfixes.1` its
+game thread died within seconds of play, with the controller on USB or
+Bluetooth, msync on or off, and Wine's controller driver off (2026-12-04).
+`11.23-macfixes.3` fixes it (wine-mac-binaries'
+`ntdll-rosetta-fault-at-signal-delivery`: the fault is let go, and the
+instruction faults again with its own context once the signal is handled;
+regression test `veh-null-storm`). Key Fairy with a controller: 4 of 4
+four-minute runs on the fix, where build 1 died after 23 s.
 
 ### A display unplugged
 

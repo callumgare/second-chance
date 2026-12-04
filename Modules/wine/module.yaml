@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 44
+release: 45
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -39,6 +39,27 @@ versions:
           sha256: "b27cfbaf20e49bee7f534a90f391eeca3349528cd2ca556867c8716eb0bb3b3e"
           size: 215822008
           urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build1-macos-x86_64/wine-macfixes-11.23-build1-macos-x86_64.tar.xz"]
+        - id: "wineskin"
+          sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
+          size: 84533420
+          urls: ["https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz"]
+  # Build 3 of the same: its host mode shows a program's Metal and Vulkan
+  # views (DXMT, MoltenVK) as layer trees in the wrapp's window (view
+  # layers), and it survives a fault that lands as Rosetta delivers another
+  # signal (ntdll-rosetta-fault-at-signal-delivery), which killed Key
+  # Fairy's game thread with a controller connected. A preview until every
+  # program's integration test has run on it: only Key Fairy names it.
+  - version: "11.23-macfixes.3"
+    preview: true
+    has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
+    package:
+      # EngineTree's hash of the prepared tree (`sc engine prepare`).
+      prepared: "b3d49bdbef62b8fc1d41ad03f91d538663d3887dc33575012ec3b44e036a2946"
+      sources:
+        - id: "wine-mac-builds"
+          sha256: "6a9f901498182494acb65fd34628b9776e0e573c469e1b4446a500e684b9a5a2"
+          size: 215836940
+          urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build3-macos-x86_64/wine-macfixes-11.23-build3-macos-x86_64.tar.xz"]
         - id: "wineskin"
           sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
           size: 84533420
