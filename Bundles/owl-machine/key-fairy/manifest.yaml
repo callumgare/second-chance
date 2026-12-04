@@ -17,11 +17,6 @@ editions:
       target: "steam"
       inputs:
         game: { type: "steam-game", app-id: 2878580, common-folder: "Key Fairy" }
-        launch-mode: # DRM-free, so it can start without Steam
-          type: "choice"
-          options: ["direct", "steam"]
-          default: "direct" # pre-selected; what a headless build takes
-          prompt: "How should the game start?"
     notes:
       drm: "no" # runs with Steam not running; its own Steam connection fails even when Steam starts it
 
@@ -34,7 +29,7 @@ tests:
 notes:
   about: "Owl Machine's Key Fairy (2026), a hand-drawn pacifist bullet-hell by Niosis and Tex Barnes. A Unity game that draws with Direct3D 11, as its demo does."
   quirks:
-    - "Built as its demo is (owl-machine/key-fairy-demo): Unity asks for Direct3D 11's feature level 10_0 or more, which Wine's own Direct3D can't give on a Mac, so the app carries DXMT (DO wine.dxmt) and its windows stay Wine's own (--wine.window-host=off), as the wrapp's window host doesn't carry a Metal layer yet."
-    - "It needs nothing of Steam's but the install, as its demo, so it starts directly by default; started through Steam, Steam Cloud keeps its saves too, and Steam may first ask about a failed cloud sync and say it wants a controller."
+    - "Built as its demo is (owl-machine/key-fairy-demo): Unity asks for Direct3D 11's feature level 10_0 or more, which Wine's own Direct3D can't give on a Mac, so the app carries DXMT (DO wine.dxmt). It runs on Wine's build 3 (a preview of the wine module), whose window host shows DXMT's Metal layer in the app's window, and which survives the faults the game takes every frame while a game controller is connected; on build 1 a connected controller froze it within seconds."
+    - "It needs nothing of Steam's but the install, so Steam installs it and it starts without Steam: started by Steam, its own Steam connection fails anyway ('steam isn't running'), so it earns no achievements either way. Starting it through Steam, for Steam Cloud's saves, comes back as a choice once the steam module moves to Wine's build 3."
     - "Its saves are in the same LocalLow folder as the demo's, which the demo says carry over to the full game; each app keeps its own copy."
   checked: "2026-12-04: built from Steam (a second account, which owns it) both ways and played for half an hour in a background login, some of it with the Mac heavily loaded: the title menu, New Adventure and Continue, moving, grapple and dash, saves written, and quitting from its menu; launched directly, Steam isn't running. Not played with a game controller."

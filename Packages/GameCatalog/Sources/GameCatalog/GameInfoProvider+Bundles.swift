@@ -76,7 +76,6 @@ nonisolated extension GameInfoProvider {
             graphics: .direct3D,
             internalGameExePath: "/Program Files (x86)/Key Fairy/Key Fairy/Key Fairy.exe",
             steam: .init(appID: 2878580, installDir: "Key Fairy", exe: "Key Fairy.exe"),
-            offersSteamLaunchChoice: true,
             program: "owl-machine/key-fairy",
             displayName: "Key Fairy"
         ),
@@ -87,7 +86,6 @@ nonisolated extension GameInfoProvider {
             graphics: .direct3D,
             internalGameExePath: "/Program Files (x86)/Key Fairy Demo/Key Fairy/Key Fairy.exe",
             steam: .init(appID: 3539800, installDir: "Key Fairy Demo", exe: "Key Fairy.exe"),
-            offersSteamLaunchChoice: true,
             program: "owl-machine/key-fairy-demo",
             displayName: "Key Fairy Demo"
         ),
