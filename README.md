@@ -34,11 +34,6 @@ Interactive store are the least tested, so let me know if you find any issues wi
 
 ## Download
 
-> [!IMPORTANT]
-> macOS will give you some scary warnings when you try to open it for the first time. That's because I'm too cheep to
-> pay for an Apple developer membership ($99 USD a year) so the app is not registered as coming from a developer Apple
-> has verified. See "Opening it for the first time" below for more info.
-
 Download **SecondChance.zip** [from the releases page](https://github.com/callumgare/second-chance/releases/latest), or
 with this button:
 
@@ -51,40 +46,7 @@ with this button:
     </a>
 </p>
 
-Open the zip file to get the **Second Chance** app, then drag it into your **Applications** folder.
-
-## Opening it for the first time
-
-Despite the warnings I pinky promise there's
-nothing sneaky going on (and if you're technical, all of the app's code is here for you to look through). You only have
-to do this once.
-
-1. Open Second Chance. You'll likely see a warning like this. Click **Done**.
-
-   <p align="center">
-   <img alt="Warning: “Second Chance” Not Opened" src="docs/first-warning.png" width="261">
-   </p>
-
-2. Open **System Settings** and go to **Privacy & Security**. Scroll down near to the bottom and you should see:
-
-   > "Second Chance" was blocked to protect your Mac. [Open Anyway]
-
-   ![The Privacy & Security settings, showing the Open Anyway button](docs/settings.png)
-
-   Click **Open Anyway**.
-
-3. You'll probably see one last warning like this. Click **Open Anyway** again. macOS may ask for your password to
-   confirm.
-
-   <p align="center">
-   <img alt="Final warning, with an Open Anyway button" src="docs/second-warning.png" width="261">
-   </p>
-
-4. If Second Chance is still in your Downloads folder (or wherever the zip put it), it asks to move itself into
-   your **Applications** folder. Click **Move to Applications** and it reopens from there. Until it's moved, macOS
-   runs a hidden copy of it that can't install updates.
-
-After all that, Second Chance opens and asks where to install your game from.
+Open the zip file to get the **Second Chance** app, then drag it into your **Applications** folder and run it.
 
 ## Which games have been verified to work?
 
