@@ -2,6 +2,28 @@
 
 All notable changes to Second Chance.
 
+## 2.1.0 — 2026-12-04
+
+### Improved
+
+- Add a notice when a game freezes, offering to keep waiting or quit. If a game was force quit or stopped responding, Second Chance can send a report the next time it opens, if you've allowed reports.
+- Show more game's graphics in your game's app window.
+
+<details>
+<summary>Behind the scenes</summary>
+
+- Wine 11.23 build 3 is added as a preview version, used only where a bundle asks for it exactly, until every program's integration test has run on it. Under Rosetta, a signal arriving just as an instruction faults no longer makes Wine kill the thread. That was what killed Key Fairy's game thread with a controller connected: it survived 4 of 4 four-minute runs on build 3. Wine module release 45.
+- The wrapp's window host now takes the driver's view layers, so a Metal view's Core Animation context (DXMT, MoltenVK) is shown by a CALayerHost filling the view's layer. It is placed, hidden, clipped and scaled like any other view. It is only used where CALayerHost exists, and SECOND_CHANCE_VIEW_LAYERS=0 (sc --debug no-view-layers) turns it off.
+- Freeze detection: a running Direct3D game's quit watch keeps a frame clock in a file, and the wrapp reads it once a second. A game is called frozen after 15 s without a frame while in front of the player (45 s on a heavily loaded Mac). It then captures a diagnostics bundle (load, memory, thermal state, controllers, the last minute's frames and CPU) with a second look 20 s later. Game controllers are now logged as they connect and disconnect.
+- Each run keeps a marker that every exit of its own removes. A marker left in the same boot by a run that didn't crash, could report and wasn't reported is reported at the next start, as a previous run's crash is.
+- sc release can now run outside the GUI session, such as over SSH or from an agent's shell, where the login keychain is shut. If the person is logged in at the Mac, the builds, Developer ID signing, notarytool, Sparkle's tools and the Sentry token lookup run as launchd jobs in their gui/<uid> domain, while questions stay in the terminal.
+- Key Fairy: the bundle gains a launch-mode choice (directly, Steam taken out of the app, or through Steam), and the full game is built the way the demo is. The demo's icons gain a "Demo" label as a separate layer group. The full game isn't built or played yet because the test account doesn't own it, so integration runs skip it. The choice to start it through Steam goes until the steam module's client stage moves to build 3.
+- wrapp-builder: two versions of a module's stage are now two planned stages, each FROM built on the one its constraint picks.
+- Fixed a flaky Icon Lab test (HostRouteTests) that failed on a busy CI runner when removing its scratch folder gave "Operation not permitted". Removal is now retried for a few seconds, and if the folder still won't go the failure lists what's left in it.
+- Removed the adhoc signature warning from the docs.
+
+</details>
+
 ## 2.0.0 — 2026-12-03
 
 ### New
