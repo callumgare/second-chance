@@ -271,7 +271,8 @@ can't be used. Both are in the login keychain, which only your own GUI
 session can open ([dev-cli.md](dev-cli.md#signing)). So a release run
 outside it (over SSH, from an agent's shell) while you're logged in at the
 Mac runs what needs the keychain in that session, each as a launchd job in
-your `gui/<uid>` domain (`LoginKeychain`, `GUISessionJob`): the builds, which
+your `gui/<uid>` domain (`LoginKeychain`, `GUISessionJob`), as any sc command
+does once an identity is locked to its own session: the builds, which
 sign with the Apple Development identity, signing with the Developer ID,
 notarytool, Sparkle's tools and the Sentry token's lookup. Everything else,
 and every question it asks, stays in your terminal. Those jobs can't answer a

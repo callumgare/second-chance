@@ -8,23 +8,42 @@ import Synchronization
 /// The login keychain opens only to the person's own GUI session. A process
 /// elsewhere (an SSH shell, an agent's) sees the identities listed, but
 /// signing fails with `errSecInternalComponent`. A job launchd starts in that
-/// session (the `gui/<uid>` domain) can open it, so `sc release`, run outside
-/// the session while the person is logged in at the Mac, calls
-/// `reachThroughGUISessionIfNeeded` and these tools then run as such jobs
-/// (`GUISessionJob`), while sc stays in the terminal to ask its questions.
-/// Every other command runs them here, as before.
+/// session (the `gui/<uid>` domain) can open it, so when sc runs outside the
+/// session while the person is logged in at the Mac, these tools run as such
+/// jobs (`GUISessionJob`), while sc stays in the terminal to ask its
+/// questions. Any command switches over this way: `Signing.tryIdentity` does
+/// when an identity it tries is locked to this session, so every build that
+/// signs, and `sc release`, which needs the keychain whatever it builds,
+/// calls `reachThroughGUISessionIfNeeded` up front. Until then, and where
+/// the keychain opens here, they run here.
 enum LoginKeychain {
-    private static let throughGUISession = Mutex(false)
+    private struct State {
+        var throughGUISession = false
+        var announced = false
+    }
 
-    static var reachedThroughGUISession: Bool { throughGUISession.withLock { $0 } }
+    private static let state = Mutex(State())
+
+    static var reachedThroughGUISession: Bool { state.withLock { $0.throughGUISession } }
 
     /// Run the keychain's tools in the GUI session from now on, when this
     /// process isn't in it but the person is logged in at the Mac. Returns
     /// whether they will be.
     static func reachThroughGUISessionIfNeeded() async -> Bool {
+        if reachedThroughGUISession { return true }
         guard await GUISession.managerName() != "Aqua", await GUISessionJob.domainExists() else { return false }
-        throughGUISession.withLock { $0 = true }
+        state.withLock { $0.throughGUISession = true }
         return true
+    }
+
+    /// True the first time it's asked once the tools run in the GUI session,
+    /// so that whoever asks first says so, and only once a run.
+    static func announce() -> Bool {
+        state.withLock { state in
+            guard state.throughGUISession, !state.announced else { return false }
+            state.announced = true
+            return true
+        }
     }
 
     /// `Proc.collect`, in the GUI session when it's to be reached through it.

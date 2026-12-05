@@ -888,7 +888,9 @@ struct SigningTests {
 
     @Test("codesign's keychain complaint becomes a few plain words")
     func reasons() {
-        #expect(Signing.reason(fromCodesignOutput: "/tmp/x: errSecInternalComponent\n").contains("login keychain"))
+        // What tryIdentity looks for before trying again in the GUI session.
+        #expect(Signing.reason(fromCodesignOutput: "/tmp/x: errSecInternalComponent\n") == Signing.lockedReason)
+        #expect(Signing.reason(fromCodesignOutput: "User interaction is not allowed.") == Signing.lockedReason)
         #expect(Signing.reason(fromCodesignOutput: "error: The specified item could not be found in the keychain.\n")
             == "error: The specified item could not be found in the keychain.")
         #expect(Signing.reason(fromCodesignOutput: "") == "codesign failed")

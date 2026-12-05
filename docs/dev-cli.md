@@ -540,17 +540,26 @@ own GUI session (an agent's shell, SSH, a background login) still sees the
 identity listed, but its key is in the login keychain, which only that session
 can open, so codesign would fail part way through the build with
 `errSecInternalComponent`. So before a build sc signs a scratch file with the
-identity, once per run, and signs the build ad hoc if that fails, as it does
-when there's no identity at all. CI (`CI=true`) is signed ad hoc without a word.
+identity, once per run. When that fails because the keychain is locked to
+this session and you're logged in at the Mac, sc tries again in your GUI
+session, as a launchd job in your `gui/<uid>` domain (`LoginKeychain`,
+`GUISessionJob`). If it signs there, the build and whatever else in that run
+needs the keychain run there as jobs too, whatever the command, and sc says
+so once. Their output still comes back to your terminal, and Ctrl-C still
+stops them. If it can't sign there either (with nobody logged in at the Mac,
+or a key without `codesign` in its partition list, which a job can't be
+asked about: [releasing.md](releasing.md#signing-and-notarization)), sc signs
+the build ad hoc, as it does when there's no identity at all. CI (`CI=true`)
+is signed ad hoc without a word.
 
 `sc app build --sign identity` signs with the identity or fails before
 building; `--sign adhoc` signs ad hoc without trying it. `SC_SIGN` (`identity`
 or `adhoc`) does the same for every build sc makes. `sc release` always asks for
 the identity: a release signed ad hoc would lose its users' permissions at
-every update. Run outside the GUI session while you're logged in at the Mac,
-it runs its builds and what else needs the keychain in that session, as
-launchd jobs ([releasing.md](releasing.md#signing-and-notarization)); other
-commands don't, and sign ad hoc as above. It then signs the built app again with the Developer ID, which
+every update. Run outside the GUI session, it moves what needs the keychain
+there up front, before it has tried an identity, since it needs the keychain
+for more than the build
+([releasing.md](releasing.md#signing-and-notarization)). It then signs the built app again with the Developer ID, which
 is in the login keychain too, and has Apple notarize it
 ([releasing.md](releasing.md#signing-and-notarization)). An ad-hoc signature changes with every build, so macOS forgets
 the permissions it gave the last one; nothing an agent builds needs them, but a

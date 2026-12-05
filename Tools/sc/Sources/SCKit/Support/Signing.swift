@@ -11,7 +11,9 @@ import Synchronization
 /// the identity, but its key is in the login keychain, which only that
 /// session can open, so codesign fails with `errSecInternalComponent` ("User
 /// interaction is not allowed") part way through the build. So the identity
-/// is tried on a scratch file first, once per run of sc.
+/// is tried on a scratch file first, once per run of sc, and when it's
+/// locked to this session but the person is logged in at the Mac, tried
+/// again in their GUI session, where the build then runs (`LoginKeychain`).
 enum Signing {
     /// What `--sign` (or `SC_SIGN`) asks for.
     enum Mode: String, CaseIterable, ExpressibleByArgument {
@@ -54,7 +56,7 @@ enum Signing {
             return .adHoc(nil)
         case .identity:
             switch await probed() {
-            case .usable: return .identity
+            case .usable: return usableChoice()
             case .none: throw SCError("--sign identity: you have no Apple Development certificate to sign with.")
             case .unusable(let why):
                 throw SCError("--sign identity: your Apple Development certificate can't be used here (\(why)).",
@@ -70,11 +72,18 @@ enum Signing {
     /// The choice when nothing was asked for.
     static func choice(for probe: Probe) -> Choice {
         switch probe {
-        case .usable: return .identity
+        case .usable: return usableChoice()
         case .none: return .adHoc("You have no Apple Development certificate, so this build is signed ad hoc.")
         case .unusable(let why):
             return .adHoc("Your Apple Development certificate can't be used here (\(why)), so this build is signed ad hoc. \(unusableHint)")
         }
+    }
+
+    /// The identity, saying so the first time it's reached through the GUI session.
+    private static func usableChoice() -> Choice {
+        guard LoginKeychain.announce() else { return .identity }
+        return Choice(overrides: [], note: "This shell can't open your login keychain (as over SSH), so the builds that sign "
+            + "with your Apple Development certificate run in your GUI session, as launchd jobs.")
     }
 
     static var unusableHint: String {
@@ -82,9 +91,8 @@ enum Signing {
             return "sc tried it in your GUI session, where codesign fails like this when the key doesn't let it sign without asking: "
                 + "add codesign to the key's partition list (docs/releasing.md#signing-and-notarization)."
         }
-        return "Its key is in your login keychain, which only your own GUI session can open: "
-            + "for a build signed with it, run sc in a terminal on that Mac's screen, or log in there and run sc release, "
-            + "which runs what needs the keychain in that session."
+        return "Its key is in your login keychain, which only your own GUI session can open, and nobody is logged in "
+            + "at this Mac: log in there, and sc runs what needs the keychain in that session."
     }
 
     /// What trying the identity found.
@@ -131,8 +139,16 @@ enum Signing {
 
     /// Find the first identity whose name starts with `prefix`, and sign a
     /// scratch file with it, where the login keychain is reached
-    /// (`LoginKeychain`).
+    /// (`LoginKeychain`). When its key is locked to this session, reach it
+    /// through the GUI session from now on, if there is one, and try again.
     static func tryIdentity(_ prefix: String) async -> (probe: Probe, hash: String?) {
+        let tried = await tryIdentityOnce(prefix)
+        guard tried.probe == .unusable(lockedReason), !LoginKeychain.reachedThroughGUISession,
+              await LoginKeychain.reachThroughGUISessionIfNeeded() else { return tried }
+        return await tryIdentityOnce(prefix)
+    }
+
+    private static func tryIdentityOnce(_ prefix: String) async -> (probe: Probe, hash: String?) {
         guard let listing = await run("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]), listing.status == 0,
               let hash = identity(prefix, findIdentityOutput: listing.output) else { return (.none, nil) }
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("sc-signing-probe-\(UUID().uuidString)")
@@ -163,10 +179,13 @@ enum Signing {
         return nil
     }
 
+    /// The reason codesign gives when the key is in a keychain this session can't open.
+    static let lockedReason = "errSecInternalComponent: the login keychain is locked to this session"
+
     /// A few words from codesign's complaint.
     static func reason(fromCodesignOutput output: String) -> String {
         if output.contains("errSecInternalComponent") || output.contains("User interaction is not allowed") {
-            return "errSecInternalComponent: the login keychain is locked to this session"
+            return lockedReason
         }
         let line = output.split(whereSeparator: \.isNewline).last.map(String.init)?
             .trimmingCharacters(in: .whitespaces) ?? ""

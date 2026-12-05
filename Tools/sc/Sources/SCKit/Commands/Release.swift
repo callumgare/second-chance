@@ -253,7 +253,7 @@ private struct Release {
         // Over SSH (or from an agent's shell) the login keychain is shut, so
         // what needs it runs in the person's GUI session when they're logged
         // in at the Mac (`LoginKeychain`), and the questions stay here.
-        if build && !dryRun, await LoginKeychain.reachThroughGUISessionIfNeeded() {
+        if build && !dryRun, await LoginKeychain.reachThroughGUISessionIfNeeded(), LoginKeychain.announce() {
             ui.detail("This shell isn't in your GUI session (as over SSH), so the builds and what needs the login keychain "
                 + "(signing, notarizing, the Sparkle key) run there, as launchd jobs.")
         }
