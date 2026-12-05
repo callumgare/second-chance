@@ -62,6 +62,8 @@ tests:
         new-save-file: "The Phantom of Venice/SC TEST 2.HiVenSave"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/phantom-of-venice.iss"
   quirks:

@@ -93,6 +93,8 @@ tests:                          # what WrappPuppeteer does with it
 
 notes:                          # for people only; nothing reads these
   installer: "installshield"
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
 ```
 
 An edition's `build.inputs` are keyed by the name its Wrappfile's `INPUT`
@@ -152,6 +154,8 @@ Interactive Windows download edition, and the games Her also sold for Mac
 one. Only Trail of the Twister's Mac download has been looked inside; the notes
 say so for the others.
 
+### Notes
+
 `notes` is for what is worth recording but changes nothing: which installer a
 game uses, its quirks. It is one key the schema doesn't check, rather than
 unchecked keys anywhere, since rejecting a mistyped key is what catches real
@@ -161,6 +165,19 @@ mistakes. Nothing reads it but `sc bundle list --where`. An edition has
 known), found as `editions.notes.drm=no`. They aren't merged with the top
 level's, and no build reads them: what a game's DRM allows is what its Steam
 stage's `LAUNCH` says.
+
+Every bundle's `notes` name two things, so a port can find the shipped
+programs like the one it's porting (`sc bundle list --where
+notes.graphics-api=direct-draw`):
+
+- **`engine-family`**: what the program is built on, as one lower-case word or
+  hyphenated name: `her-interactive`, `allegro`, `game-maker`, `unity`,
+  `director`, `virtual-theatre`, or `own` for an engine of its own.
+- **`graphics-api`**: what it draws with on the platform it was made for:
+  `direct-draw`, `direct-3d` (versions 1 to 9), `direct-3d-11`, `opengl`, `gdi`,
+  `vga` (DOS), or `unknown` until someone looks. A program that runs under
+  ScummVM or an emulator keeps its own (the early Nancy Drew games, run by
+  ScummVM, are `direct-draw`: inferred from the later ones in the same engine).
 
 ### How a manifest is read
 

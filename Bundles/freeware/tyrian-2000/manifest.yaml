@@ -35,5 +35,7 @@ tests:
   window: "fullscreen"
 
 notes:
+  engine-family: "own"
+  graphics-api: "vga"
   about: "Eclipse Software's 1995 shoot-'em-up, in its 1999 Tyrian 2000 edition, freeware since 2004. The first DOSBox program."
   checked: "2026-11-03: the OpenTyrian URL gives the file with this sha256; the 2014 Wayback capture is the same file (CDX digest = its SHA-1)."

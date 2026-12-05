@@ -27,6 +27,8 @@ tests:
   window: "fullscreen"
 
 notes:
+  engine-family: "unity"
+  graphics-api: "direct-3d-11"
   about: "Owl Machine's Key Fairy (2026), a hand-drawn pacifist bullet-hell by Niosis and Tex Barnes. A Unity game that draws with Direct3D 11, as its demo does."
   quirks:
     - "Built as its demo is (owl-machine/key-fairy-demo): Unity asks for Direct3D 11's feature level 10_0 or more, which Wine's own Direct3D can't give on a Mac, so the app carries DXMT (DO wine.dxmt). It runs on Wine's build 3 (a preview of the wine module), whose window host shows DXMT's Metal layer in the app's window, and which survives the faults the game takes every frame while a game controller is connected; on build 1 a connected controller froze it within seconds."

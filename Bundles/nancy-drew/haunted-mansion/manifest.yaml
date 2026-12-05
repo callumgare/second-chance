@@ -59,6 +59,8 @@ tests:
         save-file: "nancy3.001"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   quirks:
     - "Runs in ScummVM, which reads the installed data; Wine only installs it."
     - "Her's Windows download has no answer file, so it installs with its wizard and can't be built headless."

@@ -59,6 +59,8 @@ tests:
         save-file: "nancy6.001"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/scarlet-hand.iss"
   her-windows-answer-file: "installer-answer-files/her-download/scarlet-hand.iss"

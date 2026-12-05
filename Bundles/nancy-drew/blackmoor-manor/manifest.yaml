@@ -59,6 +59,8 @@ tests:
       files: ["CDSound/", "CDVideo/", "CURAuto.exe", "DataFiles/", "Game/", "Nancy.cid", "Redist/", "Setup.exe", "Setup.ini", "autorun.inf", "data1.cab", "data1.hdr", "data2.cab"]
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/blackmoor-manor.iss"
   quirks:

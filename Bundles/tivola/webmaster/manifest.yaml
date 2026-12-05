@@ -34,3 +34,7 @@ tests:
   layouts: # the top level of real discs and installed copies, which its installed signs are checked against
     - disc: "cd/disc-1" # no installer: the game is played from the disc
       files: ["Acrobat Installer.exe", "Data/", "QuickTime Installer/", "Webmaster Help.pdf", "Webmaster.exe", "Xtras/", "ZDAT/", "msvcrt.dll problem/"]
+
+notes:
+  engine-family: "director"
+  graphics-api: "unknown"

@@ -39,5 +39,7 @@ tests:
   window: "fullscreen"
 
 notes:
+  engine-family: "virtual-theatre"
+  graphics-api: "vga"
   about: "Revolution Software's 1992 adventure, the English DOS release ScummVM hosts with Revolution's permission. The first ScummVM program beyond Nancy Drew."
   checked: "2026-11-03: ScummVM's URL gives the file its published .sha256 names; the 2023 Wayback capture (id_) is the same file (CDX digest = its SHA-1)."

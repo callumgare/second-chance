@@ -58,5 +58,7 @@ tests:
         new-save-file: "Warnings at Waverly Academy/SC TEST 2.HiWacSave"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   quirks:
     - "Her's Windows download has no answer file, so it installs with its wizard and can't be built headless."

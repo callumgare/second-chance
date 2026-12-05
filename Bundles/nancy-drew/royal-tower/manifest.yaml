@@ -59,6 +59,8 @@ tests:
         save-file: "nancy4.001"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/royal-tower.iss"
   quirks:

@@ -62,6 +62,8 @@ tests:
         new-save-file: "Legend of the Crystal Skull/SC TEST 2.HiCrySave"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/crystal-skull.iss"
   quirks:

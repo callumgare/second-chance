@@ -50,6 +50,8 @@ tests:
       files: ["CDSound/", "CDVideo/", "GAME.ICO", "Game/", "Nancy.cid", "SETUP.EXE", "SETUP.INI", "_ISDEL.EXE", "data1.cab"]
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   quirks:
     - "Runs in ScummVM, which reads the installed data; Wine only installs it."
     - "Her's Windows download has no answer file, so it installs with its wizard and can't be built headless."

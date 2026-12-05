@@ -61,6 +61,8 @@ tests:
       files: ["Ciftree/", "DirectX/", "Game.exe", "Game.ini", "Nancy.cid", "Ndui.dll", "Sound/", "Video/", "binkw32.dll", "d3dx9_30.dll"]
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/white-wolf.iss"
   quirks:

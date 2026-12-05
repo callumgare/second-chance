@@ -58,6 +58,8 @@ tests:
         save-file: "nancy7.001"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/ghost-dogs.iss"
   quirks:

@@ -60,6 +60,8 @@ tests:
       files: ["CDSound/", "CDVideo/", "Game.exe", "Nancy.cid", "Setup.exe", "Setup.ini", "ciftree.dat", "readme.txt"]
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/haunted-carousel.iss"
   quirks:

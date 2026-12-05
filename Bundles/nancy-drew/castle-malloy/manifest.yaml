@@ -63,5 +63,7 @@ tests:
         new-save-file: "The Haunting of Castle Malloy/SC TEST 2.HiHauSave"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   quirks:
     - "Her's Windows download has no answer file, so it installs with its wizard and can't be built headless."

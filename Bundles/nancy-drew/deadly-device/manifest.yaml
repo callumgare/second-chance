@@ -60,6 +60,8 @@ tests:
         new-save-file: "The Deadly Device/SC TEST 2.HiDedSave"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/deadly-device.iss"
   quirks:

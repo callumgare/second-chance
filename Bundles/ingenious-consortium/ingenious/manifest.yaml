@@ -29,6 +29,8 @@ tests:
   window: "windowed"   # Basilisk II's window, windowed at start (no green button until the fullscreen helper)
 
 notes:
+  engine-family: "director"
+  graphics-api: "unknown"
   about: "The Ingenious Consortium's 1998 science adventure for Windows and Mac (Director 5.01), a hybrid CD. ScummVM's director engine knows both releases (director:ingenious), and the disc's Educational Resources as director:ingenioused."
   saves: "The Windows release saves missions and agent profiles in C:\\WINDOWS\\INGPREFS; the Mac release in the System Folder's Preferences:Ingenious Preferences: (Agents:<name>:PROFILE.TXT)."
   scummvm: "The Wrappfile's scummvm stage (the Windows side) is unfinished: the comment above it says why. Every Director game is ADGF_UNSTABLE in ScummVM, so it warns that the game isn't fully supported before starting it: kept, so the player knows to save often."

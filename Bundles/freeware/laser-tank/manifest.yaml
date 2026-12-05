@@ -36,5 +36,7 @@ tests:
   window: "windowed"
 
 notes:
+  engine-family: "own"
+  graphics-api: "gdi"
   about: "Jim Kindley's puzzle game (JEK Software), version 4.1.2, given away as HelpWare. The author also offers an installer (LT4_Setup.exe, a Gentee installer) and the C source."
   checked: "2026-11-04: the author's URL gives the file with this sha256; the 2023 Wayback capture is the same file (CDX digest = its SHA-1)."

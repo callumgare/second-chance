@@ -69,6 +69,8 @@ tests:
       files: ["autorun.inf", "icon.ico", "setup.exe"]
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   quirks:
     - "Her's Mac download hasn't been looked inside: it is taken to be a Cider build, as Trail of the Twister's is."
     - "Her's Windows download has no answer file, so it installs with its wizard and can't be built headless."

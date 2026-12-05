@@ -54,6 +54,8 @@ tests:
         new-save-file: "SC TEST 2.SAV"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/deception-island.iss"
   quirks:

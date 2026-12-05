@@ -32,5 +32,7 @@ tests:
   window: "windowed" # a program in a window of its own, which native fullscreen leaves as it is
 
 notes:
+  engine-family: "own"
+  graphics-api: "gdi"
   about: "Chris Pirih's 1991 skiing game, in the 32-bit build he made in 2005. The first program beyond Nancy Drew, and the first download edition."
   checked: "2026-11-03: the author's URL and the 2011 Wayback capture (id_) both give the file with this sha256."

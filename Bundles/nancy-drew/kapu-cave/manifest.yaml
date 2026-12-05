@@ -58,6 +58,8 @@ tests:
         new-save-file: "The Creature of Kapu Cave/SC TEST 2.HiCreSave"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-draw"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/kapu-cave.iss"
   quirks:

@@ -60,6 +60,8 @@ tests:
         new-save-file: "Tomb of the Lost Queen/SC TEST 2.HiTmbSave"
 
 notes:
+  engine-family: "her-interactive"
+  graphics-api: "direct-3d"
   installer: "installshield"
   disc-answer-file: "installer-answer-files/lost-queen.iss"
   quirks:
