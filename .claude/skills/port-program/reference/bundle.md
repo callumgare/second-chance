@@ -9,7 +9,9 @@ that reaches rung 3 or better to a committed, tested bundle in `Bundles/`.
    volumes the program writes to, `installed` (what its installed folder
    has at its top, or `[]` when its build could take one as it takes a
    disc: `docs/program-bundles.md#installed-copies`), `tests`, and `notes`
-   (`about`, and `checked`: what you checked and when). Copy the field
+   (`about`, and `checked`: what you checked and when), with
+   `engine-family` and `graphics-api` filled in so later ports can find it
+   (`docs/program-bundles.md#notes`). Copy the field
    shapes from the closest shipped bundle.
 2. **Volumes**: find out where the program writes saves and settings (watch
    what changes in the prefix or its folder after playing and saving), and

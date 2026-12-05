@@ -93,8 +93,32 @@ writes the user's settings.
   less GPU time and memory than on DXVK-macOS. **D3DMetal** can't be
   redistributed. D3D12 is out of reach for now: say so.
 - **dgVoodoo2** needs D3D11 underneath: not a Mac route.
+- **dxwrapper** (elishacloud/dxwrapper, `Dd7to9`): turns DirectDraw and
+  Direct3D 1–7 into Direct3D 9, which wined3d handles well. A candidate for
+  an early 3D game cnc-ddraw (2D only) can't help. **Untested here**
+  (2026-12-06): try it on the first Direct3D 7 port, and record what happened
+  here.
 - **Glide** games need a Glide wrapper (nGlide/dgVoodoo): usually not a
   Mac route; look for a D3D or software renderer option in the game.
+
+## Source ports
+
+A game whose engine has been reimplemented or open-sourced often plays best
+on that: natively on Apple Silicon, with no Wine in between. `identify.py`
+names the engine family from the files. Second Chance has no module for any
+of these yet, so each is a new engine ([new-engine.md](new-engine.md)), worth
+proposing when it plays the game better than Wine would. Listed 2026-12-06
+from what's widely known; check each project's releases for a current Mac
+build before relying on it.
+
+| Engine family | Games | Source ports |
+| --- | --- | --- |
+| Build | Duke Nukem 3D, Blood, Shadow Warrior, Redneck Rampage | Raze, EDuke32 (Duke), NBlood (Blood) |
+| id Tech 1–3 | Doom, Heretic, Quake, Quake II, Quake III | GZDoom; QuakeSpasm, vkQuake; Yamagi Quake II; ioquake3 |
+| Unreal Engine 1 | Unreal, Unreal Tournament, Deus Ex | OldUnreal's community patches (UT99 469, Unreal 227) |
+| Westwood | Command & Conquer, Red Alert | OpenRA, Vanilla Conquer |
+| Blizzard | Diablo | DevilutionX |
+| Adventure Game Studio | AGS games | ScummVM's ags engine (a module we have) |
 
 ## Fixing an engine's fault
 

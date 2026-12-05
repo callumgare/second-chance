@@ -2,7 +2,10 @@
 
 Read the logs first: the build's (`sc wrapp build` prints where; every step
 under `DerivedData/sc-logs/`), and the wrapp's own (`docs/logging.md`
-says where). Wine's `err:` lines usually name the cause. For more,
+says where). Wine's `err:` lines usually name the cause, and a message box's text is
+there too (`trace:msgbox:MSGBOX_OnInit L"…"`, on by default; a program's own
+dialog windows aren't traced). `scripts/wine-digest.py <log>` sums both up,
+and `--since <earlier log>` says what changed. For more,
 `SECOND_CHANCE_WINEDEBUG=+seh,+loaddll open -n <app>`, or in a puppet
 session `sc puppet start <name> --wrapp <app> --debug wine=+seh,+loaddll`
 (keep runs short). `--keep-saves` keeps a session's saves for the next
@@ -31,6 +34,8 @@ session `sc puppet start <name> --wrapp <app> --debug wine=+seh,+loaddll`
 | Black screen, D3D game | wined3d lacking a feature, or an unscaled emulated mode (a Wine before 10.8, or WineHQ's 11.x) | Our 11.x builds; `+d3d` trace briefly |
 | D3D10/11 program fails ("Failed to initialize graphics… DirectX 11", `d3d11: failed to create device`) | wined3d gives at most feature level 9_3 on a Mac (`+d3d11,+dxgi,warn+d3d`: `wined3d_select_feature_level None of the requested…`) | `DO wine.dxmt` (or `DO wine.dxvk --into=<the exe's folder>`) and `LAUNCH --wine.window-host=off` (`docs/wine.md#direct3d-10-and-11`); D3D12 is out of reach |
 | Vulkan/DXVK game's window all black, frames presented | The wrapp's window host doesn't carry Vulkan surfaces | `--wine.window-host=off` (try `--debug no-host-windows` first to confirm) |
+| An Unreal Engine 1 game asks for a renderer, then shows black with Glide | It defaults to Glide, which no Mac has | Set `GameRenderDevice=D3DDrv.D3DRenderDevice` (or OpenGL) in `System/<Game>.ini`, or in the `Default.ini` it's made from: change the keys, never write a whole ini (it holds dozens of entries the engine needs). Check OldUnreal's patches first ([engines.md](engines.md#source-ports)) |
+| A guide says to set `WINE_CPU_TOPOLOGY=1:0` for an old game's crashes | Proton's variable: upstream Wine and our builds don't read it (checked 2026-12-06), so it does nothing | Confirm one CPU is really the fix first; then CPU affinity another way (`start /affinity 1` in the launch, or a module option), not the variable |
 | "Please insert the disc" | Disc check | Keep the disc as a CD-ROM drive with its label (`WINE.KEEP-DISCS`, `WINE.MOUNT --cdrom`) |
 | Disc check fails, SafeDisc/SecuROM files present | Protection driver can't load | Another edition (GOG/Steam) or the publisher's no-CD patch |
 | A 16-bit program or `SETUP.EXE` fails at once (`LDT`, `winevdm`) | Win16 under Rosetta 2 | Use the program's 32-bit build, or unpack the installer (`deark`, `unshield`) and do its steps; see engines.md |

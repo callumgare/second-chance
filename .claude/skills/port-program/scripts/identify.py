@@ -20,6 +20,9 @@ For a file: its size and sha256, `file`'s view, then what its bytes say:
     (if installed) and each application said to be 68k, PowerPC or fat;
   - classic Mac formats: MacBinary, BinHex, StuffIt, Disk Copy 4.2, a resource
     fork, a 68k or PowerPC application;
+  - for a folder or a disc's Windows side, the engine family its files give
+    away (Build, Unreal 1, Westwood, Blizzard, id Tech, AGS, Director, Unity…)
+    and where to look first: a source port or ScummVM is a route of its own;
   - archives and other containers: zip, 7z, rar, cab, MSI/OLE, InstallShield cab.
 
 For a folder: the files that matter (setups, executables, autorun.inf,
@@ -114,6 +117,40 @@ DIRECTOR_XTRAS = {
                     "prefer the disc's own QuickTime installer; Apple's 7.6 (winetricks quicktime76) fails to "
                     "initialise under Wine 10 (Bioscopia, 2026-11)",
 }
+
+# Engine families a Windows game's files give away. Each: the family, a test on
+# the program's file names (lower-case paths), and where to look first. A
+# family with a source port or a reimplementation is a route of its own
+# (engines.md, "Source ports").
+def _ext(names, *exts): return any(n.endswith(exts) for n in names)
+def _has(names, *parts): return any(part in n for n in names for part in parts)
+
+ENGINE_FAMILIES = [
+    ("Build (Ken Silverman's)", lambda n: _ext(n, ".grp") or _has(n, "game.con", "defs.con"),
+     "source ports: Raze, EDuke32 (engines.md, Source ports)"),
+    ("Unreal Engine 1", lambda n: _ext(n, ".u") and _ext(n, ".utx", ".unr", ".uax"),
+     "OldUnreal's patches (Unreal, UT99) have Mac builds; renderer set in System/*.ini (troubleshooting.md, Unreal)"),
+    ("Westwood (C&C, Red Alert)", lambda n: _ext(n, ".mix"), "OpenRA, Vanilla Conquer (engines.md, Source ports)"),
+    ("Blizzard (MPQ archives)", lambda n: _ext(n, ".mpq"), "Diablo: DevilutionX (engines.md, Source ports)"),
+    ("id Tech 2/3 (Quake)", lambda n: _ext(n, ".pk3") or _has(n, "baseq2/", "baseq3/", "id1/pak0.pak"),
+     "many source ports (engines.md, Source ports)"),
+    ("Adventure Game Studio", lambda n: _ext(n, ".ags") or _has(n, "acsetup.cfg", "winsetup.exe"),
+     "ScummVM's ags engine: scummvm --detect first"),
+    ("Macromedia Director", lambda n: _ext(n, ".dxr", ".cxt", ".dir", ".cst", ".x32"),
+     "ScummVM's director engine: scummvm --detect first (troubleshooting.md, Director)"),
+    ("Unity", lambda n: _has(n, "unityplayer.dll", "_data/globalgamemanagers"),
+     "Direct3D 11 usually: DXMT or DXVK under Wine (engines.md)"),
+    ("Unreal Engine 4/5", lambda n: _ext(n, ".uasset", ".utoc", ".ucas"), "Direct3D 11/12: check which (engines.md)"),
+    ("GSC (Cossacks, S.T.A.L.K.E.R.)", lambda n: _ext(n, ".db0") or _has(n, "dmcr.exe", "fsgame.ltx"),
+     "DirectDraw or Direct3D; look up the game"),
+]
+
+
+def engine_families(names: list[str]) -> list[dict]:
+    """The engine families a list of paths gives away, with where to look first."""
+    lower = [n.lower() for n in names]
+    return [{"family": fam, "look": hint} for fam, test, hint in ENGINE_FAMILIES if test(lower)]
+
 
 PE_MACHINES = {0x14C: "i386 (32-bit)", 0x8664: "x86-64 (64-bit)", 0x1C0: "ARM", 0xAA64: "ARM64", 0x200: "Itanium"}
 PE_SUBSYSTEMS = {1: "native", 2: "Windows GUI", 3: "Windows console", 5: "OS/2", 7: "POSIX", 9: "Windows CE"}
@@ -320,6 +357,9 @@ def windows_side(img: Path) -> dict:
     names = [n for n in entries if n not in folders]
     side: dict = {"files": len(names),
                   "top level": sorted({n.split("/")[0] + ("/" if "/" in n else "") for n in names})[:40]}
+    families = engine_families(names)
+    if families:
+        side["engine family"] = families
     autorun = next((n for n in names if n.lower() == "autorun.inf"), None)
     picks: list[str] = []
     for pat in DISC_PICK:
@@ -565,6 +605,9 @@ def identify_dir(root: Path) -> dict:
     for p in files:
         exts[p.suffix.lower()] = exts.get(p.suffix.lower(), 0) + 1
     rep["extensions"] = dict(sorted(exts.items(), key=lambda kv: -kv[1])[:20])
+    families = engine_families([str(p.relative_to(root)) for p in files])
+    if families:
+        rep["engine family"] = families
     auto = next((p for p in files if p.name.lower() == "autorun.inf"), None)
     if auto:
         rep["autorun.inf"] = auto.read_text(errors="replace")[:1000]

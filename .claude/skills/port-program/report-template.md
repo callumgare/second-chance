@@ -47,6 +47,12 @@ entry each:
 Include the small ones: a confusing message, a missing option, a limit that was too long, a step the skill
 didn't mention. Leave nothing out for being outside the port's own scope.
 
+## The skill in use
+
+Which of the skill's files you read, which helped, and which were no help or
+missing something you needed (the next port's lead reads this to fix the
+skill).
+
 ## Still unknown or not working
 
 What's left, what would settle each, and what the user was asked or still has to decide.

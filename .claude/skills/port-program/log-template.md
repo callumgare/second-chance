@@ -62,6 +62,10 @@ Questions only the user can answer, and what you did meanwhile. Empty is normal.
 
 Wrappfile change / command → result (screenshot path, log lines that matter).
 
+- Symptom: <what was seen>
+- Vs last: same | new | worse | fixed
+- Wine errors (`wine-digest.py <log> --since <last log>`): new …; resolved …; persistent …
+
 ## Where it writes
 
 Saves, settings: the paths, and the volumes they became.

@@ -80,6 +80,7 @@ Commands are `sc puppet …` (`docs/dev-cli.md#puppet-sessions`), run in a slot:
 | --- | --- | --- |
 | Did my click/key do anything? | `do`'s reply: `changed N%`, new windows, program ended | A yes/no question; a picture adds nothing |
 | Is it still loading / black / playing video? | `wait --still <s>` / `--change`, `log --count` | Measured from thumbnails; the log says why |
+| What did that message box say (a Wine program)? | The wrapp's log: `trace:msgbox` has its text (`scripts/wine-digest.py <log>` quotes it) | Free, and there after the box has gone; a program's own dialog windows aren't traced |
 | What does this dialog / menu say, and where? | `text` (OCR, with points to click) | Real text and its place; Bioscopia's whole main menu came this way |
 | Where's the button labelled X? | `text`, then `do click` at its centre | OCR gives the box |
 | Which screen am I on (one seen before)? | `text`; named screens are planned (`screen`, not built) | |

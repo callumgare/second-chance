@@ -265,12 +265,17 @@ reasons for the order, and the emulators beyond these, are in
    `ADGF_UNSTABLE`, so ScummVM warns before starting it). Run the
    module's ScummVM, windowless first
    ([reference/troubleshooting.md](reference/troubleshooting.md#running-the-modules-scummvm-by-hand)).
-2. **DOS → DOSBox** (the dosbox module).
-3. **Windows → Wine** (the wine module), for a 32-bit or 64-bit program.
+2. **A source port or reimplementation of its engine** (Build, id Tech,
+   Unreal 1, Westwood, Diablo: `identify.py` names the family). Second
+   Chance has no module for these yet, so it's a [new
+   engine](#needs-a-new-engine), but one worth proposing when it plays
+   better than Wine would ([reference/engines.md](reference/engines.md#source-ports)).
+3. **DOS → DOSBox** (the dosbox module).
+4. **Windows → Wine** (the wine module), for a 32-bit or 64-bit program.
    Win16 doesn't run under Rosetta 2 ([reference/engines.md](reference/engines.md)),
    though a 16-bit setup may install a 32-bit program, which can be copied
    in without it.
-4. **Nothing above runs it** (a classic Mac-only program, a Win16 program
+5. **Nothing above runs it** (a classic Mac-only program, a Win16 program
    our Wine won't run, an OS/2 or Amiga program): it needs **an engine
    Second Chance has no module for.** Once every route above has failed,
    see [Needs a new engine](#needs-a-new-engine).
@@ -285,10 +290,6 @@ detected by ScummVM, started, and died 15 s later on a Lingo error.
 and start the next one yourself; never stop to ask which to try. Switch
 sooner when a route turns out to have far more trouble ahead than another
 now looks to, with the reasoning in "Decisions"; a route left isn't closed.
-
-**Trying another engine version** (a newer ScummVM, a daily build, an
-emulator) and other software a port needs are yours to do
-([reference/autonomy.md](reference/autonomy.md)).
 
 ## 5. Write the Wrappfile and iterate
 
@@ -320,7 +321,12 @@ Write the Wrappfile in the workspace, next to the inputs, check it with
   (`sc wrapp wine <slug> -- <program>` on a built wrapp, or the engine's own
   binary with a scratch `HOME`), try the fix, then write it into the
   Wrappfile.
-- One change per attempt, each with its result in the log.
+- **One change per attempt**, each in the log with its symptom and how it
+  compares with the last: same, new, worse or fixed. For a Wine program,
+  `python3 -I .claude/skills/port-program/scripts/wine-digest.py <log>
+  --since <the last attempt's log>` says in a few lines which Wine errors are
+  new, resolved and persistent, and quotes any message box: put its summary
+  in the attempt's entry.
 - **Build a draft with `./sc wrapp build --bundle
   .local/porting/<program>/bundle`**, keeping it in the workspace until it
   works (`wrapp-builder build` has no module executors yet).
@@ -352,11 +358,20 @@ takes are often a `grep` away.
 it, in a slot of its own, while you carry on with what doesn't
 depend on it (the volumes, the research, another route).
 
-**Stuck, or out of ideas? Research before the next experiment.** Two
-failed attempts with no new lead mean it's time to look rather than try
-another variation:
+**Stuck, or out of ideas? Research before the next experiment.** The
+attempts' comparisons say when:
 
-- **Make the engine say more.** Wine's `WINEDEBUG` channels
+- the same symptom twice means research before a third try;
+- three tweaks to one setting (a registry key, one ini file, one engine
+  option) mean step back and question the approach, not try a fourth;
+- a change that left the symptom as it was gets reverted, and the log says
+  so, so the Wrappfile doesn't collect steps nobody needs.
+
+Then look rather than try another variation:
+
+- **Make the engine say more.** A message box's text is already in the
+  wrapp's log (Wine's msgbox trace is on by default); for more, Wine's
+  `WINEDEBUG` channels
   (`docs/logging.md`; in a puppet session `sc puppet start … --debug
   wine=+seh,+loaddll`, for `--wine` too); ScummVM's `--list-debugflags=<engine>` then
   `--debuglevel=5 --debugflags=…` (for Director, `lingoexec`, `paths`,
@@ -372,8 +387,9 @@ another variation:
   error text in quotes, and [reference/knowledge-sources.md](reference/knowledge-sources.md)
   again with what you know now. Log what each turned up, including nothing.
 - **Look at the same thing done for a similar program**: another game on
-  the same engine, authoring tool or installer, in `Bundles/`, in
-  `.local/porting/*/log.md`, or in CrossOver's and Porting Kit's data.
+  the same engine, authoring tool or installer, in `Bundles/` (`sc bundle
+  list --where notes.engine-family=<family>` or `notes.graphics-api=<api>`),
+  in `.local/porting/*/log.md`, or in CrossOver's and Porting Kit's data.
 
 Then write down the hypothesis the research gave you before testing it.
 
