@@ -15,6 +15,9 @@ struct SubprocessLineClassifierTests {
         ("err:ntdll:something went wrong", .error),
         ("0024:fixme:ntdll:NtQuerySystemInformation info_class SYSTEM_PERFORMANCE_INFORMATION", .debug),
         ("0024:warn:seh:dispatch_exception", .debug),
+        ("0024:trace:seh:dispatch_exception code=c0000005", .debug),
+        // A message box's text, the one trace Wine.defaultWineDebug turns on.
+        ("0024:trace:msgbox:MSGBOX_OnInit L\"DirectDraw Init Failed\"", .notice),
         // The one err: line every healthy launch prints.
         ("014c:err:environ:init_peb starting L\"C:\\\\Secrets.exe\" in experimental wow64 mode", .debug),
         // Crashes and start failures.

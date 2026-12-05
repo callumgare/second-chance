@@ -42,8 +42,9 @@ nonisolated public struct Wine: Sendable {
     public static let username = "crossover"
 
     /// `WINEDEBUG` when `SECOND_CHANCE_WINEDEBUG` is unset: every channel
-    /// off except the err class. See docs/logging.md.
-    public static let defaultWineDebug = "-all,err+all"
+    /// off except the err class, and the msgbox channel's trace, a line with
+    /// each message box's text (`WineMessageBox`). See docs/logging.md.
+    public static let defaultWineDebug = "-all,err+all,trace+msgbox"
 
     /// Whether every program this process runs through Wine stays in the
     /// background: no Dock icon, never brought to the front, its topmost
@@ -137,7 +138,8 @@ nonisolated public struct Wine: Sendable {
         // Only Wine's err class by default: it costs a line or two on a
         // healthy run, and it is where Wine names the cause when something
         // fails (a DLL that won't load, no graphics driver outside the GUI
-        // session). SECOND_CHANCE_WINEDEBUG replaces it with other channels
+        // session). And each message box's text, a line per box, which is
+        // often a game saying why it's about to quit. SECOND_CHANCE_WINEDEBUG replaces it with other channels
         // (e.g. "+seh,+d3d9"). Deliberately not plain WINEDEBUG, which a user
         // may have set in their shell for some other Wine.
         let wineDebug = ProcessInfo.processInfo.environment["SECOND_CHANCE_WINEDEBUG"]

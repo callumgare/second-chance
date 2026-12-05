@@ -93,7 +93,7 @@ block from `RunContext.logHeader`:
 ```text
 ━━━ Second Chance 0.4.0 (build 52), pid 4120, run 3f9a2c1e ━━━
   macOS 15.6.0, Mac14,6, process x86_64 under Rosetta
-  GUI session; WINEDEBUG=-all,err+all
+  GUI session; WINEDEBUG=-all,err+all,trace+msgbox
   load: other programs are keeping 0.6 cores busy, and this Mac has 8 performance cores
 ```
 
@@ -138,7 +138,8 @@ minutes, pushing the whole build out of the log. Whoever reads the lines
 | Line | Level |
 | --- | --- |
 | Wine `err:` (`0124:err:module:import_dll …`) | error, except the `experimental wow64 mode` notice every launch prints (debug) |
-| Wine `warn:`, `fixme:`, `trace:` | debug |
+| Wine `trace:msgbox:` (a message box's text, [below](#wines-message-boxes)) | notice |
+| Wine `warn:`, `fixme:`, other `trace:` | debug |
 | `wine: Unhandled page fault …` and other unhandled exceptions | critical |
 | `ShellExecuteEx failed`, `Application could not be started` | error |
 | `msync:`/`esync:` start-up lines | debug |
@@ -147,6 +148,25 @@ minutes, pushing the whole build out of the log. Whoever reads the lines
 | ScummVM `WARNING:` / `ERROR:` | warning / error, except "Game data not found" and "could not find any game" (error) |
 
 Pass `classify: false` to log every line at exactly the given level.
+
+### Wine's message boxes
+
+Every message box a Windows program opens under Wine is logged with its text,
+whoever started the program: a game in its wrapp, an installer in a build.
+The default `WINEDEBUG` turns on the trace class of Wine's `msgbox` channel,
+which `MSGBOX_OnInit` (`dlls/user32/msgbox.c`) writes as each box opens:
+
+```text
+0024:trace:msgbox:MSGBOX_OnInit L"DirectDraw Init Failed"
+```
+
+It costs a line per box, and an old game's box is often the only place it
+says why it's about to quit ("DirectDraw Init Failed", "Please insert the
+disc"), shown for a moment before it closes. `WineMessageBox` reads the text
+back (Wine's `debugstr_w` escapes undone), and a failed quit's report carries
+the last one ([quit watch](wine-in-process-helpers.md#checking-it)). A
+program's own dialog windows, which aren't message boxes, aren't traced: they
+still need a look.
 
 ## Subprocess runs
 
@@ -329,4 +349,4 @@ it attaches what was logged untagged meanwhile separately
 | `SECOND_CHANCE_LOG_FILE` | Mirror every entry, at every level, to this file in the full format. `--mirror-logs` does the same with a file in `~/Downloads`. |
 | `SECOND_CHANCE_RUN_ID` | The run ID in the header. Inherited by child processes; set it to tie several processes' logs together. |
 | `SECOND_CHANCE_INSTALL_TIMEOUT` | Seconds an unattended game install may run before it is stopped. Default 1800. |
-| `SECOND_CHANCE_WINEDEBUG` | Wine's `WINEDEBUG` for every Wine process Second Chance or a wrapp starts. Unset, it is `-all,err+all`: every channel off except the `err` class. |
+| `SECOND_CHANCE_WINEDEBUG` | Wine's `WINEDEBUG` for every Wine process Second Chance or a wrapp starts. Unset, it is `-all,err+all,trace+msgbox`: every channel off except the `err` class and [message boxes' text](#wines-message-boxes). Set, it replaces all of that. |

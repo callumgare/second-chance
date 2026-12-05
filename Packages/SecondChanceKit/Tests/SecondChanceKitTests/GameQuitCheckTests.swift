@@ -231,4 +231,20 @@ struct GameQuitCheckTests {
         #expect(GameQuitCheck.knownCause(of: "wine: Unhandled page fault on read access to 00000000") == "Something went wrong inside the game, and it had to close.")
         #expect(!GameQuitCheck.isWineError("0130:fixme:d3d:wined3d_check_device_format_conversion"))
     }
+
+    @Test("A failure carries the text of the last message box the game showed")
+    func lastMessageBox() throws {
+        let check = GameQuitCheck(graphicsAPI: .directDraw, throughSteam: false)
+        check.observe(line: #"0024:trace:msgbox:MSGBOX_OnInit L"Setting up the display""#, at: start)
+        check.observe(line: #"0024:trace:msgbox:MSGBOX_OnInit L"DirectDraw Init Failed\nThe game will now quit.""#, at: start + 1)
+        let failure = try #require(check.failure(exitedAt: start + 3))
+        #expect(failure.lastMessageBox == "DirectDraw Init Failed\nThe game will now quit.")
+        #expect(failure.wineErrors.isEmpty)
+    }
+
+    @Test("A game that showed no message box has none to report")
+    func noMessageBox() throws {
+        let failure = try #require(GameQuitCheck(graphicsAPI: .directDraw, throughSteam: false).failure(exitedAt: start + 3))
+        #expect(failure.lastMessageBox == nil)
+    }
 }

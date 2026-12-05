@@ -362,6 +362,9 @@ class GameLauncher {
         }
         if let unexpectedQuit {
             logger.error("\(GameQuitCheck.failureMarker): nothing asked the game to quit, and \(unexpectedQuit.summary). \(unexpectedQuit.explanation)")
+            if let box = unexpectedQuit.lastMessageBox {
+                logger.error("    Its last message box said: \(box.replacingOccurrences(of: "\n", with: " / "))")
+            }
             for line in unexpectedQuit.wineErrors.suffix(10) {
                 logger.error("    Wine: \(line)")
             }

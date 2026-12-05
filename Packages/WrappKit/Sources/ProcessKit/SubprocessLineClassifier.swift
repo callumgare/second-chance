@@ -43,6 +43,10 @@ nonisolated public enum SubprocessLineClassifier {
             switch wineClass {
             case "err":
                 return isKnownHarmlessWineError(line) ? .debug : .error
+            case "trace" where line.contains(":trace:msgbox:"):
+                // A message box's text (Wine.defaultWineDebug turns its trace
+                // on): part of the story of a run, often why a game quit.
+                return .notice
             case "warn", "fixme", "trace":
                 return .debug
             default:

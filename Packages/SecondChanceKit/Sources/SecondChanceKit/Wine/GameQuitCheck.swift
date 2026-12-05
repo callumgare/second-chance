@@ -29,6 +29,7 @@
 //  See docs/wine-in-process-helpers.md#quit-watch.
 
 import Foundation
+import WineKit
 
 nonisolated public final class GameQuitCheck: @unchecked Sendable {
     /// Why an exit counts as a failure.
@@ -39,6 +40,9 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
         public let explanation: String
         /// The Wine errors logged during the launch, oldest first.
         public let wineErrors: [String]
+        /// The text of the last message box the game showed, if Wine traced
+        /// one: often the game saying why it quit (WineMessageBox).
+        public var lastMessageBox: String?
     }
 
     /// Starts the line the wrapp logs for a failure, which the integration
@@ -86,6 +90,7 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     private var quitWatchArmed = false
     private var drewFrame = false
     private var quitRequest: String?
+    private var lastMessageBox: String?
     /// Enough to explain an exit; a game logging errors all along doesn't grow it.
     private let errorLimit = 50
     /// When each kind of error (`kind(of:)`) was first and last logged, how
@@ -118,6 +123,10 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
                 if report.message.hasPrefix("first frame") { drewFrame = true }
                 if report.message.hasPrefix("quit requested") { quitRequest = quitRequest ?? "the game was asked to quit" }
             }
+            return
+        }
+        if let text = WineMessageBox.text(fromTrace: line) {
+            state.withLock { lastMessageBox = text }
             return
         }
         guard Self.isWineError(line), !routine.contains(where: line.contains) else { return }
@@ -179,7 +188,7 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
             } else {
                 return nil
             }
-            return Failure(summary: summary, explanation: cause ?? situation, wineErrors: lines)
+            return Failure(summary: summary, explanation: cause ?? situation, wineErrors: lines, lastMessageBox: lastMessageBox)
         }
     }
 

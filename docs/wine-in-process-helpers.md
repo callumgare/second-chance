@@ -1092,6 +1092,10 @@ A game that quits unexpectedly logs, after the usual `■ Game exited …` line:
     Wine: 0130:err:system:NtUserChangeDisplaySettings Changing L"\\.\DISPLAY1" display settings returned -2.
 ```
 
+When the game showed a message box during the launch, the line after the
+first gives the last one's text (`Its last message box said: …`), from Wine's
+trace of it ([docs/logging.md](logging.md#wines-message-boxes)).
+
 A healthy launch that gets reported this way has met a Wine error that's
 routine after all, and that it didn't log all along: the line it names belongs in `Modules/wine/routine-errors.yaml`
 (or `Modules/steam/`'s, for a line only Steam's launches log), then `sc
