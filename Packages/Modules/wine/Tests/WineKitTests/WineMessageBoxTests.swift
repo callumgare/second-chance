@@ -38,6 +38,7 @@ struct WineMessageBoxTests {
     @Test("The line as Wine 11.23 writes it for msiexec's usage box, cut short")
     func realLine() throws {
         // From `wine msiexec /?` with WINEDEBUG=-all,err+all,trace+msgbox (2026-12-06).
+        // swiftlint:disable:next line_length - the line as Wine wrote it, kept whole
         let line = #"0158:trace:msgbox:MSGBOX_OnInit L"Windows Installer 4.5.6001.22308\n\nUsage:\nmsiexec command {required parameter} [optional parameter]\n\nInstall a product:\n\t/i {package|product_code} [property]\n\t/package {package|product_code} [property]\n\t/a package [property]\nRepair an installation:\n\t/f[p|o|e|d|c|a|u|m|s|v] {p"..."#
         let text = try #require(WineMessageBox.text(fromTrace: line))
         #expect(text.hasPrefix("Windows Installer 4.5.6001.22308\n\nUsage:\nmsiexec command"))
