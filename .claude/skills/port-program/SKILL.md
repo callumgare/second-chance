@@ -342,7 +342,11 @@ It reports the platform and executable type (DOS, DOS extender, Win16 NE,
 Win32/64 PE with its imports), installer family, packer and copy protection
 markers, disc layout (ISO 9660, Joliet, HFS, Apple partition map, hybrid),
 classic Mac formats (MacBinary, StuffIt, resource forks, 68k/PPC), and what
-to unpack it with. It reads files and never runs them.
+to unpack it with. Given a disc image, it also says what's on each side
+without mounting it: the Windows side's programs (16- or 32-bit, with the
+autorun launcher and installers set apart) and its README's system
+requirements, and the Mac side's applications (68k, PowerPC or fat; it needs
+`brew install hfsutils`). It reads files and never runs them.
 
 Then unpack until you reach the program itself, not its installer. What to
 use for each format, and the tells that something is what it seems, are in

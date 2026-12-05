@@ -14,6 +14,10 @@ For a file: its size and sha256, `file`'s view, then what its bytes say:
     (SafeDisc, SecuROM, StarForce, Armadillo, Themida, ASProtect, UPX…);
   - a disc image: ISO 9660 (with its volume name, and Joliet), an Apple
     partition map, HFS or HFS+ volumes (a classic Mac or hybrid disc), UDF;
+    and what is on each side, without mounting it: the Windows side listed with
+    bsdtar and its programs and setups identified (16- or 32-bit, installer),
+    with the README's system requirements; the Mac side listed with hfsutils
+    (if installed) and each application said to be 68k, PowerPC or fat;
   - classic Mac formats: MacBinary, BinHex, StuffIt, Disk Copy 4.2, a resource
     fork, a 68k or PowerPC application;
   - archives and other containers: zip, 7z, rar, cab, MSI/OLE, InstallShield cab.
@@ -30,9 +34,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 READ = 8 * 1024 * 1024  # how much of a big file to scan for markers
@@ -197,7 +203,8 @@ def mz_info(data: bytes) -> dict:
         except (struct.error, ValueError, IndexError) as e:
             info["pe error"] = str(e)
     elif sig[:2] == b"NE":
-        info["kind"] = "16-bit Windows (NE): Win 3.x — Wine runs Win16 only in a 32-bit-capable (WoW64) Wine; check it does"
+        info["kind"] = ("16-bit Windows (NE): Win 3.x — blocked on Apple Silicon (Rosetta 2 refuses the LDT call Win16 "
+                        "needs, WineHQ bug 59042): look for a 32-bit build, a Mac build, or see engines.md's Win16 row")
         target = data[lfanew + 0x36] if lfanew + 0x36 < len(data) else 0
         info["ne target os"] = {1: "OS/2", 2: "Windows", 3: "European DOS 4", 4: "Windows 386"}.get(target, target)
     elif sig[:2] in (b"LE", b"LX"):
@@ -227,15 +234,18 @@ def iso_info(f, size: int) -> dict:
             ptype = head[o + 48:o + 80].split(b"\x00")[0].decode("mac_roman")
             parts.append({"n": i, "name": name, "type": ptype, "start": start * blk, "bytes": count * blk})
         info["partitions"] = parts
+        hfs_n = 0
         for p in parts:
             if p["type"] == "Apple_HFS":
                 f.seek(p["start"] + 1024)
                 mdb = f.read(512)
-                info.setdefault("hfs volumes", []).append(hfs_mdb(mdb) | {"partition": p["n"]})
+                # hfsutils numbers a disc's HFS partitions alone, from 1, not its partition map's entries
+                hfs_n += 1
+                info.setdefault("hfs volumes", []).append(hfs_mdb(mdb) | {"partition": p["n"], "hmount": hfs_n})
     f.seek(1024)
     mdb = f.read(512)
     if mdb[:2] in (b"BD", b"H+", b"HX"):
-        info.setdefault("hfs volumes", []).append(hfs_mdb(mdb) | {"partition": 0})
+        info.setdefault("hfs volumes", []).append(hfs_mdb(mdb) | {"partition": 0, "hmount": 0})
     f.seek(0x8000)
     vd = f.read(0x800 * 8)
     if vd[1:6] == b"CD001":
@@ -250,9 +260,166 @@ def iso_info(f, size: int) -> dict:
     if "hfs volumes" in info and "iso9660 volume" in info:
         info["note"] = "hybrid disc: a Windows (ISO 9660) side and a classic Mac (HFS) side — each may hold a different program"
     if "hfs volumes" in info:
-        info["hfs tools"] = ("macOS can't mount HFS (standard) since 10.15: use hfsutils (hmount <img> <partition>; hls -laR; "
-                             "hcopy -m for MacBinary keeping resource forks), or `hfs` from the machfs python package")
+        info["hfs tools"] = ("macOS can't mount HFS (standard) since 10.15: use hfsutils (hmount <img> <the volume's "
+                             "'hmount' number>; hls -lR; hcopy -m for MacBinary keeping resource forks), or `hfs` from "
+                             "the machfs python package")
     return info
+
+
+# What to pull off a disc's Windows side and identify: its programs first, then
+# what installs them. Data files are left alone: their names say enough.
+DISC_PICK = [re.compile(r"(?i)\.(exe|com)$"), re.compile(r"(?i)\.(msi|hdr|ex_)$"), re.compile(r"(?i)\.dll$")]
+DISC_PICK_MAX = 20                 # enough for a disc's own programs; more is redistributables
+DISC_PICK_BYTES = 64 * 1024 * 1024  # a bigger file is data, or an installer whose markers READ reaches anyway
+README = re.compile(r"(?i)(^|/)[^/]*(read ?me|info)[^/]*\.(txt|doc|wri)$|(^|/)[^/]*\.txt$")
+REQUIREMENTS = re.compile(r"(?i)(system|minimum|hardware) requirements|requirements:")
+# What a real requirements section mentions, as against a table of contents naming it
+HEADING = re.compile(r"^\s*([A-Z]|[IVX]+|\d{1,2})\.\s+\S")
+REQUIREMENT_WORDS = re.compile(r"(?i)\b(MB|KB|MHz|RAM|processor|CPU|486|386|Pentium|CD-ROM|colou?rs?|SVGA|VGA|"
+                               r"sound card|Windows|System \d|Macintosh|disk space)\b")
+
+
+def run(cmd: list, **kw) -> subprocess.CompletedProcess | None:
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=120, **kw)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def requirements(text: str) -> list[str] | None:
+    """The README's system requirements: the lines after its heading, up to a blank gap."""
+    lines = text.replace("\r", "").split("\n")
+    best: tuple[int, list[str]] = (0, [])
+    for i, line in enumerate(lines):
+        if REQUIREMENTS.search(line):
+            out: list[str] = []
+            for nxt in lines[i + 1:i + 40]:
+                if not nxt.strip() and len(out) > 3 and not out[-1].strip():
+                    break
+                # the next section: "B.  Installation", "2. Setup" or "INSTALLING THE GAME"
+                if out and (HEADING.match(nxt) or (nxt.strip().isupper() and len(nxt.strip()) > 8)):
+                    break
+                out.append(nxt.rstrip())
+            out = [l for l in out if l.strip()][:25]
+            score = sum(bool(REQUIREMENT_WORDS.search(l)) for l in out)
+            if score > best[0]:
+                best = (score, out)
+    return best[1] if best[0] >= 2 else None
+
+
+def windows_side(img: Path) -> dict:
+    """List a disc's ISO 9660 side with bsdtar and identify its programs, without mounting it."""
+    if not shutil.which("bsdtar"):
+        return {"error": "bsdtar not found (it comes with macOS); list it with `7z l <img>`"}
+    listing = run(["bsdtar", "-tf", str(img)])
+    if not listing or listing.returncode != 0:
+        return {"error": "bsdtar couldn't list it: " + (listing.stderr.decode(errors="replace").strip() if listing else "timed out")}
+    entries = [n.rstrip("/") for n in listing.stdout.decode("utf-8", "replace").splitlines() if n.strip("./")]
+    folders = {n.rsplit("/", 1)[0] for n in entries if "/" in n}
+    folders |= {f.rsplit("/", 1)[0] for f in list(folders) if "/" in f}
+    names = [n for n in entries if n not in folders]
+    side: dict = {"files": len(names),
+                  "top level": sorted({n.split("/")[0] + ("/" if "/" in n else "") for n in names})[:40]}
+    autorun = next((n for n in names if n.lower() == "autorun.inf"), None)
+    picks: list[str] = []
+    for pat in DISC_PICK:
+        picks += sorted((n for n in names if pat.search(n) and n not in picks), key=lambda n: (n.count("/"), n))
+    picks = picks[:DISC_PICK_MAX]
+    readmes = [n for n in names if README.search(n) and n.count("/") <= 2][:5]
+    tmp = Path(tempfile.mkdtemp(prefix="identify-"))
+    try:
+        if picks or readmes or autorun:
+            run(["bsdtar", "-xf", str(img), "-C", str(tmp)] + picks + readmes + ([autorun] if autorun else []))
+        launcher = None
+        if autorun and (tmp / autorun).is_file():
+            text = (tmp / autorun).read_bytes()[:4096].decode("cp1252", "replace")
+            m = re.search(r"(?im)^\s*open\s*=\s*(\S+)", text)
+            if m:
+                launcher = m.group(1).replace("\\", "/").lstrip("/").lower()
+                side["autorun opens"] = m.group(1)
+        found = []
+        for n in picks:
+            p = tmp / n
+            if not p.is_file() or p.stat().st_size > DISC_PICK_BYTES:
+                continue
+            r = identify_file(p, look_inside=False)
+            found.append({"path": n} | {k: v for k, v in r.items() if k not in ("path", "sha256", "size")})
+        side["identified"] = found
+        # The programs, as against their installers, the redistributables they bring and the autorun launcher
+        programs = [r for r in found if r.get("executable") and re.search(r"(?i)\.(exe|com)$", r["path"])
+                    and not re.search(r"(?i)(^|/)(_|setup|install|uninst|redist|directx|dxsetup|dxdiag)", r["path"])
+                    and r["path"].lower() != launcher]
+        side["programs"] = {r["path"]: r["executable"].get("kind", "").split(":")[0] for r in programs}
+        if programs and all(k.startswith("16-bit Windows") for k in side["programs"].values()):
+            side["note"] = "every program here is 16-bit Windows: no Wine route on Apple Silicon"
+        for n in readmes:
+            p = tmp / n
+            if p.is_file():
+                req = requirements(p.read_bytes()[:256 * 1024].decode("cp1252", "replace"))
+                if req:
+                    side["requirements"] = {"from": n, "lines": req}
+                    break
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return side
+
+
+def mac_side(img: Path, hmount_n: int) -> dict:
+    """List an HFS volume with hfsutils and say which of its applications are 68k or PowerPC."""
+    if not all(shutil.which(t) for t in ("hmount", "hls", "hcopy", "humount")):
+        return {"error": "hfsutils not found (brew install hfsutils): it lists the Mac side without mounting it"}
+    home = Path(tempfile.mkdtemp(prefix="identify-hfs-"))  # hfsutils keeps the current volume in $HOME/.hcwd
+    env = os.environ | {"HOME": str(home)}
+    try:
+        mount = run(["hmount", str(img)] + ([str(hmount_n)] if hmount_n else []), env=env, cwd=home)
+        if not mount or mount.returncode != 0:
+            return {"error": "hmount failed: " + (mount.stderr.decode("mac_roman").strip() if mount else "timed out")}
+        listing = run(["hls", "-lR"], env=env, cwd=home)
+        if not listing or listing.returncode != 0:
+            return {"error": "hls failed"}
+        folder = b":"
+        entries: list[tuple[bytes, bytes, bytes, int, int]] = []  # path, type, creator, rsrc, data
+        for line in listing.stdout.split(b"\n"):
+            if line.startswith(b":") and line.endswith(b":"):
+                folder = line
+            m = re.match(rb"^[fF]\w*\s+(.{4})/(.{4})\s+(\d+)\s+(\d+)\s+\w{3}\s+\d+\s+\d+\s(.*)$", line)
+            if m:
+                entries.append((folder + m.group(5), m.group(1), m.group(2), int(m.group(3)), int(m.group(4))))
+        side: dict = {"files": len(entries)}
+        apps = []
+        for path, ftype, creator, rsrc_len, data_len in entries:
+            if ftype != b"APPL":
+                continue
+            app = {"path": path.decode("mac_roman").lstrip(":"), "creator": creator.decode("mac_roman")}
+            out = home / "app.bin"
+            if len(apps) < 12 and run(["hcopy", "-m", path, str(out)], env=env, cwd=home) and out.is_file():
+                mb = out.read_bytes()
+                dlen, rlen = struct.unpack_from(">II", mb, 83)
+                start = 128 + (dlen + 127) // 128 * 128
+                types = resource_types(mb[start:start + rlen])
+                if "cfrg" in types and "CODE" in types:
+                    app["code"] = "fat: 68k and PowerPC"
+                elif "cfrg" in types:
+                    app["code"] = "PowerPC (SheepShaver/QEMU with Mac OS 8.6-9)"
+                elif "CODE" in types:
+                    app["code"] = "68k (Basilisk II)"
+                out.unlink()
+            apps.append(app)
+        side["applications"] = apps
+        return side
+    finally:
+        run(["humount"], env=env, cwd=home)
+        shutil.rmtree(home, ignore_errors=True)
+
+
+def disc_contents(img: Path, disc: dict) -> dict:
+    out: dict = {}
+    if "iso9660 volume" in disc:
+        out["windows side" if "hfs volumes" in disc else "iso9660"] = windows_side(img)
+    for vol in disc.get("hfs volumes", []):
+        if vol.get("fs", "").startswith("HFS (classic"):
+            out[f"mac side: {vol.get('name', '?')}"] = mac_side(img, vol["hmount"])
+    return out
 
 
 def hfs_mdb(mdb: bytes) -> dict:
@@ -326,7 +493,7 @@ def container(data: bytes) -> str | None:
     return None
 
 
-def identify_file(path: Path) -> dict:
+def identify_file(path: Path, look_inside: bool = True) -> dict:
     size = path.stat().st_size
     rep: dict = {"path": str(path), "size": size, "file": file_cmd(path)}
     if size < 2 * 1024 * 1024 * 1024:
@@ -342,6 +509,8 @@ def identify_file(path: Path) -> dict:
             iso = iso_info(f, size)
             if iso:
                 rep["disc"] = iso
+                if look_inside:
+                    rep["disc"]["contents"] = disc_contents(path, iso)
     scan = data + tail
     c = container(data)
     if c:

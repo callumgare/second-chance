@@ -85,8 +85,8 @@ registers), unless the program is known to need none of that.
 
 - **macOS can't mount plain HFS** (gone since 10.15). Read it with
   hfsutils: `hmount <image> <n>` — `<n>` counts *HFS partitions*, starting
-  at 1, not the partition map's entries (identify.py's numbers are the
-  map's) — then `hls -laR`, `hcopy -m <mac path> <dest>` (MacBinary,
+  at 1, not the partition map's entries (identify.py gives each HFS
+  volume's as `hmount`) — then `hls -laR`, `hcopy -m <mac path> <dest>` (MacBinary,
   keeping the resource fork) or `hcopy -r` (raw data fork), `humount`.
   Mac paths use `:` (`:Media:Ingenious`).
 - **A hybrid disc** has an ISO 9660 side (`7z x` gets it; macOS mounts it)
