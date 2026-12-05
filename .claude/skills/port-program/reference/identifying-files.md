@@ -3,6 +3,15 @@
 Checked 2026-11-04. Start with `scripts/identify.py` (it reads, never runs);
 this file is what to do with what it tells you, and the tools for the rest.
 
+## Contents
+
+- [Tools](#tools)
+- [Executables: what kind](#executables-what-kind)
+- [Installers](#installers)
+- [Copy protection](#copy-protection)
+- [Discs and classic Mac formats](#discs-and-classic-mac-formats)
+- [What the program is made with](#what-the-program-is-made-with)
+
 ## Tools
 
 What's installed on this Mac changes; `command -v <tool>` before relying on

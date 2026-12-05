@@ -8,6 +8,18 @@ session `sc puppet start <name> --wrapp <app> --debug wine=+seh,+loaddll`
 (keep runs short). `--keep-saves` keeps a session's saves for the next
 `start` of the same name, to test loading a save after a relaunch.
 
+## Contents
+
+- [Wine](#wine)
+- [Building from a disc image](#building-from-a-disc-image)
+- [Testing (WrappPuppeteer)](#testing-wrapppuppeteer)
+- [ScummVM](#scummvm)
+- [DOSBox](#dosbox)
+- [Director games, whatever runs them](#director-games-whatever-runs-them)
+- [Director games under ScummVM: getting at a failing scene](#director-games-under-scummvm-getting-at-a-failing-scene)
+- [Bounding a wait](#bounding-a-wait)
+- [A hang: cleaning up after it](#a-hang-cleaning-up-after-it)
+
 ## Wine
 
 | Symptom | Likely cause | Fix |
@@ -91,6 +103,19 @@ traced.
 | A windowless or hand-run ScummVM still running after `kill <pid>` | It doesn't always end on SIGTERM while busy | Check with `kill -0`/`pgrep` after a second or two, then `kill -9 <pid>`; never assume a kill worked |
 | A bare ScummVM stops at "check for updates?" | First run with no settings | `--config=<ini>` with `[scummvm]` `updates_check=0`, as the wrapp's template has. Leave `enable_unsupported_game_warning` alone in the wrapp: the warning is wanted (a scratch config for a windowless experiment may turn it off) |
 
+### Running the module's ScummVM by hand
+
+The prepared engine is in
+`~/Library/Caches/SecondChance/engines/<prepared hash>/MacOS/scummvm`
+(`sc engine fetch scummvm` if it's missing). Run it with `HOME=<scratch>`, so
+it doesn't touch the user's settings, and with `--config=<ini>` holding
+`[scummvm]` `updates_check=0`, or a first run stops at a dialog. It can run
+with no window (`gfx_mode=surfacesdl`, `SDL_VIDEODRIVER=dummy`, and for
+Director `--debugflags=screenshot` for a PNG per frame), which needs no
+screen at all: do that first, and run with a window only for what needs
+input. An unstable game's "not fully supported" warning stays in the wrapp:
+the player should know, and save often.
+
 ## DOSBox
 
 | Symptom | Cause | Fix |
@@ -148,6 +173,40 @@ getting to that moment without playing there.
   back (the library's handlers wrap their work in it); then `count(str, #char)` and
   `getProp(str, #char, i, j)` (how D5+ compiles `str.char.count` and `str.char[i..j]`) had to
   take strings too.
+
+## Bounding a wait
+
+**Bound every wait on a program you don't know yet.** A program being
+ported hangs in ways nobody has seen: on exit (Icy Tower's did), on a
+dialog nobody can see, in `hdiutil` (which once wedged a test Mac's disk
+service until its helper was killed). A command that blocks on one costs
+the whole of its tool call, or the program's own limit (WrappPuppeteer
+waits 300 s for an exit, an install up to 30 min), and teaches nothing
+meanwhile. So:
+
+- **Wait on the signal, with a deadline.** Wait for what the step stands
+  in for (the window, the exit, a log line), never a fixed sleep, but give
+  the wait a bound of a few times what the step should take. Make it
+  generous, and longer on a loaded Mac: Wine slows sharply once every core
+  is busy, and a tight bound there reports a hang that's only slowness.
+- **Use the tools' own bounds first:** `sc puppet wait … --timeout`, `do …
+  --wait`, a background run (`run_in_background`) with a Monitor that
+  reports the outcome or the deadline. Where only a shell will do, macOS
+  has no `timeout`: `perl -e 'alarm 60; exec @ARGV' <command>`.
+- **Start and wait separately.** Launch, quit or install in one step and
+  wait for its outcome in another, so a hang says which part hung.
+- **A hang is a finding.** When the deadline passes, look before you kill:
+  a shot of the window, the log, `sample <pid>` or a diagnostics bundle
+  for a Wine game. Then stop it and clean up as
+  [reference/troubleshooting.md](troubleshooting.md#a-hang-cleaning-up-after-it)
+  says, and note it in the log.
+- **When sc's own limit is longer than you need**, say so in "Lessons for
+  the skill" with the step and the bound you'd have wanted: a port wants to
+  know at 30 s what an integration run waits 300 s for (the exit wait).
+  The fix is an explicit, shorter option on that sc command for porting
+  runs, made as any change to sc
+  ([autonomy.md](autonomy.md), changing what other programs get), not a lower default, which the
+  integration tests' allowance for load relies on.
 
 ## A hang: cleaning up after it
 

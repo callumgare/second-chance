@@ -1,6 +1,6 @@
 ---
 name: porting-researcher
-description: Finds out what others already know about running, or playing, an old program, for a port in progress. Use it to look a program up in CrossOver, Porting Kit, Lutris, PCGamingWiki, ScummVM or the WineHQ AppDB, to find its manual, a walkthrough or reference screenshots, or to read an engine's source for one question. It returns a short verdict with sources, and leaves the detail in a notes file.
+description: Finds out what others already know about running, or playing, an old program, for a port in progress. Use it to look a program up in CrossOver, Porting Kit, Lutris, PCGamingWiki, ScummVM or the WineHQ AppDB, to find its manual, a walkthrough or reference screenshots, or to read an engine's source for one question. Use it proactively at a port's intake, while the files are identified. It returns a short verdict with sources, and leaves the detail in a notes file.
 model: sonnet
 ---
 

@@ -4,6 +4,16 @@ Written 2026-11-05 for Claude Opus 5.5 (the model this skill runs on, through a
 Claude subscription). Check [Anthropic's vision docs](https://platform.claude.com/docs/en/build-with-claude/vision)
 when the model changes: the numbers below are its "high-resolution" tier.
 
+## Contents
+
+- [What a picture costs](#what-a-picture-costs)
+- [A turn costs more than a small picture](#a-turn-costs-more-than-a-small-picture)
+- [A picture keeps costing after it's read](#a-picture-keeps-costing-after-its-read)
+- [When each kind of look pays](#when-each-kind-of-look-pays)
+- [Measuring it](#measuring-it)
+- [The rules in short](#the-rules-in-short)
+- [Improving the tools](#improving-the-tools)
+
 The commands named below are `sc puppet`'s (`docs/dev-cli.md#puppet-sessions`): `do`
 replies with what changed, `wait`, `text` (OCR), `shot`, `log --count`. A whole screen
 (a prompt, an installer) is Screen Slots' `screenshot` of the slot.
@@ -114,3 +124,49 @@ Each porting log notes:
 - where a light answer misled you, and what looking would have saved.
 
 That's how this file's advice, and the tools, improve.
+
+## The rules in short
+
+**Spend tokens where they buy the most progress.** The aim is the
+cheapest *route* to the right answer, not the cheapest single look. A
+picture that shows at once what's really going on can save several wrong
+turns, which cost far more than the picture. So prefer the light tools for
+routine questions, and use your own eyes whenever you judge they're the
+quicker way to understand. Read [reference/token-budget.md](token-budget.md)
+for the costs and when each kind of look pays.
+
+- **Light by default:** a log line, OCR, whether the picture changed, a
+  named screen, a local model's one-line answer. These answer "is it
+  loading?", "did the click do anything?", "what does the dialog say?" for
+  tens of tokens.
+- **Look yourself:** when something's new, puzzling or looks wrong; when a
+  light answer is unsure or doesn't add up; when you're about to decide
+  where to go next; or when the quality of the port is the question. Even
+  then, a crop or the game's own resolution often does as well as the
+  whole screen.
+- **Long or picture-heavy jobs go to a subagent** (below), so their
+  pictures and logs stay out of your context.
+- **This is about how to look, never a reason to do less** or to stop
+  early: an unfinished port wastes everything spent on it.
+- **Logs:** filter and count them (`grep … | sort | uniq -c`) rather than
+  pasting them.
+- **The porting log is the shared memory,** so neither a later session nor
+  a subagent rediscovers anything.
+
+## Improving the tools
+
+**Improving the tooling** (scripts here, and the toolkit that drives programs,
+`docs/historical-plans/2026-11-06-puppet-toolkit.md`) follows the same rule as
+spending tokens:
+
+- **What a tool prints by default is what an agent needs to decide its next
+  step, in as few tokens as that takes:** a one-line summary, numbered refs,
+  paths to the images rather than the images.
+- **More is on request:** `--json`, `--verbose`, a picture.
+- **Prefer a local, deterministic or on-device answer** (OCR, fingerprints,
+  a local model) when it's as good as a paid model's, and say how sure it
+  is, so the agent knows when to look for itself.
+- **The test for a change:** fewer tokens or fewer steps on a real port,
+  shown in its porting log.
+- **Don't build what no port has needed.** Note an idea as a candidate,
+  and build it when a port wants it.

@@ -6,6 +6,19 @@ plans (`FROM --module=`, `APP`, `RUN` with `bind` mounts, `allow-paths`).
 and this file is out of date — fix this file. The shipped bundles named
 with each shape are the working examples; read them first.
 
+## Contents
+
+- [A bare Windows program, or a zip of one (`freeware/skifree`)](#a-bare-windows-program-or-a-zip-of-one-freewareskifree)
+- [A Windows installer (any `Bundles/nancy-drew/*` disc edition)](#a-windows-installer-any-bundlesnancy-drew-disc-edition)
+- [A disc the program reads at run time](#a-disc-the-program-reads-at-run-time)
+- [DOS (`freeware/tyrian-2000`)](#dos-freewaretyrian-2000)
+- [ScummVM (`freeware/lure-of-the-temptress`)](#scummvm-freewarelure-of-the-temptress)
+- [A classic 68k Mac program (`ingenious-consortium/ingenious`)](#a-classic-68k-mac-program-ingenious-consortiumingenious)
+- [Settings files and the registry](#settings-files-and-the-registry)
+- [Things a program writes: volumes](#things-a-program-writes-volumes)
+- [Building a draft](#building-a-draft)
+- [A stuck route's stage](#a-stuck-routes-stage)
+
 Throughout: `INPUT`s come first, then `CONST`s; a path the program is
 launched from is a `CONST`; every edition's target reaches one `LAUNCH`.
 
@@ -170,3 +183,33 @@ folder with the built app's), and make each place a volume in the manifest
 and a `VOLUME` here. A game that saves beside its exe in `C:/GAME` can't
 have a volume on the whole folder (its program would be "the person's
 files"): look for a setting that moves saves, or a subfolder it saves into.
+
+## Building a draft
+
+`wrapp-builder build Wrappfile --target=<stage> --input game=<path>
+--allow-path='*' --out=<scratch>/<name>.app --events=json` builds a Wrappfile
+that uses only the core's instructions; `--allow-path='*'` is for experiments
+only, so assets can be added without changing the build's arguments (the
+bundle later names its folders in `allow-paths`).
+
+**`wrapp-builder build` refuses any module's instruction** (it has no
+executors yet, 2026-11), so a program is built with `./sc wrapp build
+--bundle .local/porting/<program>/bundle` (and `--from`, `--disk` as the
+edition needs), keeping the draft in the workspace until it works: no
+`sc generate`, nothing in `Bundles/`
+(`docs/program-bundles.md#extra-bundles`). `wrapp run`, `test
+integration` and `bundle check` take `--bundle` the same way. A bundle in `Bundles/` is different: don't pass `--skip-app-build`
+after changing one, as Second Chance carries its own copy of `Bundles/`
+and the build silently uses the old Wrappfile (Icy Tower, 2026-11).
+
+## A stuck route's stage
+
+When another route wins,
+the one that got part of the way stays, as a stage of its own that no
+edition's `build.target` names, so nobody can build it, but it's committed
+with the bundle and is where a later attempt starts. Above it, a comment
+says it isn't a working route and why, one line for each blocker with what
+was found and any workaround that got past it. Comment out what it would
+keep in a person's files (its `STORE`s and their `LAUNCH --mount`s) until it
+works, and say in the manifest's `notes` that it's there. Ingenious's
+`scummvm` stage (the Windows side under ScummVM) is the model.

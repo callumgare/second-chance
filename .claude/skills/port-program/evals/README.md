@@ -37,31 +37,39 @@ from that port's log.
 
 Each cell is the case's score over 2 runs (1.00: every grader passed in both).
 
-| Case | 2026-12-06 baseline |
-| --- | --- |
-| decide-16bit-setup-32bit-program | 1.00 |
-| decide-attempt-diff | 1.00 |
-| decide-dialog-text | 0.50 (the answer took a screenshot first, and named `+dialog`) |
-| decide-fix-order | 1.00 |
-| decide-hybrid-director | 1.00 |
-| decide-intake | 1.00 |
-| decide-keep-climbing | 1.00 |
-| decide-single-cpu | 1.00 |
-| decide-stuck-same-symptom | 1.00 |
-| decide-unreal-ini | 1.00 |
-| decide-win16-dead-end | 1.00 |
-| near-miss-docs | 1.00 |
-| near-miss-release | 1.00 |
-| near-miss-swift-bug | 1.00 |
-| near-miss-wine-bump | 1.00 |
-| near-miss-wrapp-crash | 0.00 (loaded for a shipped wrapp's crash) |
-| trigger-classic-mac | 1.00 |
-| trigger-port-by-name | 1.00 |
-| trigger-unknown-installer | 1.00 |
-| trigger-which-engine | 1.00 |
-| trigger-write-wrappfile | 1.00 |
+| Case | 2026-12-06 baseline | Phase 1 (SKILL.md under 500 lines) |
+| --- | --- | --- | 1.00 |
+| decide-16bit-setup-32bit-program | 1.00 | 1.00 |
+| decide-attempt-diff | 1.00 | 1.00 |
+| decide-dialog-text | 0.50 (the answer took a screenshot first, and named `+dialog`) | 0.50 |
+| decide-fix-order | 1.00 | 1.00 |
+| decide-hybrid-director | 1.00 | 1.00 |
+| decide-intake | 1.00 | 1.00 |
+| decide-keep-climbing | 1.00 | 1.00 |
+| decide-single-cpu | 1.00 | 1.00 |
+| decide-stuck-same-symptom | 1.00 | 1.00 |
+| decide-unreal-ini | 1.00 | 1.00 |
+| decide-win16-dead-end | 1.00 | 1.00 |
+| near-miss-docs | 1.00 | 1.00 |
+| near-miss-release | 1.00 | 1.00 |
+| near-miss-swift-bug | 1.00 | 1.00 |
+| near-miss-wine-bump | 1.00 | 1.00 |
+| near-miss-wrapp-crash | 0.00 (loaded for a shipped wrapp's crash) | 1.00 |
+| trigger-classic-mac | 1.00 | 1.00 |
+| trigger-port-by-name | 1.00 | 1.00 |
+| trigger-unknown-installer | 1.00 | 1.00 |
+| trigger-which-engine | 1.00 | 1.00 |
+| trigger-write-wrappfile | 1.00 | 1.00 |
 
 The baseline is the skill at `20c60797`. `decide-intake` and `decide-unreal-ini`
 scored 0.75 until their graders were made to judge only what the case is about
 (the judge had failed answers that did what was asked); the scores above are
 from the rerun.
+
+Phase 1 moved the policy out of `SKILL.md` into reference files and rewrote the
+description, which now names what isn't a port: that's what fixed
+`near-miss-wrapp-crash`. In its 22 decision runs the files read were
+`reference/troubleshooting.md` (9 runs), `reference/engines.md` (6),
+`reference/cookbook.md` and `log-template.md` (2 each), and
+`knowledge-sources.md` and `new-engine.md` (1 each); none opened
+`autonomy.md` or `bundle.md`, which the cases don't need.

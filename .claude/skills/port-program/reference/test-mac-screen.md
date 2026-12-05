@@ -7,6 +7,13 @@ captures and input. Screen Slots cleans a slot when it's released (its runs
 stopped, its apps quit), but not its home: saves and settings a previous holder
 left can still be there.
 
+## Contents
+
+- [Finding what's in the way](#finding-whats-in-the-way)
+- [Clearing it](#clearing-it)
+- [Checking it's clean, and putting it back](#checking-its-clean-and-putting-it-back)
+- [Where a port's screen work runs](#where-a-ports-screen-work-runs)
+
 **What clutters it, and what that breaks.** A port's checks and the integration
 tests capture the screen and send input to the program, so anything else on it
 gets in the way:
@@ -97,3 +104,29 @@ These need the screen to be yours.
   - check with a screenshot that the screen is as you found it, apart from what you
     were asked to leave;
   - release the slot (`./run-in release`, or Screen Slots' `release`).
+
+## Where a port's screen work runs
+
+**Where screen-taking and heavy work runs** is AGENTS.md's "Where to run
+what takes the screen" (the order, claims, agreeing a screen with other
+agents, keeping it clean, leaving nothing running), with this setup's Macs
+in that order in `.local/AGENTS.md`. Most of a port runs in a **slot**, a
+Screen Slots login of your own: claim one and keep it for the port
+(`./run-in claim --purpose "<program> port" --for 4h`, or Screen Slots'
+`claim`; `renew` keeps it). Run sc there with `./run-in -- <sc args>`
+(`./run-in puppet …` for a puppet session), and anything else with Screen
+Slots' `run`, `screenshot`, `act` and friends, naming the slot. Give each
+subagent that takes a screen a slot claimed for it, by name. Only the
+user's own screen needs asking about (`./run-in here`); when nobody's
+there to ask, never use it.
+[reference/test-mac-screen.md](test-mac-screen.md) has how to
+clear prompts and notifications from a screen you hold.
+
+**Starting an engine by hand** (ScummVM, an emulator, a bare Wine)
+needs a GUI session: `./run-in puppet start <name> -- <engine> …` runs it
+under a puppet session in a slot (`docs/dev-cli.md#puppet-sessions`), or
+Screen Slots' `run` (`screen-slots run <slot> --detach -- <command>`, then
+`runs output` and `runs stop`) runs any command in the slot's login. Copy
+inputs there with Screen Slots' `put` (`~/tmp/porting/<name>/` in the
+slot's home) and results back with `get`. Releasing the slot stops what
+its runs left; never trust a stop you haven't checked.

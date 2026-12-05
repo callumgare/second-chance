@@ -2,6 +2,16 @@
 
 Started YYYY-MM-DD. Rung reached: **0** (update as it climbs; see the ladder in SKILL.md).
 
+- [ ] 1. Intake: workspace, inputs hashed, researcher started
+- [ ] 2. Identify: identify.py, unpacked to the program, the four questions answered
+- [ ] 3. What others know: each source's verdict logged
+- [ ] 4. Routes listed, the best one chosen (Decisions)
+- [ ] 5. Wrappfile iterated, one change per attempt, each compared with the last
+- [ ] 6. Each failure researched before a third try; stuck routes logged as stuck
+- [ ] 7. Rung reached, with evidence (target: 5)
+- [ ] 8. Bundle committed at rung 3+ (porting-bundler)
+- [ ] 9. Report written, skill improved, everything stopped and cleaned up
+
 ## What it is
 
 - Title, maker, year, platforms it was released for:

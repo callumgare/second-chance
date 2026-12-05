@@ -1,23 +1,15 @@
 ---
 name: port-program
-description: Make a program that doesn't run on a modern Mac (a Windows, DOS or classic Mac OS program; an installer, a disc or disc image, a download or just a name) run as a Second Chance wrapp, by writing a Wrappfile that builds it and then a program bundle around it. Use when asked to port, wrap, package or "get X running" for an old program or game, to write a Wrappfile or bundle for a new program, to work out what an unknown installer or disc is and what would run it, or to judge which engine (Wine, DOSBox, ScummVM, an emulator) a program needs.
+description: Makes a program that doesn't run on a modern Mac (a Windows, DOS or classic Mac OS program; an installer, a disc or disc image, a download or just a name) run as a Second Chance wrapp, by writing a Wrappfile that builds it and then a program bundle around it. Use when asked to port, wrap, package or "get X running" for an old program or game, to write a Wrappfile or bundle for a new program, to work out what an unknown installer or disc is and what would run it, or to judge which engine (Wine, DOSBox, ScummVM, an emulator) a program needs. Not for a bug or crash in a program Second Chance already ships, Second Chance's own code, or moving shipped programs to another engine version.
 ---
 
 # Porting a program to a wrapp
 
 You're turning a program that won't run on this Mac into a Second Chance
 **wrapp**: an `.app` holding the program and the engine that runs it. You do
-it in two halves:
-
-1. **A Wrappfile that runs it.** Built and iterated with `wrapp-builder`,
-   the builder's own command-line tool. It knows nothing of Second Chance:
-   just a Wrappfile, a target stage and inputs. Most of the work, and all
-   the guesswork, is here.
-2. **A program bundle around it.** Once the Wrappfile works, wrap it in
-   `Bundles/<namespace>/<name>/`: a `manifest.yaml` with the editions it
-   came as and where each comes from, the volumes its saves live in, its
-   test, then `sc bundle check`, `sc generate`, a real build and an
-   integration test.
+it in two halves: **a Wrappfile that runs it** (most of the work, and all
+the guesswork), then **a program bundle around it** in
+`Bundles/<namespace>/<name>/` (its editions, volumes and test).
 
 This skill is the procedure. The facts live elsewhere, and this file points
 at them rather than repeating them:
@@ -36,32 +28,33 @@ at them rather than repeating them:
 | Symptom → cause → fix | [reference/troubleshooting.md](reference/troubleshooting.md) |
 | Porting logs from earlier ports (what was tried) | `.local/porting/*/log.md` |
 
+The porting log's top has this list ([log-template.md](log-template.md)); tick it off as you go:
+
+```text
+- [ ] 1. Intake: workspace, inputs hashed, researcher started
+- [ ] 2. Identify: identify.py, unpacked to the program, the four questions answered
+- [ ] 3. What others know: each source's verdict logged
+- [ ] 4. Routes listed, the best one chosen (Decisions)
+- [ ] 5. Wrappfile iterated, one change per attempt, each compared with the last
+- [ ] 6. Each failure researched before a third try; stuck routes logged as stuck
+- [ ] 7. Rung reached, with evidence (target: 5)
+- [ ] 8. Bundle committed at rung 3+ (porting-bundler)
+- [ ] 9. Report written, skill improved, everything stopped and cleaned up
+```
+
 ## The builder stands on its own
 
-The Wrappfile builder (`Packages/WrappBuilder`, the modules in `Modules/`,
-`wrapp-builder`) is being built to work without Second Chance, as it's
-likely to be split off into a project of its own one day. Keep that line
-where you put things, in bundles and in any change a port leads you to:
-
-- **The builder's** (the Wrappfile, the core's instructions, a module's
-  instructions, functions, stages, launch options, executors and runtime
-  helpers): anything about authoring, building or running *a* wrapp that
-  any program could need. How a program is installed, what a Wine prefix
-  needs, whether a program starts fullscreen or in a window, which
-  in-process helper a game needs, a build tool like `cabextract`. A
-  program's needs are said in its Wrappfile, through what the modules
-  offer.
-- **Second Chance's** (its manifest fields, `sc`, the app, the catalogue,
-  WrappPuppeteer's game scenarios): its library of program bundles and
-  its interface. Editions and where they come from, detection, licences
-  shown to people, `display-name`s, failure reports.
-
-So when a port needs something new, ask where it belongs before writing
-it: a fact about the program goes in its Wrappfile; a capability any
-program might need goes in the builder or a module (and its docs); only
-what's about Second Chance's library or interface goes in Second Chance.
-A manifest `notes` entry or a test parameter is never the place for
-something the build or launch must act on.
+The Wrappfile builder (`Packages/WrappBuilder`, `Modules/`,
+`wrapp-builder`) is to be split off from Second Chance one day (AGENTS.md's
+"The builder stands on its own"). So when a port needs something new, ask
+where it belongs before writing it: a fact about the program goes in its
+Wrappfile; a capability any program might need (how something installs,
+what a prefix needs, a launch option, an in-process helper, a build tool)
+goes in the builder or a module, with its docs; only Second Chance's
+library and interface (editions, detection, licences shown to people,
+display names, failure reports) go in Second Chance. A manifest `notes`
+entry or a test parameter is never the place for something the build or
+launch must act on.
 
 ## Keep going until it's done
 
@@ -86,65 +79,22 @@ question would, only less clearly. So:
 asked you to check back, or was sent moments ago with the port. "Port X"
 and nothing more means they've left you to it.
 
-**Yours to do without asking**, as part of a port:
+**Yours to do without asking**, as part of a port: committing a change
+that passes its tests (never pushing), granting a permission in a slot,
+fetching and running the engines and tools a port needs (from their makers,
+recorded, run as untrusted, removed after), building an engine from source for
+experiments, and small changes to what other programs get once tests show
+they're harmless. [reference/autonomy.md](reference/autonomy.md) has each,
+with its limits.
 
-- **Committing** a change that passes its tests (`sc test unit`, `sc lint`,
-  and the integration test of anything it affects) and has no other known
-  problem, as `.local/AGENTS.md` allows. **Never push, tag or release.**
-- **Granting a permission in a slot, or on the test Mac's console
-  account**: Accessibility, Screen Recording, Automation, to a tool the port
-  needs (grants are per user; a command a slot runs inherits Screen Slots'
-  own, and Screen Slots asks the person for what it lacks). Record what was granted to what in
-  the log and in `.local/AGENTS.md`. Permissions in the user's own account on
-  their Mac are the user's.
-- **Third-party software that's reasonably part of porting**: a tool,
-  unpacker, codec, runtime, fan patch or another engine build that the
-  program or the research calls for (beyond the standing permission on
-  engines, below). Get it from its makers or the project's own release page,
-  record the URL and sha256, check a signature where there is one, and run
-  it as an untrusted input: in its own folder in the workspace, in a slot,
-  with a scratch `HOME`, never installed system-wide. Remove it
-  when it's done.
-- **Building an engine from source**, to test a fix or a patch against the
-  program before it's in a release (the user's standing permission, given
-  2026-11-06). Xcode's compilers are on the test Macs; the build's own
-  dependencies (SDL2 and the libraries an engine's configure asks for) may
-  come from Homebrew on a test Mac, the one exception to "never
-  system-wide", as they're build tools other ports reuse. Build from the
-  project's own repository, in the porting workspace, and record the
-  commit, the patch and what was installed in the log. A build like this is
-  for experiments only: a wrapp ships an engine from its makers.
-- **Changing what other programs get** (a module's settings or stages, the
-  wrapp's template, a runtime helper) when the change is minor, or when
-  tests show it harms nothing: the unit tests, plus the integration tests of
-  the shipped programs it reaches (in a slot). Anything bigger, prototype in
-  the workspace, test the port with it, and propose it in the report.
+**Ask the user** (with `AskUserQuestion`) only for spending money, anything
+outward-facing (pushing, releasing, posting publicly), or a blocker that
+badly hamstrings the port. Anything else you'd like their view on goes in the
+log's "Waiting on the user", and you keep going.
 
-**Ask the user** (with `AskUserQuestion`) only for:
-
-- **Spending money**, buying, or signing up for an account or service.
-- **Anything outward-facing**: pushing, tagging, releasing, or posting
-  anywhere public (a bug report, a forum). Draft it in the workspace instead
-  and say so in the report.
-- **A blocker that would badly hamstring the port**: something you can't get
-  past yourself that makes the work far slower or impossible, such as a
-  permission in the user's own account that a key step needs, no test
-  account or test Mac to run on, an
-  input that's missing or damaged. Ask as soon as you hit it if the user's
-  around. If not, carry on with whatever doesn't need it, then ask once
-  nothing worthwhile is left that doesn't.
-
-Anything else you'd like the user's view on goes in the log's "Waiting on
-the user", with what you did meanwhile, and you keep going.
-
-**Waiting isn't stopping.** When a Mac's screen is busy, or a long build or
-test is running, do the screen-free work, then wait with `Monitor` (an
-until-loop on the `ps` check below) or `ScheduleWakeup` for longer waits,
-and go on when it's free. Ask the peer holding the screen for a gap if
-yours is short.
-
-**A long session isn't a reason to stop.** Context is summarised as it
-fills, and the porting log is your memory: keep it current and carry on.
+**Waiting isn't stopping, and a long session isn't a reason to stop.** Do the
+screen-free work while a screen or a build is busy, and keep the porting log
+current: it's your memory once the context is summarised.
 
 ## Ground rules
 
@@ -152,88 +102,26 @@ fills, and the porting log is your memory: keep it current and carry on.
   own empty folder under the porting workspace, never run a script from
   inside one, run Python with `-I`, and only run Windows programs inside
   Wine, never on the Mac directly. Record every input's sha256.
-- **Where screen-taking and heavy work runs** is AGENTS.md's "Where to run
-  what takes the screen" (the order, claims, agreeing a screen with other
-  agents, keeping it clean, leaving nothing running), with this setup's Macs
-  in that order in `.local/AGENTS.md`. Most of a port runs in a **slot**, a
-  Screen Slots login of your own: claim one and keep it for the port
-  (`./run-in claim --purpose "<program> port" --for 4h`, or Screen Slots'
-  `claim`; `renew` keeps it). Run sc there with `./run-in -- <sc args>`
-  (`./run-in puppet …` for a puppet session), and anything else with Screen
-  Slots' `run`, `screenshot`, `act` and friends, naming the slot. Give each
-  subagent that takes a screen a slot claimed for it, by name. Only the
-  user's own screen needs asking about (`./run-in here`); when nobody's
-  there to ask, never use it.
-  [reference/test-mac-screen.md](reference/test-mac-screen.md) has how to
-  clear prompts and notifications from a screen you hold.
-- **ScummVM can run with no window** (`gfx_mode=surfacesdl`,
-  `SDL_VIDEODRIVER=dummy`, and for Director `--debugflags=screenshot` for a
-  PNG per frame: reference/troubleshooting.md, ScummVM): no screen needed at
-  all, so do that first and run with a window only for what needs input.
-- **Starting an engine by hand** (ScummVM, an emulator, a bare Wine)
-  needs a GUI session: `./run-in puppet start <name> -- <engine> …` runs it
-  under a puppet session in a slot (`docs/dev-cli.md#puppet-sessions`), or
-  Screen Slots' `run` (`screen-slots run <slot> --detach -- <command>`, then
-  `runs output` and `runs stop`) runs any command in the slot's login. Copy
-  inputs there with Screen Slots' `put` (`~/tmp/porting/<name>/` in the
-  slot's home) and results back with `get`. Releasing the slot stops what
-  its runs left; never trust a stop you haven't checked.
-- **Change Second Chance in a worktree of your own**, never in the main
-  checkout. Other agents edit and build the same files there, so a change
-  of yours left in it gets swept into their commits, breaks their builds
-  half-written, or is built over by them. Before the first change to
-  anything in the repo (the bundle, a module, a helper, `sc`, a test), make
-  one: `./sc worktree add <program>`, which puts it in
-  `.claude/worktrees/<program>` and links `.local` and `.env` into it, so
-  the porting workspace stays where it is (`docs/dev-cli.md#worktrees`).
-  Build, test, run `sc --on` and commit from there. Land it on main with a
-  fast-forward once it passes (`git merge --ff-only` from the main
-  checkout, after rebasing onto main), and finish with `./sc worktree
-  remove <program>`, which refuses to lose unmerged work. `./sc worktree
-  list` shows which worktrees are merged and which still have changes.
-- **Bound every wait on a program you don't know yet.** A program being
-  ported hangs in ways nobody has seen: on exit (Icy Tower's did), on a
-  dialog nobody can see, in `hdiutil` (which once wedged a test Mac's disk
-  service until its helper was killed). A command that blocks on one costs
-  the whole of its tool call, or the program's own limit (WrappPuppeteer
-  waits 300 s for an exit, an install up to 30 min), and teaches nothing
-  meanwhile. So:
-  - **Wait on the signal, with a deadline.** Wait for what the step stands
-    in for (the window, the exit, a log line), never a fixed sleep, but give
-    the wait a bound of a few times what the step should take. Make it
-    generous, and longer on a loaded Mac: Wine slows sharply once every core
-    is busy, and a tight bound there reports a hang that's only slowness.
-  - **Use the tools' own bounds first:** `sc puppet wait … --timeout`, `do …
-    --wait`, a background run (`run_in_background`) with a Monitor that
-    reports the outcome or the deadline. Where only a shell will do, macOS
-    has no `timeout`: `perl -e 'alarm 60; exec @ARGV' <command>`.
-  - **Start and wait separately.** Launch, quit or install in one step and
-    wait for its outcome in another, so a hang says which part hung.
-  - **A hang is a finding.** When the deadline passes, look before you kill:
-    a shot of the window, the log, `sample <pid>` or a diagnostics bundle
-    for a Wine game. Then stop it and clean up as
-    [reference/troubleshooting.md](reference/troubleshooting.md#a-hang-cleaning-up-after-it)
-    says, and note it in the log.
-  - **When sc's own limit is longer than you need**, say so in "Lessons for
-    the skill" with the step and the bound you'd have wanted: a port wants to
-    know at 30 s what an integration run waits 300 s for (the exit wait).
-    The fix is an explicit, shorter option on that sc command for porting
-    runs, made as any change to sc ([Keep going until it's
-    done](#keep-going-until-its-done)), not a lower default, which the
-    integration tests' allowance for load relies on.
-- **Engines from their makers may be downloaded and run for experiments**
-  (the user's standing permission, given 2026-11-05). An official release
-  or nightly build of an engine or emulator (ScummVM, DOSBox and its forks,
-  Basilisk II/SheepShaver, QEMU, Wine builds), from its makers' own site or
-  GitHub releases, run by hand to see whether it runs the program. Record
-  the URL and sha256 in the porting log, and check a published checksum or
-  signature where there is one (`codesign -dv`, `spctl -a -vv`). Run it in
-  its own folder in the porting workspace in a slot, with a scratch
-  `HOME` or config, never installed or put on `PATH`, and remove it
-  afterwards. A result worth keeping becomes an update to the engine's
-  module, which pins it by hash: made and tested as any change to what
-  other programs get ([Keep going until it's done](#keep-going-until-its-done)).
-  Other third-party software that's part of porting is covered there too.
+- **Screen work runs in a slot**, a Screen Slots login of your own
+  (AGENTS.md's "Where to run what takes the screen"; this setup's Macs are in
+  `.local/AGENTS.md`). Claim one for the port and keep it (`./run-in claim
+  --purpose "<program> port" --for 4h`), run sc there with `./run-in -- <sc
+  args>`, and give each screen-taking subagent a slot of its own. Never the
+  user's own screen when nobody's there to ask.
+  [reference/test-mac-screen.md](reference/test-mac-screen.md) has starting an
+  engine by hand in a slot and keeping its screen clean.
+- **Change Second Chance in a worktree of your own**, never the main
+  checkout, where other agents' commits and builds would take up your
+  half-done change: `./sc worktree add <program>` before the first change to
+  anything in the repo, build, test and commit there, land it on main with a
+  fast-forward once it passes, and finish with `./sc worktree remove
+  <program>` (`docs/dev-cli.md#worktrees`).
+- **Bound every wait on a program you don't know yet.** Wait on the signal
+  (the window, the exit, a log line) with a deadline a few times what the
+  step should take, longer on a loaded Mac; start and wait in separate steps;
+  and treat a hang as a finding: look before you kill.
+  [reference/troubleshooting.md](reference/troubleshooting.md#bounding-a-wait)
+  has how.
 - **Licences.** Before writing a `download` edition, find out what the
   makers allow (`licence:` in `docs/program-bundles.md#download-editions`).
   Use only the makers' URLs, a distributor they name, and Wayback/archive.org
@@ -245,30 +133,12 @@ fills, and the porting log is your memory: keep it current and carry on.
 - **One fact, one place.** A lesson that applies beyond this program goes
   into the reference file it belongs in (or `docs/` if it's about Second
   Chance itself), not just the porting log.
-- **Spend tokens where they buy the most progress.** The aim is the
-  cheapest *route* to the right answer, not the cheapest single look. A
-  picture that shows at once what's really going on can save several wrong
-  turns, which cost far more than the picture. So prefer the light tools for
-  routine questions, and use your own eyes whenever you judge they're the
-  quicker way to understand. Read [reference/token-budget.md](reference/token-budget.md)
-  for the costs and when each kind of look pays.
-  - **Light by default:** a log line, OCR, whether the picture changed, a
-    named screen, a local model's one-line answer. These answer "is it
-    loading?", "did the click do anything?", "what does the dialog say?" for
-    tens of tokens.
-  - **Look yourself:** when something's new, puzzling or looks wrong; when a
-    light answer is unsure or doesn't add up; when you're about to decide
-    where to go next; or when the quality of the port is the question. Even
-    then, a crop or the game's own resolution often does as well as the
-    whole screen.
-  - **Long or picture-heavy jobs go to a subagent** (below), so their
-    pictures and logs stay out of your context.
-  - **This is about how to look, never a reason to do less** or to stop
-    early: an unfinished port wastes everything spent on it.
-  - **Logs:** filter and count them (`grep … | sort | uniq -c`) rather than
-    pasting them.
-  - **The porting log is the shared memory,** so neither a later session nor
-    a subagent rediscovers anything.
+- **Spend tokens where they buy the most progress.** Light looks (a log
+  line, OCR, whether the picture changed) for routine questions; your own
+  eyes when something's new, puzzling or decides where to go next; a
+  subagent for long or picture-heavy jobs. It's about how to look, never a
+  reason to do less. [reference/token-budget.md](reference/token-budget.md)
+  has the costs and when each look pays.
 - **Fix the skill as you use it, not at the end.** This skill and its
   files (`reference/`, `scripts/`, the log template) are yours to improve.
   The moment something in them is wrong, missing, misleading or slower than
@@ -276,11 +146,9 @@ fills, and the porting log is your memory: keep it current and carry on.
   running, a reference that's out of date, a step in this procedure that
   sent you the wrong way — fix it then, test the fix, and note it in the
   porting log's "Lessons for the skill". A lesson left for "later" is lost
-  when the session ends. In particular, whenever you learn something about a
-  program's files or installer that `scripts/identify.py` didn't report (its
-  format, platform, engine, installer kind, packer, graphics API, the
-  executable to launch) by any other means, teach `identify.py` to detect it,
-  and check it now does against the file that showed it.
+  when the session ends. Above all, anything about a program's files that
+  `scripts/identify.py` didn't report and you found out another way is a gap
+  to close in it, checked against the file that showed it.
 
 ## The porting log
 
@@ -297,22 +165,15 @@ be reconstructed from memory.
 
 ## Subagents
 
-Self-contained work goes to a subagent, briefed with the porting log:
-
-- **`porting-researcher`:** lookups, walkthroughs and manuals.
-- **`porting-player`:** picture-heavy play, in a slot.
-- **`porting-debugger`:** one failure's cause.
-- **`porting-bundler`:** step 8, once the Wrappfile reaches rung 3.
-
-Three points in the procedure hand work over by default: the research at
-intake ([step 1](#1-intake)), a failure that needs more than a few
-experiments ([step 6](#6-when-it-doesnt-work)), and the bundle at rung 3
-([step 8](#8-the-program-bundle)).
-
-You stay the lead: you own the log, the decisions, the user, and the screen
-schedule (a slot of its own for each screen-taking subagent). Subagents report and you write.
-[reference/subagents.md](reference/subagents.md) has when to delegate, the brief and
-the patterns.
+Self-contained work goes to a subagent, briefed with the porting log: a
+`porting-researcher` for lookups (started at [intake](#1-intake)), a
+`porting-player` for picture-heavy play, a `porting-debugger` for a failure
+that needs more than a few experiments ([step 6](#6-when-it-doesnt-work)),
+and a `porting-bundler` for the bundle at rung 3 ([step
+8](#8-the-program-bundle)). You stay the lead: you own the log, the
+decisions, the user and which slot each uses; subagents report and you
+write. [reference/subagents.md](reference/subagents.md) has when to delegate,
+the brief and the patterns.
 
 ## 1. Intake
 
@@ -338,15 +199,11 @@ needs your results, and its verdicts are waiting when you choose the engine.
 python3 -I .claude/skills/port-program/scripts/identify.py <file or folder>
 ```
 
-It reports the platform and executable type (DOS, DOS extender, Win16 NE,
-Win32/64 PE with its imports), installer family, packer and copy protection
-markers, disc layout (ISO 9660, Joliet, HFS, Apple partition map, hybrid),
-classic Mac formats (MacBinary, StuffIt, resource forks, 68k/PPC), and what
-to unpack it with. Given a disc image, it also says what's on each side
-without mounting it: the Windows side's programs (16- or 32-bit, with the
-autorun launcher and installers set apart) and its README's system
-requirements, and the Mac side's applications (68k, PowerPC or fat; it needs
-`brew install hfsutils`). It reads files and never runs them.
+It reports the platform and executable type, installer, packer and
+protection, a disc's layout and what's on each of its sides (the Windows
+side's programs and README requirements, the Mac side's 68k or PowerPC
+applications, with `brew install hfsutils`), and what to unpack it with. Its
+docstring has the whole list. It reads files and never runs them.
 
 Then unpack until you reach the program itself, not its installer. What to
 use for each format, and the tells that something is what it seems, are in
@@ -405,18 +262,14 @@ reasons for the order, and the emulators beyond these, are in
    support level and that it really plays: the compatibility page lists
    only tested games, so also read the engine's `detection_tables.h` on
    GitHub (the game's entries, and the support flag: every Director game is
-   `ADGF_UNSTABLE`, so ScummVM warns before starting it). ScummVM from the
-   module: the prepared engine in
-   `~/Library/Caches/SecondChance/engines/<prepared hash>/MacOS/scummvm`
-   (`sc engine fetch scummvm` if missing), run with `HOME=<scratch>` so it
-   doesn't touch the user's settings, and with `--config=<ini>` holding
-   `[scummvm]` `updates_check=0`, or a first run stops at a dialog. An
-   unstable game's "not fully supported" warning stays: the player should
-   know, and save often.
+   `ADGF_UNSTABLE`, so ScummVM warns before starting it). Run the
+   module's ScummVM, windowless first
+   ([reference/troubleshooting.md](reference/troubleshooting.md#running-the-modules-scummvm-by-hand)).
 2. **DOS → DOSBox** (the dosbox module).
-3. **Windows → Wine** (the wine module): Win32 first. Win16 only if our
-   Wine runs 16-bit programs (check the reference file; if a program has
-   both, use the 32-bit one).
+3. **Windows → Wine** (the wine module), for a 32-bit or 64-bit program.
+   Win16 doesn't run under Rosetta 2 ([reference/engines.md](reference/engines.md)),
+   though a 16-bit setup may install a 32-bit program, which can be copied
+   in without it.
 4. **Nothing above runs it** (a classic Mac-only program, a Win16 program
    our Wine won't run, an OS/2 or Amiga program): it needs **an engine
    Second Chance has no module for.** Once every route above has failed,
@@ -429,18 +282,13 @@ chosen once the program reaches its title screen by it. Ingenious was
 detected by ScummVM, started, and died 15 s later on a Lingo error.
 
 **Routes are a loop, not a menu.** When a route is stuck (step 6), log why
-and start the next one yourself; never stop to ask which to try. And you
-needn't wait until it's stuck: when a route turns out to have far more
-trouble ahead than it looked (failure after failure, each needing an engine
-fix), weigh it against the others and switch if another now looks the
-better bet. Write the reasoning in "Decisions". A route left isn't closed:
-come back to it if the others do worse and it's the best again.
+and start the next one yourself; never stop to ask which to try. Switch
+sooner when a route turns out to have far more trouble ahead than another
+now looks to, with the reasoning in "Decisions"; a route left isn't closed.
 
 **Trying another engine version** (a newer ScummVM, a daily build, an
-emulator) is covered by the ground rule on engines from their makers, and
-other software a port needs by [Keep going until it's
-done](#keep-going-until-its-done). Tools from Homebrew formulae for
-inspecting files are fine.
+emulator) and other software a port needs are yours to do
+([reference/autonomy.md](reference/autonomy.md)).
 
 ## 5. Write the Wrappfile and iterate
 
@@ -458,19 +306,10 @@ Start from the closest shipped bundle and the shapes in
 `sc bundle list --where <path>=<value>` finds bundles by any manifest field
 (`notes.installer=installshield`, `editions.source=download`).
 
-Write the Wrappfile in the workspace, next to the inputs, and iterate with
-`wrapp-builder` (its help, and `docs/wrappfile.md`):
+Write the Wrappfile in the workspace, next to the inputs, check it with
+`wrapp-builder check Wrappfile` and `wrapp-builder plan Wrappfile
+--target=<stage> --input game=<path>`, and build it as a draft bundle (below).
 
-```sh
-wrapp-builder check Wrappfile
-wrapp-builder plan  Wrappfile --target=<stage> --input game=<path>
-wrapp-builder build Wrappfile --target=<stage> --input game=<path> \
-    --allow-path='*' --out=<scratch>/<name>.app --events=json
-```
-
-- `--allow-path='*'` is for experiments only, so assets can be added
-  without changing the build's arguments. The bundle later names its
-  folders in `allow-paths`.
 - Launch the built app in a slot and **look**: `sc puppet`'s
   captures (or the wrapp's puppet helper), and the
   app's log (`docs/logging.md` says where). Never judge a launch from the
@@ -482,29 +321,14 @@ wrapp-builder build Wrappfile --target=<stage> --input game=<path> \
   binary with a scratch `HOME`), try the fix, then write it into the
   Wrappfile.
 - One change per attempt, each with its result in the log.
-- **`wrapp-builder build` refuses any module's instruction** (it has no
-  executors yet, 2026-11), so a program is built with `./sc wrapp build
-  --bundle .local/porting/<program>/bundle` (and `--from`, `--disk` as the
-  edition needs), keeping the draft in the workspace until it works: no
-  `sc generate`, nothing in `Bundles/`
-  (`docs/program-bundles.md#extra-bundles`). `wrapp run`, `test
-  integration` and `bundle check` take `--bundle` the same way, over `--on`
-  too. A bundle in `Bundles/` is different: don't pass `--skip-app-build`
-  after changing one, as Second Chance carries its own copy of `Bundles/`
-  and the build silently uses the old Wrappfile (Icy Tower, 2026-11).
+- **Build a draft with `./sc wrapp build --bundle
+  .local/porting/<program>/bundle`**, keeping it in the workspace until it
+  works (`wrapp-builder build` has no module executors yet).
+  [reference/cookbook.md](reference/cookbook.md#building-a-draft) has the
+  details, and the `--skip-app-build` trap once it's in `Bundles/`.
 - **A program that writes its own log** (Icy Tower's `log.txt` beside its
   exe) is the cheapest look there is: `tail` it after each key to see what
   the program did, before any picture.
-
-**If `wrapp-builder` doesn't exist yet** (`ls Packages/WrappBuilder/Sources`,
-`.local/plans/builders-into-modules.md` decision 26): check with
-`./sc bundle check <bundle folder>` and `./sc bundle plan <bundle id>
-<edition>`, and build with `./sc wrapp build <slug> --from download` (or
-`disk`) once the bundle exists and `sc generate` has run. Until that plan's
-phase 2a, a `download` edition can only `COPY` its input (no `RUN` of an
-installer), so prefer a portable or zip edition, and do an installer's
-steps by hand with `sc wrapp wine` to prove them. Record in the log what
-you'd have written with the planned syntax.
 
 ## 6. When it doesn't work
 
@@ -543,20 +367,13 @@ another variation:
   read how the engine implements it, on GitHub, on master (it may already
   be fixed there, which says a newer build is worth trying). Bioscopia's
   disc check was solved by reading ScummVM's `budapi.cpp`.
-- **Search for others hitting it.** The engine's bug tracker and forums
-  (ScummVM's Trac/GitHub issues, WineHQ Bugzilla and AppDB comments,
-  VOGONS for DOS), the exact error text in quotes, the game's own name
-  with the engine's, and the other sources in
-  [reference/knowledge-sources.md](reference/knowledge-sources.md) again
-  with what you know now (the authoring tool, the Xtra or DLL involved).
-  Search tools are fine to use freely; record what each turned up in the
-  log, including nothing.
+- **Search for others hitting it**: the engine's bug tracker and forums
+  (ScummVM's issues, WineHQ Bugzilla and AppDB, VOGONS for DOS), the exact
+  error text in quotes, and [reference/knowledge-sources.md](reference/knowledge-sources.md)
+  again with what you know now. Log what each turned up, including nothing.
 - **Look at the same thing done for a similar program**: another game on
   the same engine, authoring tool or installer, in `Bundles/`, in
   `.local/porting/*/log.md`, or in CrossOver's and Porting Kit's data.
-
-- **Hand a deep failure to a `porting-debugger`**, and work on another route
-  or another part of this one while it digs.
 
 Then write down the hypothesis the research gave you before testing it.
 
@@ -569,71 +386,35 @@ the next route (step 4). Bioscopia's black first scene was reported as a
 stopping point with three untried leads, all of them allowed: that's not
 stuck.
 
-**Keep a stuck route's stage in the Wrappfile.** When another route wins,
-the one that got part of the way stays, as a stage of its own that no
-edition's `build.target` names, so nobody can build it, but it's committed
-with the bundle and is where a later attempt starts. Above it, a comment
-says it isn't a working route and why, one line for each blocker with what
-was found and any workaround that got past it. Comment out what it would
-keep in a person's files (its `STORE`s and their `LAUNCH --mount`s) until it
-works, and say in the manifest's `notes` that it's there. Ingenious's
-`scummvm` stage (the Windows side under ScummVM) is the model.
+**Keep a stuck route's stage in the Wrappfile**, as a stage no edition
+builds, with a comment saying why it doesn't work: it's where a later attempt
+starts ([reference/cookbook.md](reference/cookbook.md#a-stuck-routes-stage)).
 
 **When the fault is Second Chance's**, not the program's (a disc image that
-won't mount, a copy that fails on an odd file), fix it: the change, a unit
-test beside the existing ones, the doc that describes that code (AGENTS.md's
-table says which), `sc test unit` and `sc lint`, and its own `fix(…)`
-commit, all in your worktree (ground rules). A change to what other programs get (a module's settings, the
-wrapp's templates, a new volume kind) also needs the integration tests of
-the shipped programs it reaches; when it's more than minor and tests can't
-show it's harmless, prototype it, keep porting with it, and propose it in
-the report.
+won't mount, a copy that fails on an odd file), fix it in your worktree: the
+change, a unit test, the doc that describes that code, `sc test unit`, `sc
+lint` and a `fix(…)` commit. A change to what other programs get also needs
+the integration tests of the shipped programs it reaches; when it's more
+than minor and tests can't show it's harmless, prototype it and propose it
+in the report.
 
 ### Which fix: a newer engine, then winetricks, then our own
 
-When a fault is the engine's (a Wine bug, a ScummVM engine's), choose the fix
-in this order, the user's rule (2026-11-07), and say in "Decisions" why each
-earlier one didn't do:
+When a fault is the engine's (a Wine bug, a ScummVM engine's), fix it in this
+order, the user's rule, and say in "Decisions" why each earlier one didn't do:
 
-1. **A newer version of the engine that fixes it**, even one the module
-   doesn't offer yet: read the engine's history for the code at fault (Wine's
-   GitLab, ScummVM's GitHub) and find the first release with the fix. Adding
-   that version to the module is the fix. Keeping engines current is wanted
-   anyway, and later ports will need it. Prefer a stable release; when only a
-   development release has it, say so in the report, and still prefer it to
-   a patch of ours.
-2. **A winetricks verb** (or the engine's own setting, a DLL override, a
-   registry value) that does what's needed: less code of ours, and tried by
-   everyone else who uses it. One that nearly does is built on: run it and
-   adjust after it in the Wrappfile, or a function that runs it and more,
-   rather than rewritten. Use the latest winetricks: the wine module's copy
-   (`Packages/Modules/wine/Sources/WineExecutor/Resources/winetricks`) is
-   updated as any module change is.
-3. **Our own patch** (the wine module's `WINE.PATCH <name>`, one named patch
-   among others rather than an instruction of its own,
-   [docs/modules.md](../../../docs/modules.md#the-wine-modules-patches)) only
-   when neither of those is there or workable.
+1. **A newer version of the engine that has the fix**, even one the module
+   doesn't offer yet.
+2. **A winetricks verb**, or the engine's own setting, a DLL override or a
+   registry value.
+3. **Our own patch** (`WINE.PATCH <name>`), only when neither will do.
 
-**Every patch a Wrappfile applies has a comment just above the line that
-applies it** (the user's rule, 2026-11-07), saying what the patch does, why
-this program needs it (the symptom, and the fault behind it), and what would
-have to change for it to go: the engine release that fixes it, or the
-winetricks verb or setting that would replace it, and what stops the program
-using that today (Iji: Wine 11.2 fixes the synthesiser, but every Wine 11
-from 11.6 crashes Iji at start). The same goes for a winetricks verb or a
-registry setting that works round an engine's fault.
-
-**Adding an engine version** is a change to what other programs get. Add it
-beside the existing one (a module's `versions:`), so nothing moves until a
-bundle asks for it, then try every shipped program that would take it,
-running each one's integration test (`sc test integration <slug>`) in a test
-account: all of them when the module's default moves to it. A program that
-breaks on it, or that you know is touchy about its engine (a game that
-needed a workaround tied to that engine's code, as Icy Tower's msvcrt patch
-is, or one whose timing was tuned), is pinned to the version it has
-(`FROM --module=wine@11.23-macfixes.1 …`), with a comment saying why, and listed in the
-report. The rest move. The newer version's own regressions found that way go
-in the log and the report.
+Every patch, and every verb or setting that works round an engine's fault,
+has a comment just above the line that applies it: what it does, why this
+program needs it, and what would let it go. Adding an engine version is a
+change to what other programs get.
+[reference/engines.md](reference/engines.md#fixing-an-engines-fault) has
+the detail of each, and how a new version is added and tried.
 
 ## 7. How far it got: the ladder
 
@@ -656,75 +437,20 @@ a checkpoint, so commit it (step 8) and keep climbing. Stopping below rung
 ## 8. The program bundle
 
 With a Wrappfile that reaches rung 3 or better, **hand this step to a
-`porting-bundler`**, briefed with the workspace: it follows the steps below
-through to a committed, tested bundle while you finish the port's open
-questions (sound, saves, a later scene). Do it yourself only when the bundle
-is a few lines on an existing one. The steps:
-
-1. Create `Bundles/<namespace>/<name>/` with the Wrappfile, and a
-   `manifest.yaml` following `docs/program-bundles.md`: `id`, `title`,
-   editions (each with its `source`, `build.target` and inputs), the
-   volumes the program writes to, `installed` (what its installed folder
-   has at its top, or `[]` when its build could take one as it takes a
-   disc: `docs/program-bundles.md#installed-copies`), `tests`, and `notes`
-   (`about`, and `checked`: what you checked and when). Copy the field
-   shapes from the closest shipped bundle.
-2. **Volumes**: find out where the program writes saves and settings (watch
-   what changes in the prefix or its folder after playing and saving), and
-   make each a volume (`docs/wrappfile.md#the-launch-volumes-and-icon`).
-   Check what the modules can do first: as of 2026-11 a Wine volume can only
-   be under `C:/users/` (`RecordedLaunch.savesVolume`), so a game that saves
-   beside its exe or in `C:/windows` has no volume, and its saves stay in
-   the app (lost on a rebuild or update). Say so in the manifest's `notes`
-   and the report rather than forcing it.
-3. **A download edition**: URLs in the order the docs give, the sha256 and
-   size, `unpack`, `licence` and `licence-from`, and a Wayback `id_` copy,
-   checked by its CDX digest rather than downloaded twice.
-4. **A route that got part of the way** stays as a stage of its own, built
-   by no edition, with a comment saying why it doesn't work ([step
-   6](#6-when-it-doesnt-work), "Keep a stuck route's stage").
-5. **A disc edition**: `detect` so the build recognises the disc (its
-   volume name, a file only it has) and doesn't mistake another for it,
-   and its top level as a `tests.layouts` entry, which `installed` signs
-   are checked against.
-6. **Its test**: the engine module's `starts-and-quits` scenario and a
-   `running` needle (`tests/needles/*.yaml`) on text or a picture its
-   title screen shows (`docs/testing.md#needles`).
-7. `./sc bundle check Bundles/<namespace>/<name>`, `./sc generate`,
-   `./sc test unit` (the bundle tests), then a real build and
-   `./run-in --purpose "<slug> integration" -- test integration <slug>
-   --source <source>` in a slot.
-8. Commit, as `.local/AGENTS.md` allows: `feat(bundles): <program> runs`,
-   with the bundle, the generated table and any reference changes in
-   separate commits where they're separate changes. Commit in the
-   worktree, land it on main with a fast-forward, then `./sc worktree
-   remove` it (ground rules). A `porting-bundler` gets a worktree of its
-   own, or the lead's when the lead has stopped changing it.
+`porting-bundler`**, briefed with the workspace: it follows
+[reference/bundle.md](reference/bundle.md) through to a committed, tested
+bundle (`sc bundle check`, `sc generate`, the unit tests, a real build and
+an integration test in a slot) while you finish the port's open questions
+(sound, saves, a later scene). Do it yourself only when the bundle is a few
+lines on an existing one.
 
 ## Needs a new engine
 
-When no module Second Chance has can run the program, don't write a module.
-Do the work that makes the decision easy:
-
-1. **Pick the engine** from [reference/engines.md](reference/engines.md):
-   what it emulates, whether it runs natively on Apple Silicon,
-   whether it needs a ROM or an operating system image, how it's configured without a
-   GUI, and how a program is started in it automatically.
-2. **Prove it with a proof of concept, in the workspace**, not in
-   `Modules/`: get the engine's Mac build, boot it with a config file you
-   wrote, start the program without clicking, and screenshot it running (on
-   a slot). Time how long it takes to start, and see where the
-   program's saves end up. Each experiment and its result goes in the log.
-3. **Write the proposal** in `.local/porting/<…>/new-engine-proposal.md`:
-   the engine, why it beats the others, what the PoC showed (with
-   screenshots), the module it needs (its package's downloads, how it's
-   prepared, its path type, `LAUNCH` and volume forms, its test scenario,
-   the instructions its build needs), what a person must provide (the installer 
-   files if not freely available) and how they'd be asked for it, and what's still unknown. Use
-   `docs/plans-for-consideration/` plans as the shape.
-4. **Report.** The user decides whether the module is built: a new engine
-   is never minor. This ends the port only if no other route is left to
-   try; otherwise carry on with those.
+When no module Second Chance has can run the program, don't write a module:
+pick the engine, prove it in a proof of concept in the workspace (in a
+slot), and write a proposal the user decides on, as
+[reference/new-engine.md](reference/new-engine.md) sets out. A new engine is
+never minor. This ends the port only if no other route is left to try.
 
 ## 9. Finish: report and improve the skill
 
@@ -732,22 +458,11 @@ Only when the port is finished ([Keep going until it's
 done](#keep-going-until-its-done)):
 
 - **Write the report** to `.local/porting/<namespace>-<name>/report.md`
-  (outline in [report-template.md](report-template.md)), before you tell the
-  user anything. Where the log is the running record, the report is what was
-  *found out* along the way, written to be read cold weeks later by someone
-  porting a similar program: what the program turned out to be, what each
-  source of knowledge was worth, each route and why it worked or stuck (with
-  the evidence: log lines, traces, screenshots in the workspace), the
-  surprises and dead ends and what they cost, what changed in Second Chance
-  or its modules and why, and what's still unknown. Its **"Suggested
-  improvements"** section is required: for every problem the port ran into
-  that something could have avoided (in Second Chance, `sc`, a module, the
-  bundle format, this skill or its tools), the problem, what it cost, and
-  the change you'd suggest, and whether you made it. Small ones count: a
-  confusing message, a missing option, a limit that was too long. Write it even when the
-  port stops short of a bundle: a failed port's findings are the most useful
-  to the next attempt. Every claim points at its evidence or says it's a
-  guess.
+  from the log, before you tell the user anything, following
+  [report-template.md](report-template.md): what was *found out*, for
+  someone porting a similar program weeks later, every claim pointing at its
+  evidence. Its "Suggested improvements" are required, the small ones too, and
+  a failed port's report matters most.
 - **Report** to the user from it: the rung reached and its evidence, the
   route chosen and the routes not taken (and why each stuck), what's
   committed, what's left, the decisions you made that the user may want to
@@ -756,27 +471,13 @@ done](#keep-going-until-its-done)):
 - **Clean up**: engines and tools you started, on both Macs, are stopped
   (checked, not assumed); any `caffeinate` you started is gone; the screens
   are handed back to the peers.
-- **Improve this skill** before you finish: a new tell for identifying a
-  format goes in `identifying-files.md`, and in `scripts/identify.py` too
-  wherever it can be detected from the files: anything about the program's
-  files or installer that `identify.py` missed and you found out another way
-  (unpacking it, running it, a source of knowledge, trial and error) is a gap
-  in it to close, not just a note; a new source of knowledge in
-  `knowledge-sources.md`; a symptom and fix in `troubleshooting.md`; a new
-  Wrappfile shape in `cookbook.md`; a step of this procedure that wasted
-  time or misled you, here. Keep each file's facts dated where they'll go
-  stale.
-- **Improving the tooling** (scripts here, and the toolkit that drives programs,
-  `.local/plans/puppet-toolkit.md`) follows the same rule as the ground rule on
-  tokens:
-  - **What a tool prints by default is what an agent needs to decide its next
-    step, in as few tokens as that takes:** a one-line summary, numbered refs,
-    paths to the images rather than the images.
-  - **More is on request:** `--json`, `--verbose`, a picture.
-  - **Prefer a local, deterministic or on-device answer** (OCR, fingerprints,
-    a local model) when it's as good as a paid model's, and say how sure it
-    is, so the agent knows when to look for itself.
-  - **The test for a change:** fewer tokens or fewer steps on a real port,
-    shown in its porting log.
-  - **Don't build what no port has needed.** Note an idea as a candidate,
-    and build it when a port wants it.
+- **Improve this skill** with whatever the port taught that it hasn't
+  taken in yet (ground rules, "Fix the skill as you use it"): a format's tell
+  in `identifying-files.md` and `scripts/identify.py`, a source in
+  `knowledge-sources.md`, a symptom in `troubleshooting.md`, a shape in
+  `cookbook.md`, a misleading step here. Date facts that will go stale.
+- **Improving the tooling** (the scripts here, and the toolkit that drives
+  programs) follows
+  [reference/token-budget.md](reference/token-budget.md#improving-the-tools):
+  print by default what the next decision needs, more on request, and build
+  nothing no port has needed.

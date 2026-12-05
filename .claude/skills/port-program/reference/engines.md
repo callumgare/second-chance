@@ -4,6 +4,15 @@ Checked 2026-11-04. Second Chance has modules for **wine**, **dosbox** and
 **scummvm** (`Modules/`); anything else is a new engine (SKILL.md, "Needs a
 new engine").
 
+## Contents
+
+- [Why the order in SKILL.md](#why-the-order-in-skillmd)
+- [Which engine, by platform](#which-engine-by-platform)
+- [The modules we have](#the-modules-we-have)
+- [Emulators for a new engine](#emulators-for-a-new-engine)
+- [Wine's renderers and helpers (for when wine is the route)](#wines-renderers-and-helpers-for-when-wine-is-the-route)
+- [Fixing an engine's fault](#fixing-an-engines-fault)
+
 ## Why the order in SKILL.md
 
 1. **ScummVM** first: a reimplementation needs no Windows, no codecs, no
@@ -86,3 +95,49 @@ writes the user's settings.
 - **dgVoodoo2** needs D3D11 underneath: not a Mac route.
 - **Glide** games need a Glide wrapper (nGlide/dgVoodoo): usually not a
   Mac route; look for a D3D or software renderer option in the game.
+
+## Fixing an engine's fault
+
+When a fault is the engine's (a Wine bug, a ScummVM engine's), choose the fix
+in this order, the user's rule (2026-11-07), and say in "Decisions" why each
+earlier one didn't do:
+
+1. **A newer version of the engine that fixes it**, even one the module
+   doesn't offer yet: read the engine's history for the code at fault (Wine's
+   GitLab, ScummVM's GitHub) and find the first release with the fix. Adding
+   that version to the module is the fix. Keeping engines current is wanted
+   anyway, and later ports will need it. Prefer a stable release; when only a
+   development release has it, say so in the report, and still prefer it to
+   a patch of ours.
+2. **A winetricks verb** (or the engine's own setting, a DLL override, a
+   registry value) that does what's needed: less code of ours, and tried by
+   everyone else who uses it. One that nearly does is built on: run it and
+   adjust after it in the Wrappfile, or a function that runs it and more,
+   rather than rewritten. Use the latest winetricks: the wine module's copy
+   (`Packages/Modules/wine/Sources/WineExecutor/Resources/winetricks`) is
+   updated as any module change is.
+3. **Our own patch** (the wine module's `WINE.PATCH <name>`, one named patch
+   among others rather than an instruction of its own,
+   [docs/modules.md](../../../../docs/modules.md#the-wine-modules-patches)) only
+   when neither of those is there or workable.
+
+**Every patch a Wrappfile applies has a comment just above the line that
+applies it** (the user's rule, 2026-11-07), saying what the patch does, why
+this program needs it (the symptom, and the fault behind it), and what would
+have to change for it to go: the engine release that fixes it, or the
+winetricks verb or setting that would replace it, and what stops the program
+using that today (Iji: Wine 11.2 fixes the synthesiser, but every Wine 11
+from 11.6 crashes Iji at start). The same goes for a winetricks verb or a
+registry setting that works round an engine's fault.
+
+**Adding an engine version** is a change to what other programs get. Add it
+beside the existing one (a module's `versions:`), so nothing moves until a
+bundle asks for it, then try every shipped program that would take it,
+running each one's integration test (`sc test integration <slug>`) in a test
+account: all of them when the module's default moves to it. A program that
+breaks on it, or that you know is touchy about its engine (a game that
+needed a workaround tied to that engine's code, as Icy Tower's msvcrt patch
+is, or one whose timing was tuned), is pinned to the version it has
+(`FROM --module=wine@11.23-macfixes.1 …`), with a comment saying why, and listed in the
+report. The rest move. The newer version's own regressions found that way go
+in the log and the report.

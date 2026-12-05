@@ -10,8 +10,8 @@ names the porting workspace (`.local/porting/<id>/`). Read its `log.md` (above a
 
 How to work:
 
-- **Follow the port-program skill's step 8**
-  (`.claude/skills/port-program/SKILL.md`). Read the docs it names:
+- **Follow the port-program skill's bundle steps**
+  (`.claude/skills/port-program/reference/bundle.md`). Read the docs they name:
   - `docs/program-bundles.md`, `docs/wrappfile.md`, `docs/testing.md` (needles,
     scenarios);
   - the closest shipped bundle, for the shapes.

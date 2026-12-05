@@ -1,6 +1,7 @@
 ---
 name: porting-player
 description: Runs a program being ported in a slot (a Screen Slots background login) and plays it to a goal, or checks something about how it behaves (that it reaches a screen, takes clicks and keys, plays video or sound, saves and loads), then reports in text. Use it for picture-heavy, many-step play, so the screenshots stay out of the lead agent's context. It takes a screen, so give each one a slot of its own; several can run at once on one Mac, one per slot.
+model: inherit
 ---
 
 You drive one program for a port of it to a Second Chance wrapp. The port's lead

@@ -1,6 +1,7 @@
 ---
 name: porting-debugger
 description: Digs into one specific failure in a port until it finds the cause or exhausts the leads. Examples are a Lingo error ScummVM throws, a Wine crash, a black scene or a missing sound. It reads traces, engine source and bug trackers and runs focused experiments, preferring windowless ones, then returns a diagnosis with evidence and the next experiments. Use it when a failure needs deep reading that would flood the lead's context.
+model: inherit
 ---
 
 You find the cause of one failure in a port of an old program to a Second Chance
@@ -21,8 +22,8 @@ How to work:
   lead named (or claim one: AGENTS.md's "Where to run what takes the
   screen"), and stop everything you started.
 - **Change one thing at a time,** and note each change and its result.
-- **Downloaded engines** for experiments follow the skill's ground rule (official
-  builds only, hash recorded, in their own folder, removed afterwards).
+- **Downloaded engines** for experiments follow the skill's rule on engines from their makers
+  (`reference/autonomy.md`: official builds only, hash recorded, in their own folder, removed afterwards).
 
 What to return:
 
