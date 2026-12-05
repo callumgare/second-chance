@@ -4,7 +4,7 @@
 # windows, so ⌘C and ⌘V work in its sign-in window, for a build and the app
 # alike. A bundle's Steam stage is built from it and installs its game with
 # DO steam.install. STEAM.REMOVE takes all of this away again.
-FROM --module=wine@11.23-macfixes.1 prefix AS client
+FROM --module=wine@11.23-macfixes.4 prefix AS client
 USE steam
 STEAM.CLIENT --client-store=client
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\steam.exe\Mac Driver:LeftCommandIsCtrl" y

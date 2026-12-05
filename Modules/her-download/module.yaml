@@ -1,11 +1,11 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "her-download"
-release: 4
+release: 5
 native: "her-download"                       # its Swift: HerDownloadBuild, HerDownloadWrappBuilder, CiderPackage
 versions:
   - { version: "1" }
-depends-on: ["wine@11.23-macfixes.1"]
+depends-on: ["wine@11.23-macfixes.4"]
 notes:
   about: "A source: a download from Her Interactive's store, a Windows installer or a Mac app."
 build:

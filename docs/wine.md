@@ -9,12 +9,14 @@ as a whole, to a newer Wine. How Wine is fetched, prepared and patched is
 
 ## What we have
 
-The wine module (`Modules/wine/module.yaml`) offers two versions, each
+The wine module (`Modules/wine/module.yaml`) offers four versions, each
 fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
-| `11.23-macfixes.1` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 1, signed and notarized) | Every program Wine runs |
+| `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Every program Wine runs |
+| `11.23-macfixes.3` | Build 3 of the same (a preview): view layers, and the fix for [a fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Key Fairy's wrapps built before 2026-12-06, until they're updated |
+| `11.23-macfixes.1` | Build 1 of the same | Wrapps built from 2026-12-03 to 2026-12-06, until they're updated |
 | `11.22-macfixes.1` | The same from WineHQ's 11.22, without `host-event-time` or the fixes for [a display unplugged](#a-display-unplugged) | Wrapps built before 2026-12-03, until they're updated |
 
 From 11.23, wine-mac-builds signs its programs with identifiers starting
@@ -554,12 +556,13 @@ AppKit's takes the title bar off).
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.23 build |
 | [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxmt` (or `wine.dxvk`), and `--wine.window-host=off` on a Wine without view layers (Key Fairy Demo) |
-| [A fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Our builds before 11.23 build 3, under Rosetta | 11.23-macfixes.3 | Key Fairy and its demo run on it |
+| [A fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Our builds before 11.23 build 3, under Rosetta | 11.23-macfixes.3 | Programs run on build 4, which has it |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 | [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build (`host-event-time`) | Programs run on 11.23; on 11.22 the host sends its times on Wine's ticks' clock |
 | [A display unplugged](#a-display-unplugged) | Every Wine (WineHQ's master too) | Our 11.23 build | Programs run on 11.23 |
 | [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Our 11.23 build (a kept mode, scaled) | Programs run on 11.23 |
+| [Sound and a changed output](#sound-and-a-changed-output) | Every Wine (WineHQ's master too) | 11.23-macfixes.4 | Programs run on build 4 |
 
 ### WMI deadlock
 
@@ -831,3 +834,36 @@ Wine gives a program's main thread 5 s to start Cocoa, which a fully loaded
 Mac runs out, leaving the program with no display driver for good. Our
 builds wait as long as it takes (`cocoa-start-wait`); on another Wine, the
 wrapp starts the game afresh once, then says it couldn't start.
+
+### Sound and a changed output
+
+Before our 11.23 build 4, a program's sound kept playing through the output
+that was the Mac's default when the program opened it. Connecting earbuds,
+or choosing another output in Control Centre, moved every other app's sound
+but not the program's, until it was started again: a player reported a
+Nancy Drew game playing only through the laptop's speakers with earbuds in.
+Wine's Core Audio driver (`dlls/winecoreaudio.drv/coreaudio.c`) read
+`kAudioHardwarePropertyDefaultOutputDevice` once, to say which endpoint was
+the default, fixed each stream's AudioUnit to that device
+(`kAudioOutputUnitProperty_CurrentDevice`), and never listened for the
+default changing; mmdevapi's own notice of a new default watches only
+Wine's registry (`HKCU\Software\Wine\Drivers\<driver>\DefaultOutput`), and
+moves no open stream either.
+
+Build 4 (`winecoreaudio-follow-default-device`) makes the endpoint mmdevapi
+lists as the default stand for the Mac's default as it is: a listener on
+`kAudioHardwarePropertyDefaultOutputDevice` moves each stream opened on it
+to the new device, with a new AudioUnit swapped in between stopping the old
+one and starting the new, its buffer and position kept, and reading the
+default when it acts, so a burst of changes ends on the last. A stream a
+program opened on a particular device stays there. Capture streams start on
+the current default input but aren't moved, and programs aren't told
+(`IMMNotificationClient`).
+
+It was reproduced and checked in a Screen Slots slot (2026-12-05) with
+Secrets Can Kill Remastered, a DirectSound game: `screen-slots
+sound-outputs switch` changes the Mac's output (the person is asked, as it
+moves theirs too), and `screen-slots wait-for … --until '{"sound":
+{"device": "<output>"}}'` waits until the program's sound reaches it. On
+build 1 the game's sound stayed on the speakers through four switches; on
+build 4 it followed each within a second, still playing.

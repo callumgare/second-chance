@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 45
+release: 46
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -28,7 +28,8 @@ versions:
   # The same, from WineHQ's 11.23: its host mode reads an event's time on
   # the Mac's clock (host-event-time), and a display unplugged under a
   # program's mode switches to the mode it had, scaled
-  # (docs/wine.md#a-display-unplugged). Every Wine program runs on it.
+  # (docs/wine.md#a-display-unplugged). Every Wine program ran on it until
+  # 11.23-macfixes.4.
   - version: "11.23-macfixes.1"
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
     package:
@@ -47,8 +48,8 @@ versions:
   # views (DXMT, MoltenVK) as layer trees in the wrapp's window (view
   # layers), and it survives a fault that lands as Rosetta delivers another
   # signal (ntdll-rosetta-fault-at-signal-delivery), which killed Key
-  # Fairy's game thread with a controller connected. A preview until every
-  # program's integration test has run on it: only Key Fairy names it.
+  # Fairy's game thread with a controller connected. A preview: Key Fairy
+  # ran on it until 11.23-macfixes.4.
   - version: "11.23-macfixes.3"
     preview: true
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
@@ -60,6 +61,26 @@ versions:
           sha256: "6a9f901498182494acb65fd34628b9776e0e573c469e1b4446a500e684b9a5a2"
           size: 215836940
           urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build3-macos-x86_64/wine-macfixes-11.23-build3-macos-x86_64.tar.xz"]
+        - id: "wineskin"
+          sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
+          size: 84533420
+          urls: ["https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz"]
+  # Build 4 of the same: everything build 3 has, and a program's sound
+  # follows the Mac's sound output when it changes (earbuds connected, or
+  # another output chosen), where builds before it kept playing through the
+  # output that was the default when the program opened its sound
+  # (winecoreaudio-follow-default-device; docs/wine.md#sound-and-a-changed-output).
+  # Every Wine program runs on it.
+  - version: "11.23-macfixes.4"
+    has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
+    package:
+      # EngineTree's hash of the prepared tree (`sc engine prepare`).
+      prepared: "b385672ee6038f8a4283419c054a3a3ed87626e600c8a4555f63c8bcf5515187"
+      sources:
+        - id: "wine-mac-builds"
+          sha256: "66a8c9811fcc6089f305c47397136d98eafaa3ebf1feec8afca31af027bc1210"
+          size: 215825176
+          urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build4-macos-x86_64/wine-macfixes-11.23-build4-macos-x86_64.tar.xz"]
         - id: "wineskin"
           sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
           size: 84533420

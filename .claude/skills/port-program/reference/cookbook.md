@@ -28,7 +28,7 @@ launched from is a `CONST`; every edition's target reaches one `LAUNCH`.
 INPUT game
 CONST install-dir = "C:/LaserTank"
 
-FROM --module=wine@11.23-macfixes.1 prefix AS download
+FROM --module=wine@11.23-macfixes.4 prefix AS download
 APP --id=${input.app-id}            # Second Chance gives it; leave out for a plain experiment
 COPY --from=${input.game} . ${const.install-dir}/
 LAUNCH --wine.graphics=unknown "${const.install-dir}/LaserTank.exe"
@@ -44,7 +44,7 @@ copy first.
 Silent with an answer file or switches, through the installer module:
 
 ```dockerfile
-FROM --module=wine@11.23-macfixes.1 prefix AS download
+FROM --module=wine@11.23-macfixes.4 prefix AS download
 USE installer
 INSTALLER.RUN --from=${input.installer} --into=${const.install-dir} \
     --creates=${const.install-dir}/Game.exe  <installer>.exe /S
@@ -82,7 +82,7 @@ silent mode is clicked through with `--automation=<AutoIt script>`
 
 ```dockerfile
 INPUT disc-1
-FROM --module=wine@11.23-macfixes.1 prefix AS disc
+FROM --module=wine@11.23-macfixes.4 prefix AS disc
 WINE.KEEP-DISCS ${input.disc-1} --into=C:/discs     # copied in, given D:, kept at launch
 ```
 

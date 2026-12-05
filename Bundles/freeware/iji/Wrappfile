@@ -11,7 +11,7 @@ INPUT game
 STORE saves
 CONST install-dir = "C:/Iji"
 
-FROM --module=wine@11.23-macfixes.1 prefix AS download
+FROM --module=wine@11.23-macfixes.4 prefix AS download
 COPY --from=${input.game} . ${const.install-dir}/ # the zip's files: the game, its music, its manual and its source
 # Wine 11: Game Maker 7 gives each of its sounds a DirectMusic performance
 # and stops it again as it loads, and Wine 10's synthesiser played out its

@@ -23,7 +23,7 @@ END
 # (Alibi in Ashes', and Blackmoor Manor's InstallShield, which never
 # finished) and a launch took four times as long, so none moves until a
 # newer Wine is tried with all of them.
-FROM --module=wine@11.23-macfixes.1 prefix AS prefix
+FROM --module=wine@11.23-macfixes.4 prefix AS prefix
 DO pre-install-setup
 LAUNCH --wine.mouse=grab-early --wine.graphics=direct-draw ${const.program}
 

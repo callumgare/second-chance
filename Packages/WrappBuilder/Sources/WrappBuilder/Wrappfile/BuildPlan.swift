@@ -85,7 +85,7 @@ public nonisolated struct PlannedStage: Sendable, Equatable {
     /// Its name: the bundle's, or a module's stage's, `<module>/<stage>`
     /// (`wine/prefix`). A plan with a second version of the same module
     /// stage (`FROM --module=wine@11.23-macfixes.3 prefix` beside the
-    /// steam module's client stage, from 11.23-macfixes.1's) names the one
+    /// steam module's client stage, from 11.23-macfixes.4's) names the one
     /// planned second `<module>/<stage>@<version>`
     /// (`wine/prefix@11.23-macfixes.3`), so each is a stage of its own.
     public let name: String

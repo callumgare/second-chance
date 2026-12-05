@@ -1,11 +1,11 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "nancy-drew"
-release: 27
+release: 28
 native: "nancy-drew"                         # its Swift: Packages/Modules/nancy-drew
 versions:
   - { version: "1" }
-depends-on: ["wine@11.23-macfixes.1"]   # its installers and patches run in Wine
+depends-on: ["wine@11.23-macfixes.4"]   # its installers and patches run in Wine
 data: ["patches.json", "ini.yaml", "clean-exit-log.yaml"]   # each checked against its .schema.json beside it
 assets:
   - "assets/installshield-custom-dialog-automate.au3"   # clicks through an installer that won't run silently

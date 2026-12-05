@@ -10,14 +10,14 @@ STORE saves
 FROM --module=steam@1 client AS steam-files
 DO steam.install --game=${input.game} --into=${const.install-dir}
 
-# Started by Wine, in a prefix of Wine's build 3: its host mode shows
-# DXMT's Metal layer in the wrapp's window, and it survives the faults the
-# game takes every frame while a game controller is connected (a
+# Started by Wine, in a prefix of its own: Wine's build 3 and later show
+# DXMT's Metal layer in the wrapp's window, and survive the faults the game
+# takes every frame while a game controller is connected (a
 # NullReferenceException; build 1 killed the game's thread when one landed
-# as Rosetta delivered another signal). Starting it through Steam, for Steam
-# Cloud's saves, comes back as a launch-mode choice once the steam module,
-# whose client stage is on build 1, moves to build 3.
-FROM --module=wine@11.23-macfixes.3 prefix AS steam
+# as Rosetta delivered another signal). The steam module's client stage is
+# on the same Wine now, so starting it through Steam, for Steam Cloud's
+# saves, could come back as a launch-mode choice; not tried yet.
+FROM --module=wine@11.23-macfixes.4 prefix AS steam
 COPY --from=steam-files ${const.install-dir}/ ${const.install-dir}/
 # Unity 2021.3's player asks for Direct3D 11's feature level 10_0 or more,
 # which Wine's own Direct3D can't give on a Mac (9_3 at most): DXMT gives
