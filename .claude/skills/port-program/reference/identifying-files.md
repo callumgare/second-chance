@@ -56,7 +56,7 @@ A PE with almost no imports and `UPX0`/`UPX1` or odd sections is packed:
 
 | Family | Tells | Unpack without running |
 | --- | --- | --- |
-| InstallShield 3 (often 16-bit) | `SETUP.EXE` + `_SETUP.LIB`, `_INST32I.EX_`, `_ISDEL.EXE`, `DATA.Z` | `deark -m is_z DATA.Z`; its 16-bit `SETUP.EXE` won't run under Rosetta |
+| InstallShield 3 (often 16-bit) | `SETUP.EXE` + `_SETUP.LIB`, `_INST32I.EX_`, `_ISDEL.EXE`, `DATA.Z` | `deark -m is_z DATA.Z`; its 16-bit `SETUP.EXE` won't run under Rosetta, but the program it installs may be 32-bit: check what the `.Z` (or a loose `PRG/` folder beside it) holds before giving up the Wine route (20 Hot Games, 2026-12) |
 | InstallShield 5–12 | `data1.cab` + `data1.hdr`, `ikernel.ex_`, `_setup.dll`, `layout.bin` | `unshield -d <out> x data1.cab` |
 | InstallShield + MSI | `setup.exe` + `.msi` (+ `ISSetup.dll`) | `msiextract`, `7z x` |
 | Wise | "WiseMain", "Wise Installation" | Run under Wine with `/s` |
@@ -88,13 +88,17 @@ registers), unless the program is known to need none of that.
   at 1, not the partition map's entries (identify.py gives each HFS
   volume's as `hmount`) — then `hls -laR`, `hcopy -m <mac path> <dest>` (MacBinary,
   keeping the resource fork) or `hcopy -r` (raw data fork), `humount`.
-  Mac paths use `:` (`:Media:Ingenious`).
+  Mac paths use `:` (`:Media:Ingenious`). Some burnt discs' root can't be
+  listed as `:` (`hls: ":": bad thread record`): list it by the volume's
+  name instead, `hls -lR "Word Wizard:"` (`hvol` prints the name), which
+  identify.py does (Word Wizard, 2026-12).
 - **A hybrid disc** has an ISO 9660 side (`7z x` gets it; macOS mounts it)
   and an HFS side behind an Apple partition map. They're often the same
   program for Windows and Mac, sharing data files — each a route.
 - **`hls -la` shows type/creator codes**: `APPL/xxxx` is an application;
   the creator says who made it. Common ones: `PJ93`/`PJ95`/`PJ97` Director
-  3/5/6-7 projectors and `MD93`/`MD95` (`M!95`, `M*95` protected/compressed
+  3/5/6-7 projectors (`PJ00`/`PJ01` later ones: Word Wizard's, 2001, is
+  `PJ01`) and `MD93`/`MD95` (`M!95`, `M*95` protected/compressed
   casts) their movies; `BINA/mdos` a DOS/Windows file on a Mac disc;
   `adrp` an alias.
 - **68k, PPC or fat**: `CODE` resources and no `cfrg` → 68k; `cfrg` and a

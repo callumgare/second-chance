@@ -336,6 +336,8 @@ def windows_side(img: Path) -> dict:
             m = re.search(r"(?im)^\s*open\s*=\s*(\S+)", text)
             if m:
                 launcher = m.group(1).replace("\\", "/").lstrip("/").lower()
+                if "." not in launcher.rsplit("/", 1)[-1]:  # autorun may leave off the .exe
+                    launcher += ".exe"
                 side["autorun opens"] = m.group(1)
         found = []
         for n in picks:
@@ -347,9 +349,14 @@ def windows_side(img: Path) -> dict:
         side["identified"] = found
         # The programs, as against their installers, the redistributables they bring and the autorun launcher
         programs = [r for r in found if r.get("executable") and re.search(r"(?i)\.(exe|com)$", r["path"])
-                    and not re.search(r"(?i)(^|/)(_|setup|install|uninst|redist|directx|dxsetup|dxdiag)", r["path"])
+                    and not re.search(r"(?i)(^|/)(_|setup|install|uninst|redist|directx|dxsetup|dxdiag|instmsi|"
+                                      r"ar\d+[a-z]{3}\.exe|acrobat|acroread)", r["path"])
                     and r["path"].lower() != launcher]
         side["programs"] = {r["path"]: r["executable"].get("kind", "").split(":")[0] for r in programs}
+        packed = [n for n in names if re.search(r"(?i)\.(msi|cab|z)$", n)]
+        if packed:
+            side["packed"] = (f"{len(packed)} installer archives ({', '.join(packed[:5])}{'…' if len(packed) > 5 else ''}): "
+                              "programs inside them aren't listed here; unpack to see (identifying-files.md)")
         if programs and all(k.startswith("16-bit Windows") for k in side["programs"].values()):
             side["note"] = "every program here is 16-bit Windows: no Wine route on Apple Silicon"
         for n in readmes:
@@ -364,6 +371,11 @@ def windows_side(img: Path) -> dict:
     return side
 
 
+# What an application's creator code says made it
+MAC_CREATORS = [(rb"PJ\d\d|MD9\d|M[!*]9\d", "Macromedia Director projector (ScummVM's director engine: scummvm --detect)"),
+]
+
+
 def mac_side(img: Path, hmount_n: int) -> dict:
     """List an HFS volume with hfsutils and say which of its applications are 68k or PowerPC."""
     if not all(shutil.which(t) for t in ("hmount", "hls", "hcopy", "humount")):
@@ -374,14 +386,19 @@ def mac_side(img: Path, hmount_n: int) -> dict:
         mount = run(["hmount", str(img)] + ([str(hmount_n)] if hmount_n else []), env=env, cwd=home)
         if not mount or mount.returncode != 0:
             return {"error": "hmount failed: " + (mount.stderr.decode("mac_roman").strip() if mount else "timed out")}
-        listing = run(["hls", "-lR"], env=env, cwd=home)
+        # Listed from the volume's name: some discs' root reads as "bad thread record" when listed as ":"
+        vol = run(["hvol"], env=env, cwd=home)
+        m = re.search(rb'Volume name is "(.*)"', vol.stdout) if vol else None
+        root = (m.group(1) if m else b"") + b":"
+        listing = run(["hls", "-lR", root], env=env, cwd=home)
         if not listing or listing.returncode != 0:
-            return {"error": "hls failed"}
-        folder = b":"
+            err = listing.stderr.decode("mac_roman").strip() if listing else "timed out"
+            return {"error": f"hls couldn't list it: {err}"}
+        folder = root
         entries: list[tuple[bytes, bytes, bytes, int, int]] = []  # path, type, creator, rsrc, data
         for line in listing.stdout.split(b"\n"):
-            if line.startswith(b":") and line.endswith(b":"):
-                folder = line
+            if line.endswith(b":") and not re.match(rb"^[dfF]\w*\s", line):  # a folder's heading
+                folder = line if line.startswith(root) or not line.startswith(b":") else root + line[1:]
             m = re.match(rb"^[fF]\w*\s+(.{4})/(.{4})\s+(\d+)\s+(\d+)\s+\w{3}\s+\d+\s+\d+\s(.*)$", line)
             if m:
                 entries.append((folder + m.group(5), m.group(1), m.group(2), int(m.group(3)), int(m.group(4))))
@@ -390,7 +407,10 @@ def mac_side(img: Path, hmount_n: int) -> dict:
         for path, ftype, creator, rsrc_len, data_len in entries:
             if ftype != b"APPL":
                 continue
-            app = {"path": path.decode("mac_roman").lstrip(":"), "creator": creator.decode("mac_roman")}
+            app = {"path": path[len(root):].decode("mac_roman"), "creator": creator.decode("mac_roman")}
+            maker = next((what for pat, what in MAC_CREATORS if re.match(pat, creator)), None)
+            if maker:
+                app["made with"] = maker
             out = home / "app.bin"
             if len(apps) < 12 and run(["hcopy", "-m", path, str(out)], env=env, cwd=home) and out.is_file():
                 mb = out.read_bytes()
