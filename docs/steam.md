@@ -128,6 +128,12 @@ thrown away after, then the edition is built. In order:
      itself, with the progress line saying so. Once one sat for 20 minutes
      having written nothing since it found its files up to date, when the
      next game's Steam, with the same sign-in, signed in within a minute.
+     It also happens with a log still being written: in a full integration
+     run (2026-12-06), three of about 25 Steam builds sat at "Starting
+     Steam" for the whole 20 minutes, Steam's logs changing every minute,
+     so this never fired, and each built on its own straight after. Which
+     log kept changing wasn't caught; a back-to-back rerun of the same games
+     didn't hang.
    - **Stuck again**: Steam is left running, and the notice offers **Sign
      In Again** (`SteamSignInNotice.stuck`). It goes if Steam signs in or
      asks for credentials by itself. Taking it up signs out of Steam (as
