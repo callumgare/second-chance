@@ -547,8 +547,7 @@ E-Maculation's universal Basilisk II and System 7.5.3, which Apple gave away, on
 disk image (`BasiliskBuild.prepare`: the program and SDL2 re-signed ad hoc, so the
 in-process helpers load into it, and the system disk as `SharedSupport/basilisk/system.hfv`).
 
-- **The ROM**, which Apple never gave out, is no source of the package: it's the
-  person's own, kept in the engine store as `roms/<sha256>.rom` (`MacROMs`, known
+- **The ROM**, kept in the engine store as `roms/<sha256>.rom` (`MacROMs`, known
   by the checksum it starts with) and given to a build as the provided file
   `module:basilisk:/rom`. When none is kept, the build takes the file `MAC_ROM_PATH`
   names, or asks the person once (`WrappBuildInput.getMacROM`): a page saying what

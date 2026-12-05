@@ -280,7 +280,11 @@ A wrapp whose game needs Steam (`wine-steam`, `wine-steam-silent`) does it in
    this Steam's. It activates that process the way the wrapp brings a game
    forward. Since macOS 14 that is cooperative, so it can be refused when
    neither the wrapp nor the app is the active one, which shows as a warning
-   in the log.
+   in the log. While a build waits for the sign-in, coming back to Second
+   Chance (its Dock icon, Command-Tab) brings Steam's window forward again
+   (`SignInWindowFollow`), as the person may have gone to find their
+   password and would look for it there; a click on one of Second Chance's
+   own windows is left alone, so its buttons still work.
 4. **Start the game.** `wine-steam` asks Steam to (`-applaunch`): no launcher
    of the wrapp's own to watch, so the game is found, and watched, by its exe;
    `wine-steam-silent` starts the exe itself, as a Wine game does. Startup

@@ -787,6 +787,9 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
         guard input.canSignInToBigFish else { throw WrappBuildError.bigFishSignInRequired }
         await bus.publishWrappBuild(.progress(.installingGame(substep: String(localized: "Waiting for you to sign in to Big Fish Games"))))
         try await manager.showSignIn()
+        // Coming back to the app meanwhile brings the Game Manager forward.
+        let follow = SignInWindowFollow(programs: ["bfgclient.exe"], store: "the Game Manager")
+        defer { follow.stop() }
         await bus.publishWrappBuild(.instructions(Self.signInInstructions))
         let signedIn = try await waitForSignIn(manager, timeout: signInTimeout)
         manager.hideWindow()

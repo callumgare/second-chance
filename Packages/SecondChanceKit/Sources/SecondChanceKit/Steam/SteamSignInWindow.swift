@@ -92,9 +92,62 @@ nonisolated public enum SteamSignInWindow {
     /// Yield to `pid`'s app and activate it; true when it's then active or on
     /// its way (macOS returns false when it refuses).
     @MainActor
-    private static func handOver(to pid: pid_t) -> Bool {
+    fileprivate static func handOver(to pid: pid_t) -> Bool {
         guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
         NSApp?.yieldActivation(to: app)
         return app.activate(options: [.activateAllWindows])
+    }
+}
+
+/// While a store's window waits on the person (Steam's or the Game
+/// Manager's sign-in), coming back to this app hands the front to that
+/// window again. The person may have gone to another app to find their
+/// password, and coming back to the app is how they'd look for the window,
+/// which would otherwise stay behind whatever they were in. A click on one
+/// of this app's own windows is left alone, so its buttons (Cancel) still
+/// work. Call `stop()` once the wait is over.
+@MainActor
+public final class SignInWindowFollow {
+    private let programs: Set<String>
+    private let window: String
+    private let store: String
+    private var observer: NSObjectProtocol?
+
+    public init(window: String = "sign-in window", programs: Set<String> = SteamSignInWindow.processNames,
+                store: String = "Steam") {
+        self.programs = programs
+        self.window = window
+        self.store = store
+        observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appBecameActive() }
+        }
+    }
+
+    public func stop() {
+        guard let observer else { return }
+        NotificationCenter.default.removeObserver(observer)
+        self.observer = nil
+    }
+
+    private func appBecameActive() {
+        guard observer != nil, !Self.clickedOwnWindow(),
+              let pid = SteamSignInWindow.steamWindowOwner(programs: programs) else { return }
+        if SteamSignInWindow.handOver(to: pid) {
+            logger.notice("Second Chance came to the front while \(store)'s \(window) waited; brought it forward")
+        } else {
+            logger.warning("Couldn't bring \(store)'s \(window) forward when Second Chance came to the front (pid \(pid))")
+        }
+    }
+
+    /// Whether the app came to the front from a click on one of its own
+    /// windows, rather than the Dock or Command-Tab: a click just now, with
+    /// the pointer over a window of the app's.
+    private static func clickedOwnWindow() -> Bool {
+        let sinceClick = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+        guard sinceClick < 1 else { return false }
+        let pointer = NSEvent.mouseLocation
+        return NSApp.windows.contains { $0.isVisible && $0.frame.contains(pointer) }
     }
 }

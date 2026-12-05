@@ -6,7 +6,6 @@ native: "basilisk"                           # its Swift: Packages/Modules/basil
 versions:
   # Basilisk II, a 68040 Mac (a Quadra 900 to Mac OS), and System 7.5.3, which
   # Apple gave away, prepared on the Mac that builds (BasiliskBuild.prepare).
-  # The ROM, which Apple never gave out, is the person's own: module:basilisk:/rom.
   - version: "2026.07.17"
     package:
       prepared: "97c202519766c0d23b1cc0ce34d4fec230496169bfa1e0b94afcd22580a93901"

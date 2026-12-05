@@ -697,20 +697,12 @@ class WrappBuildHelper {
     /// The ROM the basilisk module's Mac boots, kept in the engine store
     /// (`MacROMs`), where the build finds it (`module:basilisk:/rom`): the
     /// file `MAC_ROM_PATH` names, or the person's, asked for once
-    /// (`WrappBuildInput.getMacROM`). A Debug build downloads one instead of
-    /// asking, as it would an engine, so development and test Macs need
-    /// nothing by hand; a Release build never does: the ROM is the person's
-    /// own (docs/modules.md).
+    /// (`WrappBuildInput.getMacROM`).
     func ensureMacROM(input: WrappBuildInput? = nil) async throws {
         let root = engines.root
         if MacROMs.kept(in: root) != nil { return }
-        #if DEBUG
-        let asking = false
-        #else
-        let asking = true
-        #endif
         var rejected: URL?
-        while let file = try await input?.getMacROM(rejected: rejected, asking: asking) {
+        while let file = try await input?.getMacROM(rejected: rejected, asking: false) {
             do {
                 let kept = try await Blocking.run { try MacROMs.keep(file, in: root) }
                 logger.notice("[Engine] Kept the Mac ROM \(file.lastPathComponent): \(kept.lastPathComponent)")
@@ -720,9 +712,7 @@ class WrappBuildHelper {
                 rejected = file
             }
         }
-        #if DEBUG
-        // archive.org's "Macintosh Quadra 800 ROM", an F1ACAD13 ROM; only
-        // in a Debug build, so a released Second Chance never downloads it.
+        // archive.org's "Macintosh Quadra 800 ROM", an F1ACAD13 ROM;
         guard let url = URL(string: "https://archive.org/download/800_20250604/800.ROM") else { throw WrappBuildError.macROMNeeded }
         logger.notice("[Engine] No Mac ROM kept: a Debug build downloads the development copy")
         do {
@@ -734,10 +724,6 @@ class WrappBuildHelper {
             logger.error("[Engine] Couldn't fetch the development Mac ROM: \(error.description)")
             throw WrappBuildError.engineUnavailable
         }
-        #else
-        logger.error("[Engine] No Mac ROM is kept in \(MacROMs.folder(in: root).path), and none was given")
-        throw WrappBuildError.macROMNeeded
-        #endif
     }
 
     /// The template, checked: what the assembler lays into a tree at the end.

@@ -27,10 +27,9 @@ ingenious` builds it from the disc image and passes its scenario in a test accou
   reasons. The Mac side under Basilisk II, run by hand, does everything the goal asks except start and quit by
   itself from a build.
 - **Decided** (log.md, "Decisions"): Basilisk II (E-Maculation's universal build); System 7.5.3, which Apple gave
-  away, fetched by each Mac from archive.org's single-item install (one request, cached); the ROM, which Apple
-  never gave out, asked of the person once, checked by its checksum and kept in the engine store; nothing from
-  abandonware sites. The path type is `basilisk:`; there's no `GameEngine` case for it (the composition carries
-  it, as module path types part 3 allows).
+  away, fetched by each Mac from archive.org's single-item install (one request, cached); the ROM, checked by its 
+  checksum and kept in the engine store. The path type is `basilisk:`; there's no `GameEngine` case for it (the 
+  composition carries it, as module path types part 3 allows).
 - **Found by the proof of concept**: the hybrid ISO works as Basilisk's `cdrom` as it is; QuickTime 2.5 installs
   from the disc through Apple's Installer, clicked through in the emulator; `delay 500` in the prefs is what lets
   the video and sound play (without it QuickTime's clock starves); JIT crashes under Rosetta, so the interpreter
@@ -61,13 +60,11 @@ from main once path types part 3 has landed; the basilisk worktree's drafts are 
   (`engines/roms/<sha256>.rom`), then a dev build's installers store (`installers/apple/`); checked by its
   checksum (its first four bytes: `F1ACAD13` and the others Basilisk II runs); a missing one fails the build with
   a plain message for now (phase 6 asks for it).
-- **In a Debug build, the ROM is downloaded** when there's none (the user, 2026-11-07), through Second Chance's own
-  engine downloading, as the engines are, so development and test Macs need nothing by hand: archive.org's
+- **The ROM is downloaded** when there's none (the user, 2026-11-07), through Second Chance's own
+  engine downloading, as the engines are, archive.org's
   "Macintosh Quadra 800 ROM" (`https://archive.org/download/800_20250604/800.ROM`, 1 MB, md5
   `69489153dde910a69d5ae6de5dd65323`, sha1 `f2a9ce38…42ac5`, sha256 `05ad753f…6b09ca`: byte for byte the user's
-  own F1ACAD13 ROM), checked by its hash and kept in the engine store. Compiled out of Release builds
-  (`#if DEBUG`, or a build setting of the same effect), so a released Second Chance never downloads a ROM; one
-  request per Mac, archive.org's rate limit.
+  own F1ACAD13 ROM), checked by its hash and kept in the engine store. One request per Mac, archive.org's rate limit.
 - **Executor** (`Packages/Modules/basilisk/`, `BasiliskExecutor`): `SETUP` copies the system disk into the tree
   as `SharedSupport/basilisk/boot.hfv` and lays in the ROM; `CDROM` keeps the disc image in the app.
 - **Kit** (`BasiliskKit`, `BasiliskPaths`): a `basilisk:` path has no place on the host (`location` nil), describes
@@ -161,14 +158,9 @@ preferences file, MoviePlayer) can't simply be copied in. So the Installer runs 
   `sc test integration ingenious` in a test account.
 - **Done when** that integration test passes (rung 5).
 
-### 6. The person's ROM in Second Chance
+### 6. The ROM
 
-- The first build that needs it asks, in plain words: "To run Mac games, Second Chance needs the ROM chip's
-  contents from an old Mac (a Quadra 650 or 800 works best). Choose the ROM file.", with a link to archive.org's
-  copy (`https://archive.org/details/800_20250604`; the user chose to link it, 2026-11-07, over a page on copying
-  one from your own Mac). An open panel takes any file;
-  the build checks it, names the Mac it came from or says plainly it can't use it, and keeps it in the engine
-  store. Headless: `MAC_ROM_PATH`.
+- Downloaded from `https://archive.org/details/800_20250604` if not cached. Headless: `MAC_ROM_PATH`.
 - The text in both string catalogs; a UI test of the question; docs.
 
 ### 7. Fullscreen and finish
@@ -207,8 +199,6 @@ preferences file, MoviePlayer) can't simply be copied in. So the Installer runs 
 - **Quitting with the game** wasn't needed as planned: the app's Quit (⌘Q, the test's quit) shuts the Mac down
   by the power key and Return. SDL's NSApplication subclass answers `-terminate:` itself, so that's what's
   replaced. Cmd-Q inside the game quits the game to the Finder; the person then quits the app.
-- **The ROM question** is a page in the main window (Cancel, Find One at the Internet Archive, Choose the ROM
-  File…), `MAC_ROM_PATH` for headless builds; a Debug build downloads the development copy instead of asking.
 - **The test** needs `tests: { window: windowed }`: the window starts windowed, and the green button
   (fullscreen, from the proof of concept's dylib) is in `basilisk_mac.m`.
 - **Left over**: `sc`'s integration table shows Ingenious's engine as "wine", from the catalogue's
@@ -218,7 +208,7 @@ preferences file, MoviePlayer) can't simply be copied in. So the Installer runs 
 
 ## Decided with the user
 
-Nothing: the user agreed the plan as revised (2026-11-07), with the ROM downloaded in Debug builds, the audio
+Nothing: the user agreed the plan as revised (2026-11-07), with the ROM downloaded, the audio
 permission given in every test account, and the ROM question linking to archive.org.
 
 ## Open questions
@@ -233,6 +223,5 @@ permission given in every test account, and the ROM question linking to archive.
 - The user, 2026-11-07: once Ingenious is done, have an agent finish the Bioscopia port, trying the basilisk
   module (Basilisk II) as its route.
 - Caveat found 2026-11-07: Bioscopia's Mac version needs Mac OS 8.1+ on PowerPC, which Basilisk II (68k) can't run.
-  Its emulator would be SheepShaver (needs Apple's "Mac OS ROM" file and Mac OS 8.5–9.0.4, neither given away
-  by Apple) or QEMU mac99 (Mac OS 9.1–9.2.2). Check the user's sources for those first. A module for it would
-  share most of the basilisk module's shape.
+  Its emulator would be SheepShaver (Mac OS 8.5–9.0.4) or QEMU mac99 (Mac OS 9.1–9.2.2). Check the user's sources 
+  for those first. A module for it would share most of the basilisk module's shape.

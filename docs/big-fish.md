@@ -134,7 +134,10 @@ account owns as `INSTALL` runs. Step by step:
    Game Manager's sign-in form is opened and, once it's there, the page is
    restyled to show that dialog alone, centred in the window, without its close
    button and with Escape doing nothing (`Script.signInOnly`); only then is
-   the window, hidden until now, shown and brought forward. It stays the
+   the window, hidden until now, shown and brought forward, and brought
+   forward again whenever the person comes back to Second Chance other than
+   by clicking its window (`SignInWindowFollow`, as for
+   [Steam](steam.md)). It stays the
    Game Manager's own size: the Game Manager holds its window at its
    minimum, which is far bigger than the dialog, whether macOS or Windows
    (AutoIt's `WinMove`) resizes it. The progress screen tells

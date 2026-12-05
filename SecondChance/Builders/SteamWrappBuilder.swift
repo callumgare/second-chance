@@ -572,6 +572,9 @@ final class SteamWrappBuilder: WrappBuildStrategy {
         var restarted = false
         var policy = SteamStallPolicy(canOfferFreshSignIn: input.canSignInToSteam)
         var watch = SteamSignInWatch(client: client, exitedChecks: steamExitedChecks, quietLimit: signInQuietLimit)
+        // Once Steam asks, coming back to the app brings its window forward.
+        var follow: SignInWindowFollow?
+        defer { follow?.stop() }
         func startAgain(_ substep: String) async throws {
             await bus.publishWrappBuild(.progress(.installingGame(substep: substep)))
             await client.shutdown(timeout: 30)
@@ -626,6 +629,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                     // Told to sign in in Steam's window once it's there: this
                     // waits for it to appear (up to a minute) and brings it forward.
                     await client.bringSignInWindowForward()
+                    if follow == nil { follow = SignInWindowFollow() }
                     await bus.publishWrappBuild(.instructions(Self.signInInstructions))
                     deadline = Date().addingTimeInterval(Self.signInTimeout)
                 case .startup(let stage):

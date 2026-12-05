@@ -20,8 +20,7 @@ new engine").
    - **Win16 doesn't run under Rosetta 2** (LDT; WineHQ bug 59042), so 16-bit
      Windows programs and 16-bit `SETUP.EXE`s fail on Apple Silicon even
      though Wine 11's WoW64 supports them elsewhere.
-4. Everything else is an emulator: more to set up, often a ROM or an OS a
-   person must supply, but native and future-proof.
+4. Everything else is an emulator: more to set up and possibly slower, but native and future-proof.
 
 ## Which engine, by platform
 
@@ -67,21 +66,6 @@ writes the user's settings.
 | **DOSBox Staging** | GPL-2.0+ | Native, dynrec | `-conf` file, `-c … -exit` | 0.83.0; the better DOS default if the dosbox module ever changes |
 | **86Box** | GPL-2.0 | Universal | A machine folder with `86box.cfg`; ROM set separate | Faithful, heavy |
 | **Ruffle** | MIT/Apache | Native | `ruffle <swf>` | AS1/2 good, AS3 partial |
-
-### ROMs and system software
-
-The blocker for classic Mac emulation. Apple never licensed its ROMs or
-older system software for redistribution (System 7.5.3 was once a free
-download from Apple, but isn't licensed to be bundled). A module can't ship
-them; a person would have to give their own, so the proposal must say how
-the app asks for and checks them (a ROM's checksum identifies its model).
-That's why a Windows or ScummVM route on a hybrid disc wins when it works.
-
-The basilisk module settles this for 68k programs (docs/modules.md, "The
-basilisk module's Mac"): System 7.5.3 is fetched by each Mac from archive.org
-as part of the engine, and the ROM is the person's, asked for once and kept
-(a Debug build downloads a development copy). A Quadra 650/800 ROM
-(`F1ACAD13`) is the one it knows.
 
 ## Wine's renderers and helpers (for when wine is the route)
 

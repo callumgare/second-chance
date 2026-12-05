@@ -2,15 +2,13 @@
 //  MacROMs.swift
 //  WrappBuilder
 //
-//  The ROMs of old Macs that the basilisk module's emulator boots, which
-//  Apple never gave out: the person's own, kept in the engine store.
+//  The ROMs of old Macs that the basilisk module's emulator boots: downloaded and kept in the engine store.
 
 import CryptoKit
 import Foundation
 
-/// A classic Mac's ROM, which Basilisk II needs to run a Mac, and which no
-/// module may ship: given once by the person (or, in a Debug build of Second
-/// Chance, downloaded: `WrappBuildHelper.ensureMacROM`), checked by the checksum in its first four bytes, and kept in
+/// A classic Mac's ROM, which Basilisk II needs to run a Mac, downloaded: `WrappBuildHelper.ensureMacROM`, checked by
+/// the checksum in its first four bytes, and kept in
 /// the engine store beside the prepared engines (`roms/<sha256>.rom`), where
 /// every later build finds it (`module:basilisk:/rom`).
 public nonisolated enum MacROMs {
