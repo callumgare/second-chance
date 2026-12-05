@@ -897,6 +897,14 @@ never written in a bundle. `Modules/releases.json` records every release: the
 versions it provided, its functions and data, and a hash of every file in its
 folder but its `notes/`. A release, once recorded, never changes.
 
+Each file is hashed by what a build reads of it (`ModuleReleases.hash`), so
+a change to its comments or layout isn't a change to the module: a YAML file
+by its values (`yaml:<sha256>`), a Wrappfile its `module.yaml` names (a
+stage, function, `stores` or `signals` file) by its instructions with their
+comments gone (`wrappfile:<sha256>`), and anything else, scripts included,
+by its bytes (a bare sha256). Releases recorded before 2026-12-05 hashed
+every file by its bytes, and keep those hashes.
+
 A module's `notes/` holds what we've learnt that's specific to its
 programs (the Nancy Drew games' `WindowMode`, in the nancy-drew module's),
 as a bundle's `notes/` does for its program
@@ -914,8 +922,9 @@ engine or a framework whichever program meets it goes in `docs/`.
 [dev-cli.md](dev-cli.md#wrapp-builder)), which take the modules folder as
 `--modules <dir>`.
 
-So **changing anything in a module's folder means raising its `release:`**
-and recording it with `sc module release`. `sc module check` (and the unit
+So **changing anything a build reads in a module's folder means raising its
+`release:`** and recording it with `sc module release`; a comment needs
+neither. `sc module check` (and the unit
 tests) fail on a module whose files differ from what its release recorded,
 naming the files. A new release is compared with the one before: for a
 version both provide, it may not drop a function or a data table, since a

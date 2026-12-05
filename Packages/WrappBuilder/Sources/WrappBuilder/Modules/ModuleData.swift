@@ -312,6 +312,13 @@ public nonisolated final class ModuleLoader {
 /// hash of every file in its folder. A module whose files differ from what
 /// its release recorded has changed without a new release, which
 /// `sc module check` refuses: a release, once made, never changes.
+///
+/// A file is hashed by what a build reads of it, so a change to its
+/// comments or layout needs no release: a YAML file by its values
+/// (`yaml:<sha256>`), a Wrappfile (its stages, functions, stores and
+/// signals) by its instructions without their comments (`wrappfile:<sha256>`),
+/// and anything else by its bytes (a bare sha256). Releases recorded before
+/// that hashed every file by its bytes, and keep those hashes.
 public nonisolated struct ModuleReleases: Codable, Sendable, Equatable {
     public var modules: [String: [Release]]
 
@@ -344,7 +351,7 @@ public nonisolated struct ModuleReleases: Codable, Sendable, Equatable {
         let manifest = module.manifest
         return Release(release: manifest.release, versions: manifest.versions.map(\.version),
                        functions: manifest.functions ?? [], data: manifest.data ?? [],
-                       files: try hashes(in: module.folder))
+                       files: try hashes(in: module.folder, wrappfiles: wrappfiles(of: manifest)))
     }
 
     /// What's wrong with the module against its record: changed since its
@@ -408,9 +415,15 @@ public nonisolated struct ModuleReleases: Codable, Sendable, Equatable {
     /// it, and editing it needs no new release.
     public static let notesFolder = "notes"
 
-    /// Every file's sha256 in `folder`, by its relative path, skipping
-    /// what Finder leaves behind and the module's `notes` folder.
-    static func hashes(in folder: URL) throws -> [String: String] {
+    /// The module's files that are Wrappfiles, by their paths in its folder.
+    static func wrappfiles(of manifest: ModuleManifest) -> Set<String> {
+        Set((manifest.stages ?? []) + (manifest.functions ?? []) + (manifest.stores ?? []) + (manifest.signals ?? []))
+    }
+
+    /// Every file's hash in `folder` (`hash(of:at:wrappfiles:)`), by its
+    /// relative path, skipping what Finder leaves behind and the module's
+    /// `notes` folder.
+    static func hashes(in folder: URL, wrappfiles: Set<String> = []) throws -> [String: String] {
         var hashes: [String: String] = [:]
         let base = folder.standardizedFileURL.path + "/"
         guard let walk = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else {
@@ -424,9 +437,29 @@ public nonisolated struct ModuleReleases: Codable, Sendable, Equatable {
             guard (try file.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true,
                   file.lastPathComponent != ".DS_Store" else { continue }
             let path = String(file.standardizedFileURL.path.dropFirst(base.count))
-            let digest = SHA256.hash(data: try Data(contentsOf: file))
-            hashes[path] = digest.map { String(format: "%02x", $0) }.joined()
+            hashes[path] = hash(of: try Data(contentsOf: file), at: path, wrappfiles: wrappfiles)
         }
         return hashes
+    }
+
+    /// A file's hash as a release records it: what a build reads of a YAML
+    /// file or a Wrappfile, so its comments and layout don't count, and the
+    /// bytes of anything else, or of one of those that doesn't parse (which
+    /// the loader reports).
+    static func hash(of data: Data, at path: String, wrappfiles: Set<String>) -> String {
+        if wrappfiles.contains(path), let text = String(data: data, encoding: .utf8),
+           let lines = try? WrappfileParser.logicalLines(text) {
+            return "wrappfile:" + sha256(Data(lines.map(\.text).joined(separator: "\n").utf8))
+        }
+        if path.hasSuffix(".yaml") || path.hasSuffix(".yml"), let text = String(data: data, encoding: .utf8),
+           let values = try? YAML12.load(text), JSONSerialization.isValidJSONObject([values]),
+           let json = try? JSONSerialization.data(withJSONObject: [values], options: [.sortedKeys, .fragmentsAllowed]) {
+            return "yaml:" + sha256(json)
+        }
+        return sha256(data)
+    }
+
+    private static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
