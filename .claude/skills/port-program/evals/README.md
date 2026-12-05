@@ -1,0 +1,67 @@
+# The port-program skill's evals
+
+Cases that check the skill steers an agent well, run with `claude plugin eval`
+(Claude Code 2.1.285 or later). None takes a screen or builds anything:
+
+- **triggering** (`trigger-*`, `near-miss-*`): does the skill load for a port,
+  and stay out of work that isn't one?
+- **decisions** (`decide-*`): given a situation from a real port, written into
+  the prompt, does the agent take the right next step? An LLM judge (Haiku,
+  three votes) grades each answer against the case's `graders/decision.md`.
+
+A run starts in an empty folder holding only the skill, which it reads at its
+real path, so it can also read the repo's `docs/`. Cases inline what they
+need rather than using fixtures.
+
+## Running them
+
+From this skill's folder:
+
+```sh
+claude plugin eval . --runs 2 -j 4 --ablation none --no-publish --trust-plugin --threshold 0
+claude plugin eval . --case 'decide-*' --runs 2 -j 4 --ablation none --no-publish --trust-plugin --threshold 0
+```
+
+`--json <file>` writes every run's answer and verdicts; `--keep-temp` keeps
+each run's trace (`tracePath` in the JSON), which shows which of the skill's
+files it read. Results land in `results/`, which is ignored. A whole run
+costs about $9 and four minutes at `-j 4`.
+
+Run them after any change to `SKILL.md`, its description or a reference file
+a case depends on, and compare with the table below. A case that drops is a
+regression to look at; read its answers before deciding whether the skill or
+the case is wrong. Add a case when a port shows the skill steering wrongly,
+from that port's log.
+
+## Scores
+
+Each cell is the case's score over 2 runs (1.00: every grader passed in both).
+
+| Case | 2026-12-06 baseline |
+| --- | --- |
+| decide-16bit-setup-32bit-program | 1.00 |
+| decide-attempt-diff | 1.00 |
+| decide-dialog-text | 0.50 (the answer took a screenshot first, and named `+dialog`) |
+| decide-fix-order | 1.00 |
+| decide-hybrid-director | 1.00 |
+| decide-intake | 1.00 |
+| decide-keep-climbing | 1.00 |
+| decide-single-cpu | 1.00 |
+| decide-stuck-same-symptom | 1.00 |
+| decide-unreal-ini | 1.00 |
+| decide-win16-dead-end | 1.00 |
+| near-miss-docs | 1.00 |
+| near-miss-release | 1.00 |
+| near-miss-swift-bug | 1.00 |
+| near-miss-wine-bump | 1.00 |
+| near-miss-wrapp-crash | 0.00 (loaded for a shipped wrapp's crash) |
+| trigger-classic-mac | 1.00 |
+| trigger-port-by-name | 1.00 |
+| trigger-unknown-installer | 1.00 |
+| trigger-which-engine | 1.00 |
+| trigger-write-wrappfile | 1.00 |
+
+The baseline is the skill at `20c60797`. `decide-intake` and `decide-unreal-ini`
+scored 0.75 until their graders were made to judge only what the case is about
+(the judge had failed answers that did what was asked); the scores above are
+from the rerun.
