@@ -2,6 +2,30 @@
 
 All notable changes to Second Chance.
 
+## 2.2.0 — 2026-12-06
+
+### Fixed
+
+- Fix sound staying on the speakers when you change output. If you plugged in earbuds or picked another output while a game was running, the game kept playing through the old one. It now follows the Mac's sound output.
+
+<details>
+<summary>Behind the scenes</summary>
+
+- The wine module moves to 11.23-macfixes.4, a signed and notarized build of WineHQ 11.23 with our Mac fixes. It adds a fix that makes a program's sound follow the Mac's default output when it changes. Every bundle and module that names Wine now uses it, including Key Fairy and its demo, which were on build 3. Builds 1 and 3 stay available for apps already built on them. The docs, the porting skill's examples and the plan tests name the new version.
+- Wine's message box text now reaches the log. Old games often explain why they quit in a message box that shows for a moment, and none of it was logged before. The default WINEDEBUG now turns on Wine's message box trace, so each box's text is logged as a notice for every Wine program, installers included. When the quit check calls an exit a failure, its report includes the last box's text. WINEDEBUG isn't part of any layer key, so nothing is rebuilt.
+- A module's release hash no longer changes when only a comment changes. YAML files are hashed by their values and a Wrappfile by its instructions with comments removed. Other files are hashed by their bytes as before. Before this, a comment edit in basilisk's module.yaml made sc module check and the unit tests fail. Every module's current release was re-recorded in the new form, and older releases keep their byte hashes.
+- sc signing now works from outside the GUI session. If the Apple Development identity is locked to the current session (over SSH, or from an agent's shell) and the person is logged in at the Mac, the keychain switches to the GUI session and tries again. Every build that signs now gets the real identity instead of an ad hoc signature, not only sc release. The switch is announced once per run.
+- sc release now removes the previous signed Release app before building. The Developer ID signed app from an earlier release is protected by macOS App Management, which stopped a terminal without that permission from re-copying Bundles and Modules into it, so the next release's build failed.
+- The port-program skill gained ideas from a review of Cellar, an agent that configures Wine for old games. A new wine-digest.py script sums up Wine's log, and with --since it says which errors are new, resolved or persistent since the last attempt. Each attempt in the log now records its symptom and how it compares with the last one, with rules for when to research or step back. Message boxes in Wine's log are read before any screenshot. identify.py names a game's engine family from its files, and engines.md lists the source ports that count as routes of their own. The scripts got their first tests. In the skill's evals, a case about a dialog with no trace line passed 5 of 6 runs, up from 1 of 6.
+- The port-program skill's SKILL.md went from 782 lines to under 500. The procedure stays in it, and the policy (what a port may do without asking, screens and slots, bounding waits, and so on) moved into reference files with pointers left behind. Two stale instructions were removed, and a checklist and contents lists were added. The evals score as before, and the shipped-wrapp near miss now passes.
+- Added 21 evals for the port-program skill, for use with claude plugin eval. Ten check whether the skill loads for a port and stays out of other work. Eleven check the decisions it steers, each from a past port or disc. None takes a screen or builds anything, and the baseline is recorded in the README.
+- identify.py now says what's on each side of a disc image. It lists the Windows side with bsdtar and identifies the programs and setups, noting when every program is 16-bit. It quotes the README's system requirements and lists the Mac side with hfsutils, saying which applications are 68k, PowerPC or fat. It also reads more discs: Word Wizard's Mac side is listed by volume name when hfsutils can't list the root, Director projector creators are named, autorun targets without .exe are taken for the launcher, Windows Installer and Acrobat redistributables are left out, and discs whose programs sit in installer archives say so. Two bugs were fixed: it passed hmount the partition map's number instead of the HFS partition number, and it told people to check for a WoW64 Wine for Win16 programs, which can't run under Rosetta at all.
+- Every bundle's notes now name its engine family and graphics API (engine-family and graphics-api, filled in for all 44 bundles). A port can find similar shipped programs with sc bundle list --where notes.graphics-api=…. The vocabulary is documented in docs/program-bundles.md.
+- Docs: added a note on a Steam that hangs at its start while its logs keep changing, and recorded the port-program skill's improvement plan as done.
+- Test: the message box test's real log line is kept whole past the line length limit.
+
+</details>
+
 ## 2.1.0 — 2026-12-04
 
 ### Improved
