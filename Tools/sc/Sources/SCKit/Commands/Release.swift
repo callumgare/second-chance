@@ -212,6 +212,22 @@ private struct Release {
         ui.line(ui.format("\(.success("✔︎ Cleared \(repo.display(repo.releaseDir)) (\(contents.count) left from before)"))"))
     }
 
+    /// Remove the app an earlier release built, before building over it.
+    /// That one is signed with the Developer ID and notarized, so macOS's
+    /// App Management protection refuses a terminal without that permission
+    /// the writes Xcode makes into it (re-copying `Bundles` and `Modules`),
+    /// and the build fails with "You don't have permission to save the file".
+    private func removePreviousRelease(_ app: URL) throws {
+        guard FileManager.default.fileExists(atPath: app.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: app)
+        } catch {
+            throw SCError("Couldn't remove the previous release's \(repo.display(app)): \(error.localizedDescription)",
+                          hints: ["Move it to the Bin in Finder, or allow your terminal under System Settings → Privacy & Security → App Management, then run the release again."])
+        }
+        ui.line(ui.format("\(.success("✔︎ Removed the previous release's \(repo.display(app))"))"))
+    }
+
     /// Take the release's writes back out of the files, and remove the
     /// packaged files in `removing` — the ones it created.
     private func restore(_ rollback: FileRollback, removing: [URL], reason: String) async {
@@ -362,9 +378,10 @@ private struct Release {
         }
 
         // 6. Build and package
+        let app = repo.releaseProducts.appendingPathComponent("Second Chance.app")
+        try removePreviousRelease(app)
         // Never ad hoc: a release signed ad hoc would lose its users' permissions at every update.
         try await Xcode(session: session, sign: .identity).buildApp(configuration: "Release")
-        let app = repo.releaseProducts.appendingPathComponent("Second Chance.app")
         guard FileManager.default.fileExists(atPath: app.path) else {
             throw SCError("The build reported success but \(repo.display(app)) is missing.")
         }

@@ -58,7 +58,12 @@ still stop for review before any of that starts.
 
 It starts by emptying `build/release/` of whatever an earlier release left
 there, so everything in it afterwards is this release's (`--dry-run` leaves it
-alone, as it writes nothing).
+alone, as it writes nothing). Just before the Release build it removes the
+`Second Chance.app` an earlier release left in `DerivedData/Build/Products/Release/`:
+that copy is signed with the Developer ID, and macOS's App Management
+protection stops a terminal without that permission writing into it, so Xcode
+building over it fails with "You don't have permission to save the file
+“Bundles” in the folder “Resources”".
 
 - **The version.** `MARKETING_VERSION` goes into the `SecondChance` and
   `WrappTemplate` targets only; `WrappPuppeteer` and `SecondChanceTests` are
