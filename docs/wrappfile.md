@@ -473,7 +473,10 @@ app keeps no Wine.
   for a program the wrapp gets wrong: `windowed` leaves it unarmed, keeping
   the program in its window, and `fullscreen` makes it fullscreen whatever
   it asks for
-  ([wine-in-process-helpers.md](wine-in-process-helpers.md#when-the-launch-says)).
+  ([wine-in-process-helpers.md](wine-in-process-helpers.md#when-the-launch-says)):
+  a window the wrapp hosts goes into a fullscreen Space as it's first shown,
+  once, so the person can take it out
+  ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)).
   Left out, the program's window goes fullscreen when the program asks for
   fullscreen (a Direct3D game's borderless window covering the screen, a
   DirectDraw game setting a display mode) and stays a window otherwise. Any
@@ -484,6 +487,13 @@ app keeps no Wine.
   drawing through Vulkan, as DXVK does, is black in it
   ([wine.md](wine.md#direct3d-10-and-11)). Left out, they're the wrapp's
   whenever the program's Wine can. Any other value is refused when planning.
+- **`--wine.resize=scale`** lets the person resize a window with a title
+  bar the program won't let be resized, as most made for one screen size
+  won't: its picture is scaled to fit, kept to its shape, and the program,
+  never told, keeps drawing at its own size
+  ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)). Left out, such
+  a window stays the program's size out of fullscreen. Any other value is
+  refused when planning.
 - **`--wine.picture=<width>x<height>`** says the size of the picture a
   program draws centred in a window that covers the screen: a game in
   Wine's emulated display mode, or one that scales itself (`800x600` for

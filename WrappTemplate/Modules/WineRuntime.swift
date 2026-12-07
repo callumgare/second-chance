@@ -209,6 +209,11 @@ final class WineRuntime: GameStarting {
         // a window or the debug switch leaves native fullscreen off.
         host.takesCoveringWindowsToSpaces = !config.launch.keepsWindowed
             && ProcessInfo.processInfo.environment["SECOND_CHANCE_NATIVE_FULLSCREEN"] != "0"
+        // A launch that says fullscreen has its window start in a Space,
+        // whatever the program asks for, as the helper does for Wine's own.
+        host.startsFullScreen = config.launch.forcesFullscreen
+            && ProcessInfo.processInfo.environment["SECOND_CHANCE_NATIVE_FULLSCREEN"] != "0"
+        host.scalesFixedWindows = config.launch.scalesFixedWindows
         installWindowMenu()
         // The game's first window brings the wrapp forward; the driver's
         // own orders say which later ones take focus.

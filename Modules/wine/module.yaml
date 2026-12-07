@@ -193,7 +193,7 @@ build:
     # its pointer held to it in fullscreen, a window of its shape out of it,
     # and window-host=off, the program's windows Wine's own rather than the
     # wrapp's, for one the wrapp's window host can't show (Vulkan, DXVK).
-    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, window-host: value, quit-key: value, quit-confirm-key: value, close-key: value, fullscreen-setting: value, display-mode: value, clear: value, picture: value }
+    LAUNCH: { graphics: value, clean-exit-log: value, clean-exit-line: value, mouse: value, window: value, window-host: value, resize: value, quit-key: value, quit-confirm-key: value, close-key: value, fullscreen-setting: value, display-mode: value, clear: value, picture: value }
     # A build step's program's session, as a launch's: display-mode, for an
     # installer that checks the screen as its program does.
     RUN: { display-mode: value }

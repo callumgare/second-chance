@@ -214,6 +214,12 @@ nonisolated public struct RecordedLaunch: Codable, Sendable, Equatable {
     /// fullscreen whether or not it asks to be.
     public var forcesFullscreen: Bool { options["wine.window"] == "fullscreen" }
 
+    /// `--wine.resize=scale`: a Wine program's window that has a title bar
+    /// but can't be resized, as most made for one screen size, can be
+    /// resized by the person all the same, its picture scaled to fit; the
+    /// program is never told, so it keeps drawing at its own size.
+    public var scalesFixedWindows: Bool { options["wine.resize"] == "scale" }
+
     /// `--wine.display-mode=<width>x<height>[x<depth>]`: the display mode
     /// the wrapp sets in the program's Wine session before starting it,
     /// which Wine emulates (the prefix's `EmulateModeset`) and scales the

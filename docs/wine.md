@@ -233,6 +233,20 @@ The rules a host must keep, each learnt the hard way:
   emulated mode) and Iji's fullscreen once only covered the screen. With the
   switch off, such a window gets the menu bar and the Dock hidden while the
   app is active, as the plain driver hides them.
+- A launch that says `--wine.window=fullscreen` has the program's first
+  window with a title bar that's offered a Space go into one as it's first
+  shown (`WineWindowHost.startsFullScreen`, logged `into a fullscreen
+  Space, as the launch says`), whatever the program asks for. Once only:
+  the person can take it out, and it isn't put back. A window the program
+  doesn't let resize is scaled there, as below. A launch that says
+  `--wine.resize=scale` has the person resize such a window out of its
+  Space too (`WineProgramWindow.scalesFixedSize`, for an unowned window
+  with a title bar): it's made resizable, kept to the program's shape, from
+  the program's size to the screen's visible part, and its picture and
+  pointer are scaled as in a scaled fullscreen. The program is never told:
+  it keeps its own size, its top left where the window's is, and its
+  limits aren't taken. The Way Things Work's 640x480 window, made for a
+  640x480 screen, was otherwise a small box on a big display.
 - A window in a scaled fullscreen (one the program doesn't let resize)
   keeps the Space's frame whatever frame the program gives it; the
   program's frame is only what's scaled, and the way out goes back to the

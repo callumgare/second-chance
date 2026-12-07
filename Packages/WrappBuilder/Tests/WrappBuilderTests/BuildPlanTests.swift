@@ -239,6 +239,21 @@ struct BuildPlanTests {
         #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.window-host=on") }
     }
 
+    @Test("--wine.resize=scale is recorded, so a window the program won't resize can be, scaled; anything else is refused")
+    func resizeScale() throws {
+        func plan(_ options: String) throws -> BuildPlan {
+            let (planner, _, bundle) = try planner("""
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
+            LAUNCH --wine.graphics=unknown \(options) C:/Game/Game.exe
+            """)
+            return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
+                                    conditions: BuildConditions(arch: "arm64", macos: 15))
+        }
+        #expect(try plan("--wine.resize=scale").launch?.scalesFixedWindows == true)
+        #expect(try plan("").launch?.scalesFixedWindows == false)
+        #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.resize=stretch") }
+    }
+
     @Test("A RUN takes --wine.display-mode for its program's session, checked as a launch's is")
     func runScreenOptions() throws {
         func plan(_ options: String) throws -> BuildPlan {

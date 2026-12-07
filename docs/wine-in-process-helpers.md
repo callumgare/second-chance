@@ -340,7 +340,10 @@ the helper misjudges:
   The helper then puts every window that could go fullscreen into a Space,
   whether or not the program asks, and never takes it out: what it did
   before it followed the game. It logs `armed in <exe>: fullscreen whatever
-  the game asks, as its launch says`.
+  the game asks, as its launch says`. The helper works on Wine's own windows; a window
+  the wrapp hosts is put in a Space by the window host instead, once, as
+  it's first shown
+  ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)).
 - **Left out**, the window goes fullscreen when the program asks for it, as
   above. The helper logs what it decided: `entering native fullscreen: …
   (the game set a display mode)` or `(a window covering the screen)`,

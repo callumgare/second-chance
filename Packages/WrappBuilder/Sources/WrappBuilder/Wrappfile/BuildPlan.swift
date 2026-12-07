@@ -1178,6 +1178,10 @@ public nonisolated struct BuildPlanner {
                 if let window = options["wine.window"], !["fullscreen", "windowed"].contains(window) {
                     throw PlanError(description: "\(origin): --wine.window=\(window): it's fullscreen or windowed, or left out for what the program asks for")
                 }
+                if let resize = options["wine.resize"], resize != "scale" {
+                    throw PlanError(description: "\(origin): --wine.resize=\(resize): it's scale (a window the program won't let be resized "
+                                    + "can be, its picture scaled), or left out for what the program allows")
+                }
                 if let host = options["wine.window-host"], host != "off" {
                     throw PlanError(description: "\(origin): --wine.window-host=\(host): it's off (the program's windows stay Wine's own), "
                                     + "or left out for the wrapp's own whenever its Wine can")

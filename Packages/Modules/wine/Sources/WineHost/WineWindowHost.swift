@@ -69,6 +69,16 @@ public final class WineWindowHost {
     /// window out of its Space gets a window of the picture's shape
     /// (`WineProgramWindow.scaledWindow`). Nil: neither.
     public var programPicture: CGSize?
+    /// The program's first window with a title bar that's offered a
+    /// fullscreen Space goes into one as it's first shown, whatever the
+    /// program asks for (`--wine.window=fullscreen`). Once only: the person
+    /// can take it out, and it isn't put back.
+    public var startsFullScreen = false
+    private var startedFullScreen = false
+    /// A window with a title bar the program won't let resize can be
+    /// resized by the person, its picture scaled to fit and the program
+    /// never told (`--wine.resize=scale`, `WineProgramWindow.scalesFixedSize`).
+    public var scalesFixedWindows = false
     /// Whether a covering window is asking now (`followCoveringWindows`).
     private var coveringAsks = false
     public var grabsPointerEarly = false {
@@ -596,7 +606,8 @@ public final class WineWindowHost {
             if let ready = message.read(wmh_window_frame_ready.self) { frameReady(window, ready, program) }
         case WMH_KIND_WINDOW_MIN_MAX:
             // A scaled window keeps the host's own (`enterScaledWindow`).
-            if let limits = message.read(wmh_window_min_max.self), !window.scaledWindow {
+            // So does one scaled to the person's size (`scalesFixedSize`).
+            if let limits = message.read(wmh_window_min_max.self), !window.scaledWindow, !window.scalesFixedSize {
                 let range = "min \(limits.min_width)x\(limits.min_height), max \(limits.max_width)x\(limits.max_height)"
                 logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) limits: \(range)")
                 window.contentMinSize = NSSize(width: max(limits.min_width, window.learnedMinimum.width),
@@ -673,6 +684,7 @@ public final class WineWindowHost {
             logger.debug("[WineHost] \(program.connection.exeName) window \(window.id) shown at \(place), covering the screen \(covers), title bar \(titled)")
             onWindowShown(window)
             if gameWantsFullScreen { DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.followGameFullScreen() } } }
+            startFullScreenIfWanted(window)
         }
         if window.state & WMH_WS_FLOATING == 0 { keepTopmostInFront() }
         updatePresentation()
@@ -892,6 +904,21 @@ public final class WineWindowHost {
             }
         }
         followGameFullScreen()
+    }
+
+    /// The launch's fullscreen (`startsFullScreen`), for the first window
+    /// shown that can have it.
+    private func startFullScreenIfWanted(_ window: WineProgramWindow) {
+        guard startsFullScreen, !startedFullScreen, window.styleMask.contains(.titled),
+              window.collectionBehavior.contains(.fullScreenPrimary), !window.styleMask.contains(.fullScreen) else { return }
+        startedFullScreen = true
+        logger.notice("[WineHost] \(window.connection.exeName) window \(window.id) into a fullscreen Space, as the launch says")
+        DispatchQueue.main.async { [weak window] in
+            MainActor.assumeIsolated {
+                guard let window, window.isVisible, !window.styleMask.contains(.fullScreen) else { return }
+                window.toggleFullScreen(nil)
+            }
+        }
     }
 
     private func followGameFullScreen() {
