@@ -651,6 +651,9 @@ class GameLauncher {
         if let signal { tags["signal"] = SubprocessWatch.signalName(signal) }
         if let reason = startupDiagnostics?.lastReason { tags["diagnostics"] = reason.rawValue }
         if let copyProtection { tags["copy_protection"] = copyProtection.rawValue }
+        for module in modules.all {
+            tags.merge(module.reportTags()) { ours, _ in ours }
+        }
         return tags
     }
 

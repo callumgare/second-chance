@@ -297,6 +297,21 @@ that outcome for `FailureReportCallout`.
   and a quit after it reports nothing more. The `stuck_report` tag says
   which it was: `gave-up` or `automatic`. An automatic one isn't counted
   as the launch's outcome in the success reports, which may yet be a game.
+- **A launch held up by Steam.** While a Steam game's launch waits for its
+  Steam to sign in, any report of it (stuck, given up on, or Steam's own
+  failure) carries where Steam had got to, from the Steam module
+  (`RuntimeModule.reportTags`, `SteamClient.stallTags`): `steam_stage`
+  (`starting`, `updating`, `connecting` or `sign-in-asked`), `steam_logs`
+  (the Steam logs written in the last minute, most recent first, up to
+  three, by Steam's own file names, or `none`), `steam_webhelpers` (how
+  many `steamwebhelper.exe` its Steam had running) and `native_steam`
+  (`running` when the Mac's own Steam was, perhaps signed in to the same
+  account). A stalled bundle has `steam-logs.txt`: every Steam log by when
+  it was last written, and the end of the three written last, redacted
+  with the rest (Steam's logs name the account). A build that fails with
+  `steamStoppedResponding` logs the same tags in its log. These were added
+  for SECOND-CHANCE-9, a Steam that sat at "Starting Steam" for minutes
+  with some log changing every second, where no report said which.
 - **A game that freezes.** Once a Direct3D game is running, a game that
   stops drawing while it's in front of the player is taken as frozen
   ([wrapp-launch.md](wrapp-launch.md#a-game-that-freezes)), and a notice

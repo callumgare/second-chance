@@ -57,7 +57,7 @@ nonisolated public struct FailureReport: Sendable {
     /// `GameEngine`'s raw value.
     var engine: String?
     /// More identifiers worth filtering on: exit code, signal, underlying errors.
-    var tags: [String: String] = [:]
+    public var tags: [String: String] = [:]
 
     // Detailed reports only.
 

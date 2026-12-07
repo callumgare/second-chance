@@ -66,6 +66,11 @@ protocol RuntimeModule: AnyObject, Sendable {
 
     /// The debug menu's shell, for the module that starts the game.
     func launchShell()
+
+    /// Tags, in fixed words, that a report of this launch's failure should
+    /// carry about where this module had got to: Steam's, while the launch
+    /// waits on it to sign in. Any thread.
+    nonisolated func reportTags() -> [String: String]
 }
 
 extension RuntimeModule {
@@ -79,6 +84,7 @@ extension RuntimeModule {
     func finishAfterGame() async {}
     nonisolated func finishForQuit(onQuitStep: (@Sendable (InfoWindowViewModel.QuitStep) -> Void)?) {}
     func launchShell() {}
+    nonisolated func reportTags() -> [String: String] { [:] }
 }
 
 /// The module that starts the game: the composition's launcher.

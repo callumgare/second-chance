@@ -40,6 +40,10 @@ final class SteamRuntime: GameStarting {
         config.winePrefix.appendingPathComponent(SteamClient.steamDirInPrefix).appendingPathComponent("logs")
     }
 
+    nonisolated func reportTags() -> [String: String] {
+        steam.withLock { $0 }?.reportTags() ?? [:]
+    }
+
     // MARK: - Starting Steam
 
     func prepare(_ launch: LaunchContext) async -> PrepareOutcome {
@@ -49,6 +53,13 @@ final class SteamRuntime: GameStarting {
             let watchers = launch.watchers
             // The game is Steam's child: its helpers report down Steam's output.
             let wine = launch.modules.module(WineRuntime.self)
+            // A launch stalled behind Steam is told by which of its logs it
+            // keeps writing (SECOND-CHANCE-9): each bundle has them.
+            let logsDir = logsDir
+            wine?.diagnostics.addToBundles { dir in
+                let listing = SteamLogFiles.listing(in: logsDir)
+                try? Data(listing.utf8).write(to: dir.appendingPathComponent("steam-logs.txt"))
+            }
             let status = statusHandler(infoWindow)
             guard let lock = try await takeSteam() else {
                 logger.notice("[Steam] Not starting: another game has Steam, and the player chose to leave it")
@@ -124,8 +135,10 @@ final class SteamRuntime: GameStarting {
         }
         logger.critical("[Steam] \(title): \(detail)")
         let summary = FailureSummary.log(logger, what: "Starting Steam for \(config.gameTitle)", files: [])
-        launch.report(FailureReport(what: "Starting Steam", error: error, game: config.gameSlug,
-                                    engine: config.composition.engineTag, summary: summary))
+        var report = FailureReport(what: "Starting Steam", error: error, game: config.gameSlug,
+                                   engine: config.composition.engineTag, summary: summary)
+        report.tags.merge(reportTags()) { ours, _ in ours }
+        launch.report(report)
         showAlert(message: title, informativeText: detail)
     }
 

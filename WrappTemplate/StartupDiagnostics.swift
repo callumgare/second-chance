@@ -88,6 +88,8 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
 
     /// The game's Wine: the session whose programs are sampled.
     private let wine: Wine
+    /// What other modules add to each bundle, into its folder: Steam's logs.
+    private let additions = Mutex<[@Sendable (URL) -> Void]>([])
 
     init(gameSlug: String, gameTitle: String, wine: Wine) {
         self.gameSlug = gameSlug
@@ -99,6 +101,12 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
     }
 
     // MARK: - Events from the launcher
+
+    /// Have every bundle from now on carry what `write` puts in its folder,
+    /// called off the main thread as the bundle's slow part runs.
+    func addToBundles(_ write: @escaping @Sendable (URL) -> Void) {
+        additions.withLock { $0.append(write) }
+    }
 
     /// Call when the Wine process is launched, before the game exe appears.
     func wineLaunched() {
@@ -273,7 +281,9 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
             (every other Wine process, sampled at the same moment), top.txt (CPU/memory),
             processes.txt, session.txt (display/lock/screen-sharing), log.txt (system
             log for the game process), wine-output.txt (last \(recentLineLimit) Wine lines),
-            wrapp-log.txt (this launch's whole log so far, every level).
+            wrapp-log.txt (this launch's whole log so far, every level), and for a game
+            that needs Steam, steam-logs.txt (Steam's logs by when each was last written,
+            and the end of the busiest).
 
             """
         write(summary, to: dir.appendingPathComponent("summary.txt"))
@@ -319,6 +329,7 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
             group.wait()
 
             self.captureSession(into: dir.appendingPathComponent("session.txt"))
+            for write in self.additions.withLock({ $0 }) { write(dir) }
             if let pid {
                 self.run("/usr/bin/log", ["show", "--last", "60s", "--style", "compact", "--predicate", "processIdentifier == \(pid)"],
                          timeout: 45, into: dir.appendingPathComponent("log.txt"))
