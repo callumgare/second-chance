@@ -32,6 +32,15 @@ public nonisolated enum SteamStartupStage: Equatable, Sendable {
         }
     }
 
+    /// The stage in a fixed word, for a failure report's tags.
+    public var tag: String {
+        switch self {
+        case .starting: return "starting"
+        case .updating: return "updating"
+        case .connecting: return "connecting"
+        }
+    }
+
     /// How far the update's download has got: done and total in kilobytes.
     /// Nil when there's nothing to measure yet.
     public var download: (doneKB: Int64, totalKB: Int64)? {

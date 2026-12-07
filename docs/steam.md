@@ -131,9 +131,21 @@ thrown away after, then the edition is built. In order:
      It also happens with a log still being written: in a full integration
      run (2026-12-06), three of about 25 Steam builds sat at "Starting
      Steam" for the whole 20 minutes, Steam's logs changing every minute,
-     so this never fired, and each built on its own straight after. Which
-     log kept changing wasn't caught; a back-to-back rerun of the same games
-     didn't hang.
+     and players' wrapps for 5 to 6 minutes (SECOND-CHANCE-9), a log written
+     every second, so quiet logs never fired, where a rerun signed in.
+   - **At one stage for 4 minutes** (`SteamSignInWatch.stageLimit`):
+     still "Starting Steam", or still "Connecting to Steam", however busy
+     its logs. A healthy Steam connects within seconds of finding its
+     files up to date, and signs in seconds after, except on its first
+     start after updating itself, which has taken a minute and a half.
+     Slow at half that, with
+     the same notice and countdown, which reaching the next stage takes
+     back (a write to a log doesn't); stuck at the limit (`.stalled`),
+     handled as quiet logs' stuck is. An update isn't held to it: each
+     figure of its download is a new stage. The watch's minute line names
+     the logs written since the last (`… last changed 0s ago
+     (cef_log.txt, console_log.txt)`), and a report of a launch held up by Steam carries
+     them as tags ([failure-reports.md](failure-reports.md#where-failures-are-reported)).
    - **Stuck again**: Steam is left running, and the notice offers **Sign
      In Again** (`SteamSignInNotice.stuck`). It goes if Steam signs in or
      asks for credentials by itself. Taking it up signs out of Steam (as

@@ -35,6 +35,10 @@ final class FakeSteamClient: SteamClientDriving, @unchecked Sendable {
     /// When Steam last wrote to its logs while it isn't updating itself;
     /// while it is, every check finds a new write.
     var logWrite: Date?
+    /// The log `logWrite` is to.
+    var logName = "console_log.txt"
+    /// Whether Steam is connecting to its servers.
+    var connecting = false
     private var starts = 0
     private(set) var calls: [String] = []
     private(set) var savedSignedIn: Bool?
@@ -72,8 +76,13 @@ final class FakeSteamClient: SteamClientDriving, @unchecked Sendable {
     func bootstrapPhase() -> SteamLogs.BootstrapPhase {
         lock.withLock { updatingChecks > 0 ? .downloading(doneKB: 51_200, totalKB: 102_400) : .verified }
     }
-    func isConnecting() -> Bool { false }
-    func lastLogWrite() -> Date? { lock.withLock { updatingChecks > 0 ? Date() : logWrite } }
+    func isConnecting() -> Bool { lock.withLock { connecting } }
+    func logWrites() -> [String: Date] {
+        lock.withLock {
+            if updatingChecks > 0 { return ["bootstrap_log.txt": Date()] }
+            return logWrite.map { [logName: $0] } ?? [:]
+        }
+    }
     func isRunning() -> Bool { lock.withLock { starts > exitsBeforeSignIn && !(exitsWhileInstalling && installing) } }
     private var installing = false
     private var downloadChecksSeen = 0

@@ -54,6 +54,10 @@ nonisolated final class WrappSteam: @unchecked Sendable {
     /// The player chose to sign in to Steam afresh, from the loading
     /// window's notice that it's stuck (`signInAfresh`).
     private var signInAfreshRequested = false
+    /// Where the sign-in wait has got to, as of its last check: a report of
+    /// a launch stuck behind it says so (`reportTags`).
+    private var waitStage: String?
+    private var waitBusyLogs: [String] = []
 
     /// Start Steam, holding `lock`, which this gives up when it finishes.
     /// `waitUntilSignedIn` then waits for it to sign in. Two steps, so the
@@ -148,7 +152,14 @@ nonisolated final class WrappSteam: @unchecked Sendable {
                 SteamSessionStore.strip(from: prefix)
                 startAgain()
             }
-            for event in watch.check() {
+            let events = watch.check()
+            let stageTag = watch.askedForSignIn ? "sign-in-asked" : (watch.stage ?? .starting).tag
+            let busy = watch.busyLogs()
+            state.withLock {
+                waitStage = stageTag
+                waitBusyLogs = busy
+            }
+            for event in events {
                 try carryOut(policy.handle(event))
                 switch event {
                 case .signedIn where updatedItself && armsGameHelpers:
@@ -165,7 +176,7 @@ nonisolated final class WrappSteam: @unchecked Sendable {
                 case .startup(let stage):
                     if case .updating = stage { updatedItself = true }
                     status(.startup(stage))
-                case .quiet, .active, .stuck:
+                case .quiet, .active, .stuck, .stalled:
                     break
                 case .exited:
                     logger.error("Steam exited before it signed in")
@@ -175,6 +186,15 @@ nonisolated final class WrappSteam: @unchecked Sendable {
             }
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+
+    /// What a report of a launch held up by Steam carries
+    /// (`SteamClient.stallTags`); none once Steam has signed in, or before
+    /// the wait began. Any thread.
+    func reportTags() -> [String: String] {
+        let (stage, busy, signedIn) = state.withLock { (waitStage, waitBusyLogs, signedIn) }
+        guard let stage, !signedIn else { return [:] }
+        return client.stallTags(stage: stage, busyLogs: busy)
     }
 
     /// Sign in to Steam afresh, from the loading window's notice that it's

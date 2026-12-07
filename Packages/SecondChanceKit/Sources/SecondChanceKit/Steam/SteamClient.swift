@@ -42,8 +42,9 @@ nonisolated public protocol SteamClientDriving: Sendable {
     /// Whether Steam is running. It exits and starts again when it has
     /// updated itself, so one check that finds it missing proves nothing.
     func isRunning() -> Bool
-    /// When Steam last wrote to any of its logs, or nil if it has none yet.
-    func lastLogWrite() -> Date?
+    /// When Steam last wrote to each of its logs, by file name: which of them
+    /// keeps changing tells a Steam stuck starting from one getting on.
+    func logWrites() -> [String: Date]
     /// Bring Steam's sign-in window to the front, once it's asking for one:
     /// it may be minutes since the player last looked (`SteamSignInWindow`).
     func bringSignInWindowForward() async
@@ -146,11 +147,24 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
         logger.notice("Started Steam\(silent ? " (silent)" : "")")
     }
 
-    public func lastLogWrite() -> Date? {
-        let files = (try? FileManager.default.contentsOfDirectory(at: logsDir, includingPropertiesForKeys: nil)) ?? []
-        return files.compactMap { file in
-            try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        }.max()
+    public func logWrites() -> [String: Date] {
+        SteamLogFiles.writes(in: logsDir)
+    }
+
+    /// What a report of Steam failing to sign in carries, in fixed words:
+    /// the stage it got to (`SteamStartupStage.tag`, or `sign-in-asked`),
+    /// the logs it wrote in the last minute (Steam's own file names), how
+    /// many web helpers it had running (a Steam that never signed in had
+    /// one where a working one has four), and whether the Mac's own Steam
+    /// was running beside it, maybe signed in to the same account.
+    public func stallTags(stage: String, busyLogs: [String], processes: ProcessList? = ProcessList.current()) -> [String: String] {
+        var tags = ["steam_stage": stage, "steam_logs": busyLogs.isEmpty ? "none" : busyLogs.prefix(3).joined(separator: ",")]
+        if let processes {
+            let ours = wine.server.programs(in: processes)
+            tags["steam_webhelpers"] = String(ours.filter { $0.name.lowercased() == "steamwebhelper.exe" }.count)
+            tags["native_steam"] = processes.named("steam_osx").isEmpty ? "no" : "running"
+        }
+        return tags
     }
 
     public func bringSignInWindowForward() async {
@@ -321,7 +335,13 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
     /// winedbg's console window over the game.
     private func run(_ arguments: [String]) throws {
         let helpers = gameExe.map { Wine.inProcessHelperVariables(gameExe: $0, launch: launch) } ?? [:]
-        _ = try wine.start(.program(Self.windowsExecutable, arguments),
+        // In Steam's folder, which is in the prefix: a program the wrapp
+        // starts without a folder works in the wrapp's own, `/`, which
+        // leaves it out of the session's programs (`WineServer.programs`),
+        // so a stalled launch's diagnostics never sampled steam.exe
+        // (SECOND-CHANCE-9) and ending the session didn't see it.
+        let folder = FileManager.default.fileExists(atPath: steamDir.path) ? steamDir : wine.prefix
+        _ = try wine.start(.wine([Self.windowsExecutable] + arguments, in: folder),
                            environment: helpers.merging(Wine.crashConsoleHidden) { ours, _ in ours },
                            output: .log(outputLogger, onLine: onOutputLine))
     }

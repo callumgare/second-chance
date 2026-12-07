@@ -56,7 +56,8 @@ public nonisolated enum SteamSignInNotice: Equatable, Sendable {
 /// `SteamSignInWatch` sees: a build and a wrapp each carry out what this
 /// decides, in their own windows.
 ///
-/// Steam's logs going quiet brings up a notice that signing in is taking
+/// Steam's logs going quiet, or Steam staying at starting or connecting
+/// however busy its logs (`SteamSignInWatch.stageLimit`), brings up a notice that signing in is taking
 /// longer than it should, saying when Steam will be started again; it goes
 /// if Steam writes something first. A Steam that then counts as stuck is
 /// started again, as one that got stuck usually signs in on its next start.
@@ -94,7 +95,7 @@ public nonisolated struct SteamStallPolicy: Sendable {
         case .active:
             guard case .slow = notice else { return [] }
             return show(nil)
-        case .stuck:
+        case .stuck, .stalled:
             stuckCount += 1
             if stuckCount == 1 { return show(nil) + [.restart] }
             if stuckCount == 2, canOfferFreshSignIn { return show(.stuck) }

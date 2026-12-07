@@ -593,6 +593,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                     logger.warning("Steam got stuck signing in; starting it again")
                     try await startAgain("Steam got stuck, so it's being started again")
                 case .fail:
+                    await logStall(client: client, watch: watch)
                     throw WrappBuildError.steamStoppedResponding
                 }
             }
@@ -638,7 +639,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                         await bus.publishWrappBuild(.stepProgress(StepProgress(
                             fraction: Double(download.doneKB) / Double(download.totalKB), text: text)))
                     }
-                case .quiet, .active, .stuck:
+                case .quiet, .active, .stuck, .stalled:
                     break
                 case .exited:
                     guard !restarted else {
@@ -661,7 +662,20 @@ final class SteamWrappBuilder: WrappBuildStrategy {
             throw WrappBuildError.steamSignInTimedOut
         }
         logger.warning("Steam neither signed in nor asked for credentials in time")
+        await logStall(client: client, watch: watch)
         throw WrappBuildError.steamStoppedResponding
+    }
+
+    /// Where a Steam that never signed in had got to, in the words a wrapp's
+    /// report tags it with (`SteamClient.stallTags`), for the log a detailed
+    /// report carries.
+    private func logStall(client: SteamClientDriving, watch: SteamSignInWatch) async {
+        guard let client = client as? SteamClient else { return }
+        let stage = watch.askedForSignIn ? "sign-in-asked" : (watch.stage ?? .starting).tag
+        let busy = watch.busyLogs()
+        let tags = await Blocking.run { client.stallTags(stage: stage, busyLogs: busy) }
+        let text = tags.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        logger.error("[Sign-in] Steam never signed in: \(text)")
     }
 
     /// Wait for Steam to install the game, showing how far its download has

@@ -86,6 +86,76 @@ struct SteamSignInWatchTests {
         #expect(watch.check(now: start.addingTimeInterval(150)) == [.quiet(stuckAt: start.addingTimeInterval(300))])
     }
 
+    /// A check at `seconds` past `start`, with Steam writing to `log` just
+    /// before it, as a stuck Steam was seen to every second.
+    private func busyCheck(_ watch: inout SteamSignInWatch, _ client: FakeSteamClient, at seconds: TimeInterval,
+                           from start: Date, log: String = "webhelper.txt") -> [SteamSignInWatch.Event] {
+        client.logName = log
+        client.logWrite = start.addingTimeInterval(seconds)
+        return watch.check(now: start.addingTimeInterval(seconds))
+    }
+
+    @Test("Steam held at Starting Steam is stuck at the stage limit, however busy its logs (SECOND-CHANCE-9)")
+    func stalledWhileWriting() async throws {
+        let client = try await startedClient()
+        client.login = .pending
+        var watch = SteamSignInWatch(client: client, quietLimit: 100, stageLimit: 60, isHeavilyLoaded: { false })
+        let start = watch.stageSince
+        #expect(busyCheck(&watch, client, at: 29, from: start).isEmpty)
+        #expect(busyCheck(&watch, client, at: 30, from: start) == [.quiet(stuckAt: start.addingTimeInterval(60))])
+        // A write doesn't take back a notice the stage brought up.
+        #expect(busyCheck(&watch, client, at: 45, from: start).isEmpty)
+        #expect(busyCheck(&watch, client, at: 60, from: start) == [.stalled(stage: .starting, for: 60)])
+        #expect(watch.busyLogs(now: start.addingTimeInterval(60)) == ["webhelper.txt"])
+        #expect(busyCheck(&watch, client, at: 200, from: start).isEmpty)
+    }
+
+    @Test("Getting to the next stage takes the notice back, and the next stage has its own limit")
+    func nextStage() async throws {
+        let client = try await startedClient()
+        client.login = .pending
+        var watch = SteamSignInWatch(client: client, quietLimit: 100, stageLimit: 60, isHeavilyLoaded: { false })
+        let start = watch.stageSince
+        #expect(busyCheck(&watch, client, at: 30, from: start) == [.quiet(stuckAt: start.addingTimeInterval(60))])
+        client.connecting = true
+        #expect(busyCheck(&watch, client, at: 40, from: start) == [.startup(.connecting), .active])
+        #expect(watch.stage == .connecting)
+        #expect(busyCheck(&watch, client, at: 69, from: start).isEmpty)
+        #expect(busyCheck(&watch, client, at: 70, from: start) == [.quiet(stuckAt: start.addingTimeInterval(100))])
+        #expect(busyCheck(&watch, client, at: 100, from: start) == [.stalled(stage: .connecting, for: 60)])
+    }
+
+    @Test("An update isn't held to the stage limit, nor is anything without one, and a heavily loaded Mac gets three times as long")
+    func stageLimitExceptions() async throws {
+        let client = try await startedClient()
+        client.login = .pending
+        client.updatingChecks = 1000
+        var updating = SteamSignInWatch(client: client, quietLimit: nil, stageLimit: 60, isHeavilyLoaded: { false })
+        let start = updating.stageSince
+        _ = updating.check(now: start.addingTimeInterval(1))
+        #expect(!updating.check(now: start.addingTimeInterval(500)).contains { if case .stalled = $0 { true } else { false } })
+
+        client.updatingChecks = 0
+        var unlimited = SteamSignInWatch(client: client, quietLimit: nil, stageLimit: nil, isHeavilyLoaded: { false })
+        #expect(busyCheck(&unlimited, client, at: 500, from: unlimited.stageSince).isEmpty)
+
+        var loaded = SteamSignInWatch(client: client, quietLimit: nil, stageLimit: 60, isHeavilyLoaded: { true })
+        let loadedStart = loaded.stageSince
+        #expect(busyCheck(&loaded, client, at: 60, from: loadedStart).isEmpty)
+        #expect(busyCheck(&loaded, client, at: 90, from: loadedStart) == [.quiet(stuckAt: loadedStart.addingTimeInterval(180))])
+        #expect(busyCheck(&loaded, client, at: 180, from: loadedStart) == [.stalled(stage: .starting, for: 180)])
+    }
+
+    @Test("Asking for a sign-in is never held to the stage limit")
+    func askedNotStalled() async throws {
+        let client = try await startedClient()
+        client.login = .needsCredentials(reason: nil)
+        var watch = SteamSignInWatch(client: client, quietLimit: nil, stageLimit: 60, isHeavilyLoaded: { false })
+        let start = watch.stageSince
+        #expect(busyCheck(&watch, client, at: 1, from: start) == [.needsSignIn(reason: nil)])
+        #expect(busyCheck(&watch, client, at: 500, from: start).isEmpty)
+    }
+
     @Test("Whether Steam is running is checked no more often than asked")
     func runningCheckInterval() {
         let client = FakeSteamClient(wrappPath: URL(fileURLWithPath: "/tmp/SteamSignInWatchTests.app"))
@@ -108,6 +178,14 @@ struct SteamStallPolicyTests {
         #expect(policy.handle(.active) == [.notice(nil)])
         _ = policy.handle(.quiet(stuckAt: stuckAt))
         #expect(policy.handle(.stuck(quietFor: 240)) == [.notice(nil), .restart])
+    }
+
+    @Test("Stalled at a stage is stuck: Steam is started again, then offered a fresh sign-in")
+    func stalledAtStage() {
+        var policy = SteamStallPolicy(canOfferFreshSignIn: true)
+        #expect(policy.handle(.quiet(stuckAt: stuckAt)) == [.notice(.slow(restartAt: stuckAt))])
+        #expect(policy.handle(.stalled(stage: .starting, for: 180)) == [.notice(nil), .restart])
+        #expect(policy.handle(.stalled(stage: .connecting, for: 180)) == [.notice(.stuck)])
     }
 
     @Test("Stuck again, Steam is left running with the offer to sign in afresh, which goes once it signs in")

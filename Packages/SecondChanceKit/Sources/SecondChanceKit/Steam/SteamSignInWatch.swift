@@ -37,6 +37,10 @@ public nonisolated struct SteamSignInWatch: Sendable {
         /// Steam has written nothing to its logs for `quietLimit`, and has
         /// neither signed in nor asked for credentials. Once per start.
         case stuck(quietFor: TimeInterval)
+        /// Steam has stayed at `stage` (starting, or connecting) for
+        /// `stageLimit` while its logs still changed: stuck all the same.
+        /// Once per start, and only if `stuck` hasn't come first.
+        case stalled(stage: SteamStartupStage, for: TimeInterval)
     }
 
     /// How long Steam may write nothing to its logs, before it has signed in
@@ -47,6 +51,17 @@ public nonisolated struct SteamSignInWatch: Sendable {
     /// a fully loaded Mac once went 83 s without any sign at all
     /// (`LoadingStage.stallAfter`).
     public static let quietLimit: TimeInterval = 240
+    /// How long Steam may stay starting, or connecting, before it counts as
+    /// stuck however busy its logs are; three times as long while the Mac is
+    /// heavily loaded, and it's `quiet` at half that, as for quiet logs. A
+    /// healthy Steam is connecting within seconds of finding its files up
+    /// to date, except on its first start after an update, which sat at
+    /// "Starting Steam" for 87 and 94 s on a Mac with a build going
+    /// (2026-12-07); a stuck one has been seen to sit there for 6 and 20
+    /// minutes writing to its logs every second, where starting it again
+    /// signs in (SECOND-CHANCE-9). An update's download is a new stage at
+    /// each figure, so isn't held to it.
+    public static let stageLimit: TimeInterval = 240
     /// How often a "still waiting" line is logged while nothing changes.
     static let waitingLogInterval: TimeInterval = 60
     /// Logged as a watch starts, and once Steam has signed in: the
@@ -59,9 +74,13 @@ public nonisolated struct SteamSignInWatch: Sendable {
     private let exitedChecks: Int
     private let runningCheckInterval: TimeInterval
     private let quietLimit: TimeInterval?
+    private let stageLimit: TimeInterval?
     private let isHeavilyLoaded: @Sendable () -> Bool
     private var startup = SteamStartupWatch()
-    private var stage: SteamStartupStage?
+    /// The stage Steam is at, nil until the first `startup` event: starting.
+    public private(set) var stage: SteamStartupStage?
+    /// When Steam reached `stage`, or started (again).
+    public private(set) var stageSince: Date
     private var lastRunningCheck = Date()
     private var missingChecks = 0
     /// Whether Steam has asked for a sign-in.
@@ -69,45 +88,63 @@ public nonisolated struct SteamSignInWatch: Sendable {
     /// When Steam last wrote to one of its logs, as far as the checks have
     /// seen, or when the watch (or Steam's restart) began if it hasn't since.
     public private(set) var lastLogActivity: Date
-    private var lastLogWrite: Date?
+    /// When each of Steam's logs was last written, as last seen.
+    private var logWrites: [String: Date]
+    /// The logs written since the last "still waiting" line, which names them.
+    private var writtenSinceLine: Set<String> = []
     private var startedAt: Date
     private var lastWaitingLog: Date
     private var reportedQuiet = false
     private var reportedStuck = false
+    /// The slow notice is up because Steam has stayed at its stage, not
+    /// because its logs are quiet: a write doesn't take it back.
+    private var reportedSlowStage = false
     /// Whether the Mac was heavily loaded when last read, and when.
     private var heavyLoad: (heavy: Bool, at: Date)?
 
     /// Watch `client`, checking whether Steam is still running at most every
     /// `runningCheckInterval` seconds: every check when it's 0. A nil
-    /// `quietLimit` never reports Steam stuck.
+    /// `quietLimit` never reports Steam stuck for quiet logs, nor a nil
+    /// `stageLimit` for staying at its stage.
     public init(client: SteamClientDriving, exitedChecks: Int = 3, runningCheckInterval: TimeInterval = 0,
-                quietLimit: TimeInterval? = Self.quietLimit,
+                quietLimit: TimeInterval? = Self.quietLimit, stageLimit: TimeInterval? = Self.stageLimit,
                 isHeavilyLoaded: @escaping @Sendable () -> Bool = { SystemLoad.read()?.isHeavy ?? false }) {
         self.client = client
         self.exitedChecks = exitedChecks
         self.runningCheckInterval = runningCheckInterval
         self.quietLimit = quietLimit
+        self.stageLimit = stageLimit
         self.isHeavilyLoaded = isHeavilyLoaded
         let now = Date()
         lastLogActivity = now
         startedAt = now
+        stageSince = now
         lastWaitingLog = now
-        lastLogWrite = client.lastLogWrite()
+        logWrites = client.logWrites()
         logger.notice("\(Self.waitingMarker)")
+    }
+
+    /// The logs Steam wrote in the last minute, most recent first: what a
+    /// stalled Steam is busy with, for its report.
+    public func busyLogs(now: Date = Date()) -> [String] {
+        SteamLogFiles.recentlyWritten(logWrites, now: now, window: Self.waitingLogInterval)
     }
 
     /// Look once: what has happened since the last check, in order.
     /// `signedIn` and `exited` end a wait; what follows is the caller's.
     public mutating func check(now: Date = Date()) -> [Event] {
         var events: [Event] = []
-        let write = client.lastLogWrite()
-        if write != lastLogWrite {
-            lastLogWrite = write
+        let writes = client.logWrites()
+        let written = writes.filter { logWrites[$0.key] != $0.value }.map(\.key)
+        if !written.isEmpty {
+            logWrites = writes
+            writtenSinceLine.formUnion(written)
             lastLogActivity = now
             if reportedQuiet, !reportedStuck {
                 reportedQuiet = false
                 logger.notice("[Sign-in] Steam is writing to its logs again")
-                events.append(.active)
+                // Still slow if it's the stage that has held it up.
+                if !reportedSlowStage { events.append(.active) }
             }
         }
         switch client.loginState() {
@@ -130,7 +167,12 @@ public nonisolated struct SteamSignInWatch: Sendable {
                 logger.debug("[Sign-in] \(next.message): \(text)")
             }
             stage = next
+            stageSince = now
             events.append(.startup(next))
+            if reportedSlowStage, !reportedStuck {
+                reportedSlowStage = false
+                if !reportedQuiet { events.append(.active) }
+            }
         }
         if now.timeIntervalSince(lastRunningCheck) >= runningCheckInterval {
             lastRunningCheck = now
@@ -145,11 +187,14 @@ public nonisolated struct SteamSignInWatch: Sendable {
         if now.timeIntervalSince(lastWaitingLog) >= Self.waitingLogInterval {
             lastWaitingLog = now
             let doing = askedForSignIn ? "waiting for someone to sign in" : (stage?.message ?? "Starting Steam")
-            logger.notice("[Sign-in] Still waiting after \(Self.duration(now.timeIntervalSince(startedAt))): \(doing); Steam's logs last changed \(Self.duration(quiet)) ago")
+            let which = writtenSinceLine.isEmpty ? "" : " (\(writtenSinceLine.sorted().joined(separator: ", ")))"
+            writtenSinceLine = []
+            let waited = Self.duration(now.timeIntervalSince(startedAt))
+            logger.notice("[Sign-in] Still waiting after \(waited): \(doing); Steam's logs last changed \(Self.duration(quiet)) ago\(which)")
         }
         if !askedForSignIn, !reportedStuck, let limit = quietLimit, quiet >= limit / 2 {
             let factor = loadFactor(now: now)
-            if !reportedQuiet, quiet >= limit / 2 * factor {
+            if !reportedQuiet, !reportedSlowStage, quiet >= limit / 2 * factor {
                 reportedQuiet = true
                 let stuckAt = lastLogActivity.addingTimeInterval(limit * factor)
                 let untilStuck = Self.duration(stuckAt.timeIntervalSince(now))
@@ -161,6 +206,37 @@ public nonisolated struct SteamSignInWatch: Sendable {
                 logger.warning("[Sign-in] Steam looks stuck: nothing in its logs for \(Self.duration(quiet)), and it has neither signed in nor asked for credentials")
                 events.append(.stuck(quietFor: quiet))
             }
+        }
+        events += checkStage(now: now)
+        return events
+    }
+
+    /// Steam held at starting or connecting for `stageLimit`, whatever its
+    /// logs do: quiet at half, then stalled.
+    private mutating func checkStage(now: Date) -> [Event] {
+        guard !askedForSignIn, !reportedStuck, let limit = stageLimit else { return [] }
+        let current = stage ?? .starting
+        guard current == .starting || current == .connecting else { return [] }
+        let held = now.timeIntervalSince(stageSince)
+        guard held >= limit / 2 else { return [] }
+        let factor = loadFactor(now: now)
+        var events: [Event] = []
+        if !reportedSlowStage, !reportedQuiet, held >= limit / 2 * factor {
+            reportedSlowStage = true
+            let stuckAt = stageSince.addingTimeInterval(limit * factor)
+            let untilStuck = Self.duration(stuckAt.timeIntervalSince(now))
+            logger.notice("[Sign-in] Steam has been at \"\(current.message)\" for \(Self.duration(held)): it counts as stuck in \(untilStuck) unless it gets further")
+            events.append(.quiet(stuckAt: stuckAt))
+        }
+        if held >= limit * factor {
+            reportedStuck = true
+            let busy = busyLogs(now: now)
+            let which = busy.isEmpty ? "none in the last minute" : busy.joined(separator: ", ")
+            logger.warning("""
+                [Sign-in] Steam looks stuck: at "\(current.message)" for \(Self.duration(held)) with its logs still changing (\(which)), \
+                and it has neither signed in nor asked for credentials
+                """)
+            events.append(.stalled(stage: current, for: held))
         }
         return events
     }
@@ -174,9 +250,11 @@ public nonisolated struct SteamSignInWatch: Sendable {
         let now = Date()
         lastLogActivity = now
         startedAt = now
+        stageSince = now
         lastWaitingLog = now
         reportedQuiet = false
         reportedStuck = false
+        reportedSlowStage = false
         logger.notice("[Sign-in] Steam started again")
     }
 
