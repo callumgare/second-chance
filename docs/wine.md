@@ -251,7 +251,12 @@ The rules a host must keep, each learnt the hard way:
   their place falls in its scaled picture, their pointer scaled too
   (`WineProgramWindow.scaledOwner`); moved, the program is told where at
   its own scale, and they're placed again only when the window's scale
-  changes, as macOS carries them along as it moves. Its Index, sized for
+  changes, as macOS carries them along as it moves. The program answers
+  each move a move behind (its first answer, where the dialog was before),
+  so a frame at a place it was told, or where it started, changes only its
+  size (`toldMoves`): placed where an old answer said, the Index was pulled
+  back as its owner was dragged on, and ended 160 points from where the
+  program had it, clicks missing. Its Index, sized for
   a 640x480 screen, was otherwise small over the game's picture.
 - A window in a scaled fullscreen (one the program doesn't let resize)
   keeps the Space's frame whatever frame the program gives it; the

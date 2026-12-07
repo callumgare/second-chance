@@ -58,6 +58,16 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The owner's scale a dialog over a scaled window was last placed at
     /// (`scaledOwner`); 0 before it's placed.
     private var placedAtOwnerScale: CGFloat = 0
+    /// The places a dialog over a scaled window was told it moved to, and
+    /// where it was before, latest last. Dragging its owner carries it
+    /// along, and the program's answer to each move comes a move behind
+    /// (the first, where it was before): placed where an old answer said,
+    /// The Way Things Work's Index was pulled back as the owner went on,
+    /// told a place from there, and so on, until the host's idea of it was
+    /// 160 points from the program's and clicks missed. A frame at any of
+    /// these places is an answer, which changes only its size; one
+    /// anywhere else, the program moving it itself.
+    private var toldMoves: [(x: Double, y: Double)] = []
     /// Leaving the Space into `scaledWindow`, decided as the move starts.
     private var leavingToScaledWindow = false
     /// Set while the host itself minimises or restores the window, so the
@@ -345,6 +355,12 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             return
         }
         if scaledOwner != nil {
+            if toldMoves.contains(where: { abs($0.x - rect.x) < 1 && abs($0.y - rect.y) < 1 }), let latest = toldMoves.last {
+                driverFrame.x = latest.x
+                driverFrame.y = latest.y
+            } else {
+                toldMoves.removeAll()   // the program moved it itself
+            }
             placeWithOwner()
             return
         }
@@ -444,6 +460,8 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         let top = picture.y - (driverFrame.y - ownerAt.y) * scale
         let size = NSSize(width: driverFrame.width * scale, height: driverFrame.height * scale)
         let wanted = frameRect(forContentRect: NSRect(x: left, y: top - size.height, width: size.width, height: size.height))
+        let placed = "for \(Int(driverFrame.x)),\(Int(driverFrame.y)) at \(Int(left)),\(Int(top)) ×\(String(format: "%.2f", scale))"
+        logger.debug("[WineHost] \(connection.exeName) dialog \(id) placed \(placed) (owner at \(Int(ownerAt.x)),\(Int(ownerAt.y)))")
         applyingDriverFrame = true
         defer { applyingDriverFrame = false }
         if frame != wanted { setFrame(wanted, display: false) }
@@ -471,7 +489,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         moved.x = (ownerAt.x + (content.minX - picture.x) / scale).rounded()
         moved.y = (ownerAt.y + (picture.y - content.maxY) / scale).rounded()
         guard !WineHostGeometry.same(moved, driverFrame) else { return }
+        logger.debug("[WineHost] \(connection.exeName) dialog \(id) moved: told \(Int(moved.x)),\(Int(moved.y)) (owner at \(Int(ownerAt.x)),\(Int(ownerAt.y)))")
+        if toldMoves.isEmpty { toldMoves.append((driverFrame.x, driverFrame.y)) }
         driverFrame = moved
+        toldMoves.append((moved.x, moved.y))
+        if toldMoves.count > 64 { toldMoves.removeFirst(toldMoves.count - 64) }
         event(WMH_EV_WINDOW_FRAME_CHANGED, frame: moved)
         host.windowLayoutChanged(self)
     }
