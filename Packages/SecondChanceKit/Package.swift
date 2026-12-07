@@ -78,6 +78,8 @@ let package = Package(
             name: "SecondChanceReporting",
             dependencies: [
                 "SecondChanceKit",
+                // A sample of what an unrecognised disc holds, to send (ProgramSampleReport).
+                .product(name: "ProgramSample", package: "WrappKit"),
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "Sentry", package: "sentry-cocoa"),
             ],

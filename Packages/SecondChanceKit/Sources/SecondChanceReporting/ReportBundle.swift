@@ -139,7 +139,7 @@ nonisolated enum ReportBundle {
         ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.intValue ?? 0
     }
 
-    private static func compress(_ directory: URL, to zip: URL) throws {
+    static func compress(_ directory: URL, to zip: URL) throws {
         try? FileManager.default.removeItem(at: zip)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

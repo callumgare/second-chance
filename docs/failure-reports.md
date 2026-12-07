@@ -323,6 +323,8 @@ that outcome for `FailureReportCallout`.
   (`tied`), and for a file-hash matcher the file's name, size and md5 — never
   the signals' text, which can hold whatever an installer put there. That
   goes only in a detailed report's summary.
+- **A disc or download nothing recognises**, when the person chooses to
+  send a description of it ([below](#samples-of-unrecognised-discs)).
 - **A wrapp's own start-up errors.** The `exit(1)` paths in `main.swift` use
   `reportAndWait`.
 - **Crashes.** The SDK records a crash and finds it at the next start.
@@ -394,6 +396,52 @@ log trimmed to fit the zip's size cap.
 
 A new failure that someone sees should get a report too: build a
 `FailureReport` with fixed words for `what` and an identifier for `kind`.
+
+### Samples of unrecognised discs
+
+A disc or download nothing recognises can't be built (no bundle, so no
+Wrappfile), so the question about it
+([wrapp-build.md](wrapp-build.md)) offers **Send a Description…**: a
+sample of its files for whoever adds it to a bundle. It opens the same
+window in a mode of its own (`ReportPreviewWindow.askToSend`): what goes,
+an optional "Which game or program is it?" note, and Send or Don't Send.
+What it shows is staged once and that folder is what's zipped, so what's
+sent is what was seen.
+
+The sample (`ProgramSample`, a WrappKit module, tested with `swift test`)
+is made by `ProgramSampleReport` from the disc's top, the folder or the one
+file chosen:
+
+- `summary.txt`: what recognising it read (`GameDetector.lastUnrecognised`:
+  its signals, near miss or tie), the volume name, file count and size, the
+  top level, the Windows programs with their version strings, installer
+  makers' marks (InstallShield, Inno Setup, NSIS, Wise…), MSI subjects,
+  `autorun.inf`'s keys, Mac files' types and creators.
+- `files.json`: every file by its path from the top (never where it is on
+  the Mac), size, the md5 of its first 5000 bytes (as a bundle's
+  `file-hash` matcher has it), its SHA-256, its kind by its first bytes
+  and what WrappKit's readers make of it: PE version strings, imports,
+  sections, copy protection, UPX, overlay size; NE module name; MSI
+  subject; a `.lnk`'s target; MacBinary, AppleSingle and BinHex files', and
+  a Mac volume's FinderInfo, type and creator and resource fork size. A
+  link leaving the top is listed as `outside`, its target not followed or
+  named. `.DS_Store`, `.Spotlight-V100` and the like are left out.
+- `heads/<path>.hex`: the first 5000 bytes of programs, installers' files
+  and the text beside them, as hex dumps; never of pictures, documents or
+  media, in case the folder chosen held the person's own files.
+- `log.txt`: the run's log, its newest megabyte.
+
+Caps (`ProgramSample.Limits`), each said in the summary when reached: 5000
+files listed (the rest counted), whole-file SHA-256 over at most 2 GiB read
+(programs and installers' files first, then the smallest), first bytes for
+at most 300 files and 1 MiB. Every text is redacted as a detailed report's
+is. One event, `Recognising the game` / `sample`, fingerprinted by those
+alone so every sample is one Sentry issue, carries `program-sample.zip`
+and the tags `source`, `report_kind: sample` and the near miss's
+(`near_miss`, `near_bundle`, `near_series`, or `tied`); the note goes as
+Sentry feedback on it. It's sent at any report level, Off included: the
+person asked for it, having seen exactly what goes. A run that can't report
+at all (a Debug or headless build) doesn't offer it.
 
 A process on its way out waits for reports under way: `FailureReporter.wait`
 in the wrapp's exit and quit paths and in the app's `finishTerminating`. A

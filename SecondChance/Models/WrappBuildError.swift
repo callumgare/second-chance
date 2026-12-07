@@ -73,6 +73,10 @@ enum WrappBuildError: LocalizedError, Equatable {
     /// than what installs it (`GameDetector.installedCopy`): the program's
     /// title, nil if its bundle has no game in the catalogue.
     case installedGameNotInstaller(title: String?)
+    /// Nothing recognises the disc or download, so there's nothing to
+    /// build it by, and nobody was there to choose another: a headless
+    /// build (the app asks, `WrappBuildInput.askAboutUnrecognisedGame`).
+    case programNotRecognised(source: WrappSource)
     /// A game's app was chosen to be updated, and it can only be built
     /// afresh from its `source`, for `reason` (for the log).
     case updateNeedsSource(reason: String, source: WrappSource = .disk)
@@ -298,6 +302,16 @@ enum WrappBuildError: LocalizedError, Equatable {
             return String(localized: """
                 This is a program that's already installed, not what installs it. Second Chance needs to install it itself: \
                 choose its disc, or the installer you downloaded, instead.
+                """)
+        case .programNotRecognised(.disk):
+            return String(localized: """
+                Second Chance doesn't recognise this disc. It may be the wrong disc, \
+                or one Second Chance can't install yet.
+                """)
+        case .programNotRecognised:
+            return String(localized: """
+                Second Chance doesn't recognise this download. It may be the wrong file, \
+                or one Second Chance can't install yet.
                 """)
         case .updateNeedsSource(_, .disk):
             return String(localized: """

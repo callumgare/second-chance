@@ -112,12 +112,19 @@ Inno Setup (`GameInstallerRunner.detectInstallerType`). Both readers are
 Swift, in `Packages/WrappKit/Sources/WindowsFormats/` and `SecondChance/Services/`, and read only as
 much of the file as they need.
 
-A disc or Her download whose game isn't recognised (`GameInfo.unknownGame`,
-"Other") stops at step 3 to ask (`input.askAboutUnrecognisedGame`): choose
-another disc or download, which unmounts this one and goes back to step 2;
-install it anyway, as Other; or cancel, back to the welcome screen. Only the
-game that is finally chosen publishes `.gameDetected`. A headless run never
-asks, and installs it as Other, as it always has.
+A disc or Her download whose game isn't recognised (`GameInfo.unknownGame`)
+stops at step 3 to ask (`input.askAboutUnrecognisedGame`). It can't be
+installed anyway: with no program there's no bundle, so no Wrappfile to
+build it by. The person can choose another disc or download, which unmounts
+this one and goes back to step 2; send a description of it, a sample of its
+files they see first, so it can be added
+([failure-reports.md](failure-reports.md#samples-of-unrecognised-discs)),
+after which they're asked again; or cancel, back to the welcome screen.
+Only the game that is finally chosen publishes `.gameDetected`. A headless
+run never asks, and fails with `programNotRecognised`. Asking which program
+it is, from the bundles, is phase 12 of
+[the generic-programs plan](historical-plans/2026-11-03-generic-programs.md),
+not built.
 
 **A disc image is any file.** The disc picker offers folders and disc
 images (`WrappBuildInput.discImageExtensions`: `.iso`, and the raw `.bin`,

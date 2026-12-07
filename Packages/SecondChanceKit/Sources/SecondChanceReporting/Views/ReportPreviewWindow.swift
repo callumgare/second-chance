@@ -6,6 +6,8 @@
 //  either level, before the person chooses. Opened from the error screen's
 //  report question (`FailureReportCallout`) and from the alert asking about
 //  the previous run's crash (`CrashReportPrompt`), where it runs modally.
+//  For a sample of a disc nothing recognised (`ProgramSampleReport`) it is
+//  the question itself: what would go, a note, and Send or Don't Send.
 //  It shows the log, so screenshots for a report leave it out
 //  (`WindowScreenshots.mayCapture`).
 
@@ -18,6 +20,14 @@ import SwiftUI
 final class ReportPreviewModel: ObservableObject {
     /// Nil while it is being put together.
     @Published var preview: ReportPreview?
+    /// The files stay when the window closes, for whoever sends them.
+    var keepFiles = false
+}
+
+/// What the window asks of a sample: send it, with a note, or not.
+struct SampleActions {
+    let send: (String) -> Void
+    let dontSend: () -> Void
 }
 
 @MainActor
@@ -45,6 +55,44 @@ enum ReportPreviewWindow {
         }
     }
 
+    /// Show what a sample would send, put together by `make` (off the main
+    /// actor), and wait for the person: the preview and their note if they
+    /// chose Send, whose files are then the caller's to remove; nil if not.
+    static func askToSend(making make: @escaping @Sendable () async -> ReportPreview)
+        async -> (preview: ReportPreview, note: String)? {
+        let model = ReportPreviewModel()
+        return await withCheckedContinuation { continuation in
+            var answered = false
+            var window: NSWindow?
+            let finish = { (answer: (preview: ReportPreview, note: String)?) in
+                guard !answered else { return }
+                answered = true
+                model.keepFiles = answer != nil
+                continuation.resume(returning: answer)
+                window?.close()
+            }
+            let actions = SampleActions(
+                send: { note in
+                    guard let preview = model.preview else { return }
+                    finish((preview, note))
+                },
+                dontSend: { finish(nil) })
+            let made = self.window(model: model, modal: false, sample: actions) { finish(nil) }
+            made.title = String(localized: "Send a Description of the Files")
+            window = made
+            made.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            Task {
+                let preview = await Task.detached { await make() }.value
+                guard made.isVisible, !answered else {
+                    preview.removeFiles()
+                    return
+                }
+                model.preview = preview
+            }
+        }
+    }
+
     /// Show `preview` modally, for an alert that is itself modal, and
     /// return once it is closed.
     static func runModal(_ preview: ReportPreview) {
@@ -56,19 +104,20 @@ enum ReportPreviewWindow {
         window.orderOut(nil)
     }
 
-    private static func window(model: ReportPreviewModel, modal: Bool) -> NSWindow {
+    private static func window(model: ReportPreviewModel, modal: Bool, sample: SampleActions? = nil,
+                               onClose: (() -> Void)? = nil) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 620),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.title = String(localized: "What's Sent in a Report")
         window.identifier = identifier
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 560, height: 400)
-        window.contentViewController = NSHostingController(rootView: ReportPreviewView(model: model) { [weak window] in
+        window.contentViewController = NSHostingController(rootView: ReportPreviewView(model: model, sample: sample) { [weak window] in
             window?.close()
         })
         window.setContentSize(NSSize(width: 980, height: 620))
         window.center()
-        let delegate = Delegate(model: model, modal: modal)
+        let delegate = Delegate(model: model, modal: modal, onClose: onClose)
         delegates[ObjectIdentifier(window)] = delegate
         window.delegate = delegate
         return window
@@ -79,14 +128,18 @@ enum ReportPreviewWindow {
     private final class Delegate: NSObject, NSWindowDelegate {
         let model: ReportPreviewModel
         let modal: Bool
+        /// A sample's question: closing the window is Don't Send.
+        let onClose: (() -> Void)?
 
-        init(model: ReportPreviewModel, modal: Bool) {
+        init(model: ReportPreviewModel, modal: Bool, onClose: (() -> Void)?) {
             self.model = model
             self.modal = modal
+            self.onClose = onClose
         }
 
         func windowWillClose(_ notification: Notification) {
-            model.preview?.removeFiles()
+            onClose?()
+            if !model.keepFiles { model.preview?.removeFiles() }
             if modal { NSApp.stopModal() }
             if let window = notification.object as? NSWindow {
                 ReportPreviewWindow.delegates[ObjectIdentifier(window)] = nil
@@ -97,13 +150,17 @@ enum ReportPreviewWindow {
 
 struct ReportPreviewView: View {
     @ObservedObject var model: ReportPreviewModel
+    /// Set for a sample, whose window asks whether to send it.
+    let sample: SampleActions?
     let close: () -> Void
     @State private var detail: ReportDetail
     @State private var selectedFile: String?
+    @State private var note = ""
 
     init(model: ReportPreviewModel, detail: ReportDetail = .detailed, selectedFile: String? = nil,
-         close: @escaping () -> Void) {
+         sample: SampleActions? = nil, close: @escaping () -> Void) {
         self.model = model
+        self.sample = sample
         self.close = close
         _detail = State(initialValue: detail)
         _selectedFile = State(initialValue: selectedFile)
@@ -111,34 +168,56 @@ struct ReportPreviewView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Report", selection: $detail) {
-                Text("Detailed Report").tag(ReportDetail.detailed)
-                Text("Basic Report").tag(ReportDetail.basic)
+            if sample == nil {
+                Picker("Report", selection: $detail) {
+                    Text("Detailed Report").tag(ReportDetail.detailed)
+                    Text("Basic Report").tag(ReportDetail.basic)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 320)
+                .frame(maxWidth: .infinity)
+            } else {
+                Text("""
+                    With this, Second Chance's maker can add this disc or download, so that Second Chance can install it. \
+                    It lists the files and what they are, with the start of each program file, never the files themselves.
+                    """)
+                    .font(.callout)
+                    .lineLimit(3, reservesSpace: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 320)
-            .frame(maxWidth: .infinity)
 
             if let preview = model.preview {
                 content(preview)
             } else {
                 VStack(spacing: 8) {
                     ProgressView()
-                    Text("Putting the report together…")
+                    Text(sample == nil ? "Putting the report together…" : "Looking over the files…")
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
+            if sample != nil {
+                TextField("Which game or program is it? (Optional)", text: $note)
+                    .textFieldStyle(.roundedBorder)
+            }
             HStack {
                 Text("Your name, your Mac's name and your folders are taken out of everything above.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("Close", action: close)
-                    .keyboardShortcut(.defaultAction)
+                if let sample {
+                    Button("Don't Send", action: sample.dontSend)
+                        .keyboardShortcut(.cancelAction)
+                    Button("Send") { sample.send(note) }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.preview == nil)
+                } else {
+                    Button("Close", action: close)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
         }
         .padding(16)
@@ -146,7 +225,7 @@ struct ReportPreviewView: View {
 
     @ViewBuilder
     private func content(_ preview: ReportPreview) -> some View {
-        switch detail {
+        switch sample == nil ? detail : .detailed {
         case .basic:
             ScrollView {
                 fieldsGrid(preview.fields)
@@ -156,7 +235,7 @@ struct ReportPreviewView: View {
             HSplitView {
                 List(selection: $selectedFile) {
                     Section("Details") {
-                        Text("About the failure").tag(Self.detailsTag)
+                        Text(sample == nil ? "About the failure" : "About it").tag(Self.detailsTag)
                     }
                     if !preview.files.isEmpty {
                         Section("Files") {
@@ -187,8 +266,8 @@ struct ReportPreviewView: View {
 
     private func fieldsGrid(_ fields: [ReportPreview.Field]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(detail == .basic
-                 ? "A basic report sends only this:"
+            Text(sample != nil ? "This is sent, and the files listed beside it:"
+                 : detail == .basic ? "A basic report sends only this:"
                  : "A detailed report sends this, and the files listed beside it:")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -266,6 +345,76 @@ public enum ReportPreviewSample {
         model.preview = sample
         return ReportPreviewView(model: model, detail: detail, selectedFile: file) {}
     }
+
+    /// The window asking whether to send a sample of an unrecognised disc,
+    /// `file` selected if given.
+    @MainActor
+    public static func sampleView(file: String? = nil) -> some View {
+        let model = ReportPreviewModel()
+        model.preview = programSample
+        return ReportPreviewView(model: model, selectedFile: file,
+                                 sample: SampleActions(send: { _ in }, dontSend: {})) {}
+    }
+
+    private static let programSample = ReportPreview(
+        fields: [
+            .init(label: "Second Chance version", value: "2.2.0 (build 1210)"),
+            .init(label: "macOS version", value: "15.6.1"),
+            .init(label: "Mac", value: "Mac14,2, x86_64 under Rosetta"),
+            .init(label: "Memory", value: "16 GB"),
+            .init(label: "Memory running short", value: "normal"),
+            .init(label: "Opened from a temporary copy", value: "No"),
+            .init(label: "Where it happened", value: "Second Chance"),
+            .init(label: "Installation ID", value: "A random number for this copy of Second Chance, not linked to you"),
+            .init(label: "What it is", value: "A description of a disc or download Second Chance doesn't recognise"),
+            .init(label: "Installed from", value: "disk"),
+            .init(label: "Looks a little like", value: "nancy-drew/blue-moon"),
+            .init(label: "Why it looks like it", value: "title-words"),
+        ],
+        files: [
+            .init(id: "summary.txt", content: .text("""
+                Installed from: disk
+                Nearly: nancy-drew/blue-moon, by title-words
+                Read: folder-name: BLUEMOON_SE
+                Read: autorun.inf: Last Train to Blue Moon Canyon Special Edition
+
+                Chosen: BLUEMOON_SE (volume)
+                Volume name: BLUEMOON_SE
+                Files: 214, 612.4 MB
+
+                At the top:
+                  AUTORUN.INF
+                  Data/
+                  Setup.exe
+                  Video/
+
+                Installer makers' marks: installshield
+
+                Windows programs:
+                  Setup.exe  1.2 MB  ProductName=Blue Moon Canyon Special Edition  CompanyName=Her Interactive
+
+                """)),
+            .init(id: "files.json", content: .text("""
+                {
+                  "files" : [
+                    {
+                      "headIncluded" : true,
+                      "kind" : "pe",
+                      "md5Head" : "3c1e0ab2f4de55e0b1b6a4a0f23c5b77",
+                      "path" : "Setup.exe",
+                      "sha256" : "9f2b…",
+                      "size" : 1258291
+                    }
+                  ]
+                }
+                """)),
+            .init(id: "heads/Setup.exe.hex", content: .text("""
+                00000000: 4d5a 9000 0300 0000 0400 0000 ffff 0000  MZ..............
+                00000010: b800 0000 0000 0000 4000 0000 0000 0000  ........@.......
+                """)),
+            .init(id: "log.txt", content: .text("")),
+        ]
+    )
 
     private static let sample = ReportPreview(
         fields: [

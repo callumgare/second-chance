@@ -335,6 +335,34 @@ nonisolated public enum FailureReporter {
         return .sent(eventID: id.sentryIdString, detail: detail)
     }
 
+    /// Send an event carrying `zip`, which the person has looked over and
+    /// chosen to send (a sample of an unrecognised disc), at any report
+    /// level: whatever the setting, it goes only because they said so.
+    /// Grouped by `what` and `kind` alone, so every one is one issue.
+    static func sendAttachment(what: String, kind: String, tags: [String: String], zip: URL,
+                               filename: String) async -> ReportOutcome {
+        guard isEnabled, let process = state.withLock({ $0.process }) else { return .disabled }
+        sending.enter()
+        defer { sending.leave() }
+        let redactor = ReportRedactor.current
+        let event = Event(level: .info)
+        let eventID = event.eventId.sentryIdString
+        state.withLock { $0.redactors[eventID] = redactor }
+        defer { state.withLock { _ = $0.redactors.removeValue(forKey: eventID) } }
+        event.message = SentryMessage(formatted: "\(what): \(kind)")
+        event.fingerprint = [process.rawValue, what, kind]
+        let attachment = Attachment(path: zip.path, filename: filename, contentType: "application/zip")
+        let id = SentrySDK.capture(event: event) { scope in
+            // Detailed: it carries files, and is scrubbed as a detailed report is.
+            scope.setTag(value: ReportDetail.detailed.rawValue, key: "report_detail")
+            for (key, value) in tags { scope.setTag(value: value, key: key) }
+            scope.setContext(value: ["what": what, "kind": kind], key: "failure")
+            scope.addAttachment(attachment)
+        }
+        logger.notice("Sent \(what): \(kind), \(id.sentryIdString)")
+        return .sent(eventID: id.sentryIdString, detail: .detailed)
+    }
+
     /// The person chose to send nothing.
     static func decline(_ report: FailureReport) {
         answered(report)

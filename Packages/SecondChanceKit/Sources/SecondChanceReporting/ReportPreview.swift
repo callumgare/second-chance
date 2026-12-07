@@ -150,6 +150,17 @@ nonisolated struct ReportPreview: Sendable {
         return preview
     }
 
+    /// A sample of a disc or download nothing recognised
+    /// (`ProgramSampleReport`): what every report says of the Mac, what it
+    /// is, its tags; the files are added once they are put together.
+    static func sample(tags: [String: String], redactor: ReportRedactor) -> ReportPreview {
+        var fields = common(process: .app)
+        fields.append(Field(label: String(localized: "What it is"),
+                            value: String(localized: "A description of a disc or download Second Chance doesn't recognise")))
+        fields += tagFields(tags.filter { $0.key != "report_kind" }, redactor: redactor)
+        return ReportPreview(fields: fields)
+    }
+
     private static func workDirectory() -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("second-chance-report-preview-\(UUID().uuidString)", isDirectory: true)
@@ -188,6 +199,9 @@ nonisolated struct ReportPreview: Sendable {
         ("exit_code", String(localized: "Exit code")),
         ("signal", String(localized: "Signal")),
         ("copy_protection", String(localized: "Copy protection")),
+        ("near_bundle", String(localized: "Looks a little like")),
+        ("near_series", String(localized: "Looks like a game in")),
+        ("near_miss", String(localized: "Why it looks like it")),
     ]
 
     /// Tags the preview's own fields already cover, or `FailureReporter`
@@ -207,7 +221,7 @@ nonisolated struct ReportPreview: Sendable {
     }
 
     /// The staged files, the log first, then by path.
-    private static func files(in staging: URL) -> [File] {
+    static func files(in staging: URL) -> [File] {
         guard let walker = FileManager.default.enumerator(at: staging, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
         // Resolved, as the walker may name the folder by another path
         // (/private/var for /var).

@@ -64,6 +64,9 @@
     "A basic report sends only this:" : {
 
     },
+    "A description of a disc or download Second Chance doesn't recognise" : {
+
+    },
     "A detailed report sends this, and the files listed beside it:" : {
 
     },
@@ -71,6 +74,9 @@
 
     },
     "A random number for this copy of Second Chance, not linked to you" : {
+
+    },
+    "About it" : {
 
     },
     "About the failure" : {
@@ -238,6 +244,15 @@
     "Log lines will appear here as the app runs." : {
 
     },
+    "Looking over the files…" : {
+
+    },
+    "Looks a little like" : {
+
+    },
+    "Looks like a game in" : {
+
+    },
     "Mac" : {
 
     },
@@ -347,6 +362,9 @@
     "Second Chance version" : {
 
     },
+    "Send" : {
+
+    },
     "Send Basic Report" : {
 
     },
@@ -354,6 +372,9 @@
 
     },
     "Send Detailed Report" : {
+
+    },
+    "Send a Description of the Files" : {
 
     },
     "Send a report about this, so it can be fixed?" : {
@@ -500,6 +521,9 @@
     "This game needs Steam signed in, which needs the internet." : {
 
     },
+    "This is sent, and the files listed beside it:" : {
+
+    },
     "Time" : {
 
     },
@@ -530,6 +554,9 @@
     "What happened" : {
 
     },
+    "What it is" : {
+
+    },
     "What were you doing when it went wrong?" : {
 
     },
@@ -551,10 +578,19 @@
     "Where it happened" : {
 
     },
+    "Which game or program is it? (Optional)" : {
+
+    },
     "Which part of the code each thread was running when it crashed" : {
 
     },
+    "Why it looks like it" : {
+
+    },
     "Window" : {
+
+    },
+    "With this, Second Chance's maker can add this disc or download, so that Second Chance can install it. It lists the files and what they are, with the start of each program file, never the files themselves." : {
 
     },
     "Yes" : {

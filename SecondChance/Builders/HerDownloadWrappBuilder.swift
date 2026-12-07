@@ -85,12 +85,13 @@ final class HerDownloadWrappBuilder: WrappBuildStrategy {
     }
 
     /// Throws `ChooseAnotherDownload` when the game isn't one Second Chance
-    /// recognises and the person would rather choose another download.
-    private func checkRecognised(_ gameInfo: GameInfo, input: WrappBuildInput) async throws {
+    /// recognises and the person chose another download, or the question's
+    /// own error when they cancelled (or nobody could be asked). `root` is
+    /// the download, or the volume a Mac one is mounted at.
+    private func checkRecognised(_ gameInfo: GameInfo, root: URL, input: WrappBuildInput) async throws {
         guard gameInfo.id == GameInfo.unknownGame.id else { return }
-        if try await input.askAboutUnrecognisedGame(.herDownload) == .chooseAnother {
-            throw ChooseAnotherDownload()
-        }
+        try await input.askAboutUnrecognisedGame(.herDownload, at: root, detected: gameDetector.lastUnrecognised)
+        throw ChooseAnotherDownload()
     }
 
     // MARK: - Windows installer
@@ -103,7 +104,7 @@ final class HerDownloadWrappBuilder: WrappBuildStrategy {
             let gameSlug = try await gameDetector.detectGame(fromHerInstaller: installer)
             gameInfo = gameInfoProvider.gameInfo(for: gameSlug)
             logger.notice("Detected game: \(gameInfo.title)")
-            try await checkRecognised(gameInfo, input: input)
+            try await checkRecognised(gameInfo, root: installer, input: input)
             await bus.publishWrappBuild(.gameDetected(gameInfo))
             try await input.onGameDetected(gameInfo)
         } catch {
@@ -277,7 +278,7 @@ final class HerDownloadWrappBuilder: WrappBuildStrategy {
             }
             gameInfo = gameInfoProvider.gameInfo(for: gameSlug)
             logger.notice("Detected game: \(gameInfo.title)")
-            try await checkRecognised(gameInfo, input: input)
+            try await checkRecognised(gameInfo, root: volume, input: input)
             if case .disc = source {
                 installerName = try await discInstaller(on: volume, gameInfo: gameInfo, input: input)
             }

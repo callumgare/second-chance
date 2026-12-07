@@ -1,0 +1,174 @@
+//
+//  ProgramSample+Files.swift
+//  ProgramSample
+//
+//  A sample written out as the files that are sent, readable by a person
+//  looking over what goes: `summary.txt` (what it is, at a glance),
+//  `files.json` (every file and what was learned of it) and
+//  `heads/<path>.hex` (the first bytes kept, as a hex dump).
+
+import Foundation
+
+nonisolated extension ProgramSample {
+
+    public static let summaryFileName = "summary.txt"
+    public static let filesFileName = "files.json"
+    public static let headsFolderName = "heads"
+
+    /// Write the sample's files into `folder`, with `notes` (what the
+    /// program using it knows: what recognising it found) at the top of
+    /// the summary. Returns the files written.
+    @discardableResult
+    public func write(to folder: URL, notes: [(label: String, value: String)] = []) throws -> [URL] {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var written: [URL] = []
+
+        let summaryURL = folder.appendingPathComponent(Self.summaryFileName)
+        try Data(summary(notes: notes).utf8).write(to: summaryURL)
+        written.append(summaryURL)
+
+        let filesURL = folder.appendingPathComponent(Self.filesFileName)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(Listing(self)).write(to: filesURL)
+        written.append(filesURL)
+
+        let headsFolder = folder.appendingPathComponent(Self.headsFolderName, isDirectory: true)
+        for (path, head) in heads.sorted(by: { $0.key < $1.key }) {
+            guard let file = Self.safeURL(for: path + ".hex", in: headsFolder) else { continue }
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(Self.hexDump(head).utf8).write(to: file)
+            written.append(file)
+        }
+        return written
+    }
+
+    /// `path` under `folder`, or nil if any part of it would leave it.
+    static func safeURL(for path: String, in folder: URL) -> URL? {
+        let parts = path.split(separator: "/").map(String.init)
+        guard !parts.isEmpty, !parts.contains(where: { $0 == ".." || $0 == "." || $0.isEmpty }) else { return nil }
+        return parts.reduce(folder) { $0.appendingPathComponent($1) }
+    }
+
+    /// `files.json`: the sample bar the heads, with its caps.
+    struct Listing: Encodable {
+        struct Caps: Encodable {
+            let maxFiles: Int
+            let hashBudgetBytes: Int
+            let headBytes: Int
+            let maxHeads: Int
+            let headBudgetBytes: Int
+        }
+        let root: String
+        let rootKind: String
+        let volumeName: String?
+        let caps: Caps
+        let totalBytes: Int
+        let filesNotListed: Int
+        let filesNotHashed: Int
+        let headsLeftOut: Int
+        let skippedSystemItems: Int
+        let files: [Entry]
+
+        init(_ sample: ProgramSample) {
+            root = sample.rootName
+            rootKind = sample.rootKind.rawValue
+            volumeName = sample.volumeName
+            caps = Caps(maxFiles: sample.limits.maxFiles, hashBudgetBytes: sample.limits.hashBudget,
+                        headBytes: sample.limits.headBytes, maxHeads: sample.limits.maxHeads,
+                        headBudgetBytes: sample.limits.headBudget)
+            totalBytes = sample.totalBytes
+            filesNotListed = sample.filesNotListed
+            filesNotHashed = sample.filesNotHashed
+            headsLeftOut = sample.headsLeftOut
+            skippedSystemItems = sample.skippedSystemItems
+            files = sample.entries
+        }
+    }
+
+    /// What the sample is, at a glance: for whoever reads it to add the
+    /// program, and for the person deciding whether to send it.
+    public func summary(notes: [(label: String, value: String)] = []) -> String {
+        var lines: [String] = []
+        for note in notes {
+            lines.append("\(note.label): \(note.value)")
+        }
+        if !notes.isEmpty { lines.append("") }
+        lines.append("Chosen: \(rootName) (\(rootKind.rawValue))")
+        if let volumeName { lines.append("Volume name: \(volumeName)") }
+        let listed = entries.filter { $0.kind != "link" }.count
+        lines.append("Files: \(listed + filesNotListed), \(Self.byteCount(totalBytes))")
+        if filesNotListed > 0 { lines.append("Not listed (more than \(limits.maxFiles) files): \(filesNotListed)") }
+        if filesNotHashed > 0 { lines.append("Not hashed whole (past \(Self.byteCount(limits.hashBudget)) read): \(filesNotHashed)") }
+        if headsLeftOut > 0 { lines.append("First bytes left out (past \(limits.maxHeads) files or \(Self.byteCount(limits.headBudget))): \(headsLeftOut)") }
+
+        if rootKind != .file {
+            let top = Set(entries.map { entry in
+                entry.path.split(separator: "/").count > 1
+                    ? String(entry.path.split(separator: "/")[0]) + "/" : entry.path
+            }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            lines += ["", "At the top:"] + top.prefix(60).map { "  \($0)" }
+            if top.count > 60 { lines.append("  … and \(top.count - 60) more") }
+        }
+
+        let families = Set(entries.flatMap { $0.analysis?.installerFamilies ?? [] }).sorted()
+        if !families.isEmpty { lines += ["", "Installer makers' marks: \(families.joined(separator: ", "))"] }
+
+        let programs = entries.filter { $0.kind == FileKind.pe.rawValue || $0.kind == FileKind.ne.rawValue }
+        if !programs.isEmpty {
+            lines += ["", "Windows programs:"]
+            for entry in programs.prefix(80) {
+                var bits = [entry.path, Self.byteCount(entry.size)]
+                let strings = entry.analysis?.versionStrings ?? [:]
+                for key in ["ProductName", "FileDescription", "CompanyName", "ProductVersion"] {
+                    if let value = strings[key], !value.isEmpty { bits.append("\(key)=\(value)") }
+                }
+                if let module = entry.analysis?.neModuleName { bits.append("module=\(module)") }
+                if let protection = entry.analysis?.copyProtection { bits.append("protection=\(protection)") }
+                lines.append("  " + bits.joined(separator: "  "))
+            }
+            if programs.count > 80 { lines.append("  … and \(programs.count - 80) more") }
+        }
+
+        let msis = entries.compactMap { entry in entry.analysis?.msiSubject.map { (entry.path, $0) } }
+        if !msis.isEmpty { lines += ["", "MSI subjects:"] + msis.map { "  \($0.0): \($0.1)" } }
+
+        let autoruns = entries.compactMap { entry in entry.analysis?.autorun.map { (entry.path, $0) } }
+        for (path, keys) in autoruns {
+            lines += ["", "\(path):"] + keys.sorted { $0.key < $1.key }.map { "  \($0.key)=\($0.value)" }
+        }
+
+        let macFiles = entries.compactMap { entry in entry.analysis?.mac.map { (entry.path, $0) } }
+        if !macFiles.isEmpty {
+            lines += ["", "Mac files:"]
+            for (path, info) in macFiles.prefix(80) {
+                lines.append("  \(path)  type=\(info.type ?? "-") creator=\(info.creator ?? "-")"
+                             + (info.resourceForkSize.map { "  resource fork \(Self.byteCount($0))" } ?? ""))
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    static func byteCount(_ bytes: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    /// `xxd`'s layout: offset, 16 bytes in hex, then those printable as text.
+    static func hexDump(_ data: Data) -> String {
+        var out = ""
+        let bytes = [UInt8](data)
+        var offset = 0
+        while offset < bytes.count {
+            let row = bytes[offset..<min(offset + 16, bytes.count)]
+            var hex = ""
+            for (index, byte) in row.enumerated() {
+                hex += String(format: "%02x", byte)
+                if index % 2 == 1 { hex += " " }
+            }
+            let text = String(row.map { (0x20..<0x7F).contains($0) ? Character(UnicodeScalar($0)) : "." })
+            out += String(format: "%08x: ", offset) + hex.padding(toLength: 40, withPad: " ", startingAt: 0) + " " + text + "\n"
+            offset += 16
+        }
+        return out
+    }
+}

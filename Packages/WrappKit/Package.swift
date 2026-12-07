@@ -40,6 +40,7 @@ let package = Package(
         .library(name: "KeyNotation", targets: ["KeyNotation"]),
         .library(name: "ClassicMacFormats", targets: ["ClassicMacFormats"]),
         .library(name: "ProgramImages", targets: ["ProgramImages"]),
+        .library(name: "ProgramSample", targets: ["ProgramSample"]),
         // Every image in a program, its installer or its disc, as PNGs and
         // JSON lines (docs/program-images.md).
         .executable(name: "icon-extract", targets: ["icon-extract"]),
@@ -126,6 +127,13 @@ let package = Package(
             resources: [.copy("Resources/filters.json")],
             swiftSettings: swiftSettings
         ),
+        // What a disc, folder or download nobody recognises holds, put
+        // together to send so its program can be added (docs/failure-reports.md).
+        .target(
+            name: "ProgramSample",
+            dependencies: ["WindowsFormats", "ClassicMacFormats"],
+            swiftSettings: swiftSettings
+        ),
         .executableTarget(
             name: "icon-extract",
             dependencies: ["ProgramImages", .product(name: "Logging", package: "swift-log")],
@@ -135,7 +143,7 @@ let package = Package(
             name: "WrappKitTests",
             dependencies: [
                 "WrappLogging", "ProcessKit", "WindowsFormats", "WrappFormat", "WrappModules", "WrappModuleKit", "KeyNotation",
-                "ClassicMacFormats", "ProgramImages",
+                "ClassicMacFormats", "ProgramImages", "ProgramSample",
                 .product(name: "GameCatalog", package: "GameCatalog"),
                 .product(name: "Logging", package: "swift-log"),
             ],

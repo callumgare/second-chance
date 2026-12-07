@@ -112,6 +112,25 @@ enum UIStateCatalog {
                         width: ReportPreviewSample.size.width, height: ReportPreviewSample.size.height) {
                 ReportPreviewSample.view(detail: .detailed, file: "log.txt")
             },
+            // A disc nothing recognises, and what describing it would send.
+            window("unrecognised-disc") {
+                $0.selectedWrappSource = .disk
+                $0.currentState = .detectingGame(substep: nil)
+                $0.question = WrappBuildInput.unrecognisedQuestion(.disk, canSend: true, sent: false)
+            },
+            window("unrecognised-disc-sent") {
+                $0.selectedWrappSource = .disk
+                $0.currentState = .detectingGame(substep: nil)
+                $0.question = WrappBuildInput.unrecognisedQuestion(.disk, canSend: false, sent: true)
+            },
+            UIStateShot("program-sample-preview", title: "Send a Description of the Files",
+                        width: ReportPreviewSample.size.width, height: ReportPreviewSample.size.height) {
+                ReportPreviewSample.sampleView()
+            },
+            UIStateShot("program-sample-summary", title: "Send a Description of the Files",
+                        width: ReportPreviewSample.size.width, height: ReportPreviewSample.size.height) {
+                ReportPreviewSample.sampleView(file: "summary.txt")
+            },
             window("completed") {
                 $0.selectedWrappSource = .steam
                 $0.detectedGame = GameInfoProvider.shared.gameInfo(for: "ghost-dogs")

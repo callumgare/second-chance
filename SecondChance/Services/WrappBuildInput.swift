@@ -52,7 +52,7 @@ private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Sec
 /// | `getSaveLocation(for:)`       | `OUTPUT_PATH` (replaces an older app)    | NSOpenPanel; cancelling asks to choose again or start over; asks before replacing |
 /// | `shouldLaunchGame()`          | `LAUNCH_GAME`, `LAUNCH_GAME_ARGS`       | `(false, [])`                  |
 /// | `confirmPatchFailure()`       | `PATCH_FAILURE_POLICY`                  | main window                    |
-/// | `askAboutUnrecognisedGame(_:)` | — (headless: installs it anyway)       | main window: choose another, install anyway, cancel |
+/// | `askAboutUnrecognisedGame(_:at:detected:)` | — (headless: fails, programNotRecognised) | main window: choose another, send a description, cancel |
 /// | `chooseGameProgram(among:)`   | — (headless: the first, as ranked)      | main window, the programs      |
 /// | `ensureRosetta(bus:)`         | — (headless: fails if it's missing)     | NSAlert offering to install it |
 /// | `onGameDetected()`            | `EXPECTED_GAME_SLUG` (fails on mismatch)| accepts whatever was detected  |
@@ -749,50 +749,76 @@ class WrappBuildInput {
         return await ask(question)?.action == 1
     }
 
-    /// What to do with a disc or download whose game wasn't recognised.
-    enum UnrecognisedGameChoice {
-        case installAnyway
-        /// Choose another disc or download, and detect again.
-        case chooseAnother
+    /// The disc or download isn't a program Second Chance recognises:
+    /// perhaps the wrong disc, or one it can't install yet. With no program
+    /// there is nothing to build it by, so it can't be installed anyway
+    /// (SECOND-CHANCE-12): the person can choose another, which this returns
+    /// for, or cancel, back to the welcome screen as nothing has been built.
+    /// Where reports can be sent, they can also send a description of it
+    /// (`ProgramSampleReport`), after seeing what goes, so it can be added;
+    /// then they're asked again. A headless run fails, with nobody to ask.
+    /// Phase 12 of the generic-programs plan would add "which program is
+    /// it?" here.
+    @MainActor
+    func askAboutUnrecognisedGame(_ source: WrappSource, at root: URL,
+                                  detected: GameDetector.Unrecognised?) async throws {
+        if isHeadlessRun { throw WrappBuildError.programNotRecognised(source: source) }
+
+        var sent = false
+        while true {
+            let question = Self.unrecognisedQuestion(source, canSend: !sent && ProgramSampleReport.canSend, sent: sent)
+            let answer = await ask(question)?.action
+            switch answer.map({ question.actions[$0].role }) {
+            case .primary:
+                logger.notice("Unrecognised \(source.rawValue): choosing another")
+                return
+            case .other:
+                logger.notice("Unrecognised \(source.rawValue): showing what a description of it would send")
+                sent = await ProgramSampleReport.offer(UnrecognisedProgram(
+                    root: root, source: source.rawValue, signals: detected?.signals ?? [],
+                    nearMiss: detected?.nearMiss, tags: detected?.tags ?? [:]))
+            default:
+                logger.notice("Unrecognised \(source.rawValue): cancelled")
+                throw cancelledBeforeStart()
+            }
+        }
     }
 
-    /// The disc or download isn't a game Second Chance recognises: perhaps
-    /// the wrong disc, or a game it doesn't know. It can still be installed,
-    /// as Other, if the person wants it to be; cancelling goes back to the
-    /// welcome screen, as nothing has been built yet. A headless run
-    /// installs it anyway, as one always has.
-    @MainActor
-    func askAboutUnrecognisedGame(_ source: WrappSource) async throws -> UnrecognisedGameChoice {
-        if isHeadlessRun { return .installAnyway }
-
-        let what = source == .disk ? "disc" : "download"
-        // Whole sentences for each, so each translates whole.
-        let question = Question(
-            title: String(localized: "Second Chance doesn't recognise this game"),
-            detail: source == .disk
-                ? String(localized: """
-                    It may be the wrong disc, or a game Second Chance doesn't know. \
-                    You can choose another disc, or install it anyway, though it may not work.
-                    """)
-                : String(localized: """
-                    It may be the wrong download, or a game Second Chance doesn't know. \
-                    You can choose another download, or install it anyway, though it may not work.
-                    """),
-            actions: [.init(title: String(localized: "Install Anyway")),
-                      .init(title: String(localized: "Cancel"), role: .cancel),
-                      .init(title: source == .disk ? String(localized: "Choose Another Disc…") : String(localized: "Choose Another Download…"),
-                            role: .primary)])
-        switch await ask(question)?.action {
-        case 2:
-            logger.notice("Unrecognised game: choosing another \(what)")
-            return .chooseAnother
-        case 0:
-            logger.notice("Unrecognised game: installing it anyway")
-            return .installAnyway
-        default:
-            logger.notice("Unrecognised game: cancelled")
-            throw cancelledBeforeStart()
+    /// The question about a disc or download nothing recognises: Send a
+    /// Description… when it `canSend`, its thanks once `sent`, Cancel, and
+    /// Choose Another… as the way on.
+    static func unrecognisedQuestion(_ source: WrappSource, canSend: Bool, sent: Bool) -> Question {
+        let disc = source == .disk
+        // Whole sentences for each case, so each translates whole.
+        let detail: String = switch (disc, canSend, sent) {
+        case (true, true, _):
+            String(localized: """
+                It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc, \
+                or send a description of this one to Second Chance's maker, so that it can be added.
+                """)
+        case (true, false, true):
+            String(localized: "Thank you for sending its description. Until it's added, you can choose another disc.")
+        case (true, false, false):
+            String(localized: "It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc.")
+        case (false, true, _):
+            String(localized: """
+                It may be the wrong file, or one Second Chance can't install yet. You can choose another download, \
+                or send a description of this one to Second Chance's maker, so that it can be added.
+                """)
+        case (false, false, true):
+            String(localized: "Thank you for sending its description. Until it's added, you can choose another download.")
+        case (false, false, false):
+            String(localized: "It may be the wrong file, or one Second Chance can't install yet. You can choose another download.")
         }
+        var actions: [Question.Action] = []
+        if canSend { actions.append(.init(title: String(localized: "Send a Description…"))) }
+        actions.append(.init(title: String(localized: "Cancel"), role: .cancel))
+        actions.append(.init(title: disc ? String(localized: "Choose Another Disc…") : String(localized: "Choose Another Download…"),
+                             role: .primary))
+        return Question(
+            title: disc ? String(localized: "Second Chance doesn't recognise this disc")
+                        : String(localized: "Second Chance doesn't recognise this download"),
+            detail: detail, actions: actions)
     }
 
     enum UnidentifiedInstallerChoice: Equatable {

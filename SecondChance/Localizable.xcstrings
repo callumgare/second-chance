@@ -159,6 +159,9 @@
     "A basic report sends only this:" : {
 
     },
+    "A description of a disc or download Second Chance doesn't recognise" : {
+
+    },
     "A detailed report sends this, and the files listed beside it:" : {
 
     },
@@ -172,6 +175,9 @@
 
     },
     "A random number for this copy of Second Chance, not linked to you" : {
+
+    },
+    "About it" : {
 
     },
     "About the failure" : {
@@ -481,9 +487,6 @@
     "Install Again" : {
 
     },
-    "Install Anyway" : {
-
-    },
     "Install Rosetta" : {
 
     },
@@ -535,10 +538,16 @@
     "It may be a disc Second Chance doesn't know, such as a special edition or one in another language. You can choose another disc, or try a program on it to install the game, though it may not work." : {
 
     },
-    "It may be the wrong disc, or a game Second Chance doesn't know. You can choose another disc, or install it anyway, though it may not work." : {
+    "It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc, or send a description of this one to Second Chance's maker, so that it can be added." : {
 
     },
-    "It may be the wrong download, or a game Second Chance doesn't know. You can choose another download, or install it anyway, though it may not work." : {
+    "It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc." : {
+
+    },
+    "It may be the wrong file, or one Second Chance can't install yet. You can choose another download, or send a description of this one to Second Chance's maker, so that it can be added." : {
+
+    },
+    "It may be the wrong file, or one Second Chance can't install yet. You can choose another download." : {
 
     },
     "It's now in your Applications folder. Quit it and open it from there." : {
@@ -575,6 +584,15 @@
 
     },
     "Log lines will appear here as the app runs." : {
+
+    },
+    "Looking over the files…" : {
+
+    },
+    "Looks a little like" : {
+
+    },
+    "Looks like a game in" : {
 
     },
     "Mac" : {
@@ -749,7 +767,16 @@
     "Second Chance doesn't know how to run this game yet." : {
 
     },
-    "Second Chance doesn't recognise this game" : {
+    "Second Chance doesn't recognise this disc" : {
+
+    },
+    "Second Chance doesn't recognise this disc. It may be the wrong disc, or one Second Chance can't install yet." : {
+
+    },
+    "Second Chance doesn't recognise this download" : {
+
+    },
+    "Second Chance doesn't recognise this download. It may be the wrong file, or one Second Chance can't install yet." : {
 
     },
     "Second Chance is adding a game from Steam" : {
@@ -789,6 +816,12 @@
 
     },
     "Send Detailed Report" : {
+
+    },
+    "Send a Description of the Files" : {
+
+    },
+    "Send a Description…" : {
 
     },
     "Send a basic report" : {
@@ -971,6 +1004,12 @@
     "Summary of the failure" : {
 
     },
+    "Thank you for sending its description. Until it's added, you can choose another disc." : {
+
+    },
+    "Thank you for sending its description. Until it's added, you can choose another download." : {
+
+    },
     "Thanks — your comment was sent with it." : {
 
     },
@@ -1129,6 +1168,9 @@
     "This is a program that's already installed, not what installs it. Second Chance needs to install it itself: choose its disc, or the installer you downloaded, instead." : {
 
     },
+    "This is sent, and the files listed beside it:" : {
+
+    },
     "This is the free first part of %@." : {
 
     },
@@ -1210,6 +1252,9 @@
     "What happened" : {
 
     },
+    "What it is" : {
+
+    },
     "What were you doing when it went wrong?" : {
 
     },
@@ -1243,6 +1288,9 @@
     "Which game do you want?" : {
 
     },
+    "Which game or program is it? (Optional)" : {
+
+    },
     "Which part of the code each thread was running when it crashed" : {
 
     },
@@ -1250,6 +1298,12 @@
 
     },
     "Which program starts the game?" : {
+
+    },
+    "Why it looks like it" : {
+
+    },
+    "With this, Second Chance's maker can add this disc or download, so that Second Chance can install it. It lists the files and what they are, with the start of each program file, never the files themselves." : {
 
     },
     "Yes" : {

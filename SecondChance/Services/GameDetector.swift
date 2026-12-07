@@ -68,6 +68,18 @@ class GameDetector {
         suppliedIndex = index
     }
 
+    /// What the last detection that recognised nothing read, and what
+    /// nearly matched or tied, for a sample of it (`ProgramSampleReport`);
+    /// nil once a detection recognises its game.
+    struct Unrecognised {
+        /// `kind: text` each.
+        var signals: [String]
+        var nearMiss: String?
+        /// The near miss's or tie's report tags.
+        var tags: [String: String]
+    }
+    private(set) var lastUnrecognised: Unrecognised?
+
     /// Detect game from disk path
     func detectGame(fromDisk diskPath: URL) async throws -> String {
         // Note: Progress should already be reported by caller before this method
@@ -192,21 +204,33 @@ class GameDetector {
     private func conclude(_ result: DetectionIndex.Result, source: DetectionSource, from name: String,
                           sourceKind: WrappSource) -> String {
         logger.notice("Fingerprint: '\(source.fingerprint)'")
+        let signals = source.signals.map { "\($0.kind.rawValue): \($0.text)" }
         switch result {
         case .recognised(let match):
             let slug = Self.slug(of: match.bundleID)
             logger.notice("Detected: \(slug) (\(match.rule.matcher.description))")
+            lastUnrecognised = nil
             return slug
         case .ambiguous(let tied):
             logger.critical("Detection failed for '\(name)': it matches \(tied.map { "\($0.bundleID) (\($0.rule.matcher.description))" }.joined(separator: " and ")) equally")
             Self.report(.ambiguous(tied), source: source, sourceKind: sourceKind)
+            lastUnrecognised = Unrecognised(
+                signals: signals, nearMiss: "tied: " + tied.map(\.bundleID).joined(separator: ", "),
+                tags: ["tied": tied.map(\.bundleID).joined(separator: ",")])
             return GameInfo.unknownGame.id
         case .unrecognised(let nearMiss):
             logger.critical("Detection failed for '\(name)' fingerprint='\(source.fingerprint)'")
+            var unrecognised = Unrecognised(signals: signals, nearMiss: nil, tags: [:])
             if let nearMiss {
                 logger.notice("Nearly \(nearMiss.bundleID ?? nearMiss.series ?? "?"), by \(nearMiss.reason.rawValue)")
                 Self.report(result, source: source, sourceKind: sourceKind)
+                unrecognised.nearMiss = "\(nearMiss.bundleID ?? nearMiss.series ?? "?"), by \(nearMiss.reason.rawValue)"
+                    + (nearMiss.file.map { " (\($0.name), \($0.size) bytes, md5 \($0.md5))" } ?? "")
+                unrecognised.tags["near_miss"] = nearMiss.reason.rawValue
+                if let bundle = nearMiss.bundleID { unrecognised.tags["near_bundle"] = bundle }
+                if let series = nearMiss.series { unrecognised.tags["near_series"] = series }
             }
+            lastUnrecognised = unrecognised
             return GameInfo.unknownGame.id
         }
     }
