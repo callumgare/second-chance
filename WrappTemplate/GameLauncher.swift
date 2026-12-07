@@ -331,6 +331,7 @@ class GameLauncher {
             if gameStarted && diagnostics?.hasSeenWindow != false {
                 recordLaunch(outcome: SuccessReport.ok)
             }
+            keepLastGoodSettings()
             infoWindow?.close()
             logger.notice("[Game Launcher] Game has terminated, returning control to app lifecycle manager")
             return false
@@ -375,7 +376,7 @@ class GameLauncher {
         if endedBadly {
             let gameLog = HerEngineLog.account(inDocuments: documentsDirectory, since: launchedAt)
             if let gameLog { logGameLog(gameLog) }
-            let autosave = gameLog.flatMap(setAsideUnreadableAutosave)
+            let settingsRepair = gameLog.flatMap(repairUnreadableSettings)
             var files: [(String, String)] = []
             if let bundle = diagnostics?.lastBundle {
                 files.append(("Diagnostics", bundle.path))
@@ -384,7 +385,7 @@ class GameLauncher {
             let kind = failureKind(exitCode: exitCode, signal: signal)
             var tags = failureTags(exitCode: exitCode, signal: signal)
             if let gameLog { tags["game_log"] = gameLog.state.rawValue }
-            if let autosave { tags["autosave"] = autosave }
+            if let settingsRepair { tags["settings_file"] = settingsRepair.rawValue }
             // A game that ended while frozen (Force Quit of the game itself).
             if let frozenFor = frozenAtEnd { tags["frozen_for"] = Self.frozenForTag(frozenFor) }
             let failure = FailureReport(
@@ -393,7 +394,7 @@ class GameLauncher {
                 tags: tags, summary: summary,
                 diagnostics: diagnostics.map { diagnostics in { @Sendable in await diagnostics.bundleWhenComplete() } }
             )
-            if startsAfreshForAutosave {
+            if startsAfreshAfterSettings != nil {
                 // Sent as the wrapp starts the game afresh, without asking,
                 // as there is nowhere to ask; the fresh start is the outcome.
                 if let sending = FailureReporter.sendWithoutAsking(failure) {
@@ -408,6 +409,7 @@ class GameLauncher {
             }
         } else {
             recordLaunch(outcome: SuccessReport.ok)
+            keepLastGoodSettings()
         }
 
         // Close info window if it's still open
@@ -417,28 +419,40 @@ class GameLauncher {
         return endedBadly
     }
 
-    /// Whether the wrapp may start the game afresh once it has set aside an
-    /// autosave the game couldn't read: not when this launch is already that
-    /// fresh start (`WrappLaunchOptions.afterUnreadableAutosave`).
-    var mayStartAfresh = true
-    /// Whether this run set aside an autosave the game couldn't read and the
-    /// wrapp should start the game afresh, rather than show the error.
-    private(set) var startsAfreshForAutosave = false
+    /// What was done about the game's settings file before this copy of the
+    /// wrapp was started afresh (`WrappLaunchOptions.afterGameSettings`).
+    var settingsRepairedBefore: HerSettingsFile.Repair?
+    /// What this run did about a settings file the game couldn't read, when
+    /// the wrapp should start the game afresh rather than show the error.
+    private(set) var startsAfreshAfterSettings: HerSettingsFile.Repair?
 
-    /// Set aside the autosave this run's log says the game couldn't read,
+    /// Repair the settings file this run's log says the game couldn't read,
     /// which would stop every start (SECOND-CHANCE-10: Labyrinth of Lies,
-    /// after half an hour's play). The report's `autosave` tag: `set-aside`,
-    /// `couldnt-move`, or nil when the log blames no autosave.
-    private func setAsideUnreadableAutosave(_ account: HerEngineLog.Account) -> String? {
-        guard let autosave = HerEngineLog.unreadableAutosave(in: account) else { return nil }
+    /// after half an hour's play): `HerSettingsFile.repair`. The game is
+    /// started afresh after the copy is put back, and again after a copy
+    /// that failed too is set aside, but not after a start without one.
+    /// Nil when the log blames no settings file.
+    private func repairUnreadableSettings(_ account: HerEngineLog.Account) -> HerSettingsFile.Repair? {
+        guard let settings = HerEngineLog.unreadableSettings(in: account) else { return nil }
+        let repair = HerSettingsFile.repair(settings, inWrappSettings: config.settingsPath,
+                                            copyFailed: settingsRepairedBefore == .restored)
+        if repair != .couldntMove, settingsRepairedBefore != .reset {
+            startsAfreshAfterSettings = repair
+        }
+        return repair
+    }
+
+    /// After a run that ended well: keep a copy of the game's settings file
+    /// if its log says it quit cleanly, to put back should it ever be
+    /// unreadable.
+    private func keepLastGoodSettings() {
+        guard let account = HerEngineLog.account(inDocuments: documentsDirectory, since: launchedAt) else { return }
         do {
-            let aside = try HerEngineLog.setAside(autosave)
-            logger.error("[Game Log] The game couldn't read its \(autosave.lastPathComponent), which it loads at every start: set it aside as \(aside.lastPathComponent)")
-            startsAfreshForAutosave = mayStartAfresh
-            return "set-aside"
+            if try HerSettingsFile.keepLastGood(after: account, inWrappSettings: config.settingsPath) {
+                logger.notice("[Game Settings] Kept a copy of the game's \(account.settingsFile.lastPathComponent) from this clean quit")
+            }
         } catch {
-            logger.error("[Game Log] The game couldn't read its \(autosave.lastPathComponent), and it couldn't be set aside: \(error)")
-            return "couldnt-move"
+            logger.warning("[Game Settings] Couldn't keep a copy of the game's settings file: \(error)")
         }
     }
 

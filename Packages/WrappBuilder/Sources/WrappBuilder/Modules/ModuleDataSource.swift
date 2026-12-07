@@ -66,9 +66,9 @@ public nonisolated enum ModuleDataSource {
     struct CleanExitLog: Decodable {
         let file: String
         let marker: String
-        let autosave: String
-        let autosaveLoading: String
-        let autosaveFailed: String
+        let settingsFile: String
+        let settingsLoading: String
+        let settingsFailed: String
     }
 
     /// `HerEngineLog`'s file and clean-exit line: the nancy-drew module's.
@@ -91,12 +91,12 @@ public nonisolated enum ModuleDataSource {
             "    static let fileName = \(literal(log.file))",
             "    /// What its last line ends with once the game has finished its cleanup.",
             "    static let cleanExitLine = \(literal(log.marker))",
-            "    /// The game's autosave beside it, loaded at every start.",
-            "    static let autosaveName = \(literal(log.autosave))",
-            "    /// The line the log starts loading the autosave on.",
-            "    static let autosaveLoadingLine = \(literal(log.autosaveLoading))",
+            "    /// The game's settings file beside it, loaded at every start.",
+            "    static let settingsFileName = \(literal(log.settingsFile))",
+            "    /// The line the log starts loading the settings file on.",
+            "    static let settingsLoadingLine = \(literal(log.settingsLoading))",
             "    /// How the line after it starts when the game couldn't read it.",
-            "    static let autosaveFailedLine = \(literal(log.autosaveFailed))",
+            "    static let settingsFailedLine = \(literal(log.settingsFailed))",
             "}",
             "",
         ].joined(separator: "\n")

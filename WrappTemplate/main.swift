@@ -258,9 +258,10 @@ func main() {
     // The Mac was too busy as it started (a Wine without `cocoa-start-wait`
     // gives up after 5 s), which a fresh start usually gets past; a second
     // time, say so.
-    // A game that couldn't read its autosave, set aside, starts afresh
-    // once; a second failure shows the error.
-    gameLauncher.mayStartAfresh = !options.afterUnreadableAutosave
+    // A game that couldn't read its settings file starts afresh, with the
+    // copy from its last clean quit or without one (`HerSettingsFile`).
+    gameLauncher.settingsRepairedBefore = options.afterGameSettings
+    infoWindow.gameSettingsRepair = options.afterGameSettings
     gameLauncher.onNoDisplay = { line in
         DispatchQueue.main.async {
             guard appDelegate.tryAgain == nil else { return }
@@ -373,11 +374,11 @@ func main() {
                 // Nothing more to show: the player chose this, or was told.
                 break
             case .ended(let exitCode, let failed, let windowAppeared):
-                // The game couldn't read its autosave, now set aside: start
-                // it afresh, which it gets past without one.
-                if gameLauncher.startsAfreshForAutosave {
-                    mainLogger.error("The game couldn't read its autosave, which is set aside: starting the game afresh")
-                    appDelegate.tryAgain = [WrappLaunchOptions.afterUnreadableAutosaveArgument]
+                // The game couldn't read its settings file, now set aside
+                // and the last good copy put back, or not: start it afresh.
+                if let repair = gameLauncher.startsAfreshAfterSettings {
+                    mainLogger.error("The game couldn't read its settings file (\(repair.rawValue)): starting the game afresh")
+                    appDelegate.tryAgain = [WrappLaunchOptions.afterGameSettingsArgument(repair)]
                     // From the run loop, not this task: terminating waits in a
                     // run loop for the cleanup's reply, which comes through the
                     // main queue, and the main queue doesn't run beneath a job

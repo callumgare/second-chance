@@ -72,6 +72,17 @@ enum UIStateCatalog {
                 $0.failureReport.track(FailureReport(what: "Running the game", kind: "exit-code"),
                                        sending: Task { .askingHowDetailed })
             },
+            window("game-settings-restored-loading", .startingGame(title: "Labyrinth of Lies"), title: "Labyrinth of Lies") {
+                $0.gameSettingsRepair = .restored
+            },
+            window("game-settings-restored", .startingGame(title: "Labyrinth of Lies"), title: "Labyrinth of Lies") {
+                $0.gameSettingsRepair = .restored
+                $0.phase = .gameSettingsRepaired
+            },
+            window("game-settings-reset", .startingGame(title: "Labyrinth of Lies"), title: "Labyrinth of Lies") {
+                $0.gameSettingsRepair = .reset
+                $0.phase = .gameSettingsRepaired
+            },
             window("gave-up", .startingGame(title: "Stay Tuned for Danger")) { $0.phase = .gaveUp },
             window("quitting", .startingGame(title: "Stay Tuned for Danger")) { $0.phase = .quitting(.closing) },
             window("quitting-steam", .startingGame(title: steamGame), title: steamGame) { $0.phase = .quitting(.closingSteam) },

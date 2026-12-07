@@ -32,7 +32,7 @@ nonisolated public enum HerEngineLog {
     /// launch wrote it and got through its cleanup, where it stops, and what
     /// else is in the game's folder in Documents. The folder outlives a
     /// rebuild of the wrapp, so a file in it the game can no longer read
-    /// (its own autosave, `Attic.hia`, which it loads on every start) keeps
+    /// (its settings file, `Attic.hia`, which it loads on every start) keeps
     /// it from starting however often the app is made again.
     public struct Account: Sendable, Equatable {
         public enum State: String, Sendable {
@@ -59,6 +59,11 @@ nonisolated public enum HerEngineLog {
 
         /// How many of the log's last lines an account keeps.
         static let tailLength = 20
+
+        /// The game's settings file, beside the log.
+        public var settingsFile: URL {
+            log.deletingLastPathComponent().appendingPathComponent(HerEngineLog.settingsFileName)
+        }
     }
 
     /// The game's log in `documents` and what it says of a launch started at
@@ -87,27 +92,16 @@ nonisolated public enum HerEngineLog {
         return Account(state: state, log: log, tail: Array(lines.suffix(Account.tailLength)), files: files)
     }
 
-    /// The autosave this launch's log says the game couldn't read: the line
-    /// after it began loading it says it failed. Nil when the log says
+    /// The settings file this launch's log says the game couldn't read: the
+    /// line after it began loading it says it failed. Nil when the log says
     /// nothing of the kind, or isn't this launch's.
-    public static func unreadableAutosave(in account: Account) -> URL? {
+    public static func unreadableSettings(in account: Account) -> URL? {
         guard account.state == .stopped,
-              let loading = account.tail.lastIndex(where: { $0.contains(autosaveLoadingLine) }),
+              let loading = account.tail.lastIndex(where: { $0.contains(settingsLoadingLine) }),
               loading + 1 < account.tail.count,
-              account.tail[loading + 1].contains(autosaveFailedLine) else { return nil }
-        let autosave = account.log.deletingLastPathComponent().appendingPathComponent(autosaveName)
-        return FileManager.default.fileExists(atPath: autosave.path) ? autosave : nil
-    }
-
-    /// Move an autosave the game can't read out of its way, beside where it
-    /// was and never deleted: the game writes a fresh one at its next quit.
-    /// Where it went.
-    @discardableResult
-    public static func setAside(_ autosave: URL, now: Date = Date()) throws -> URL {
-        let aside = autosave.deletingLastPathComponent()
-            .appendingPathComponent("\(autosave.lastPathComponent) (unreadable \(Int(now.timeIntervalSince1970)))")
-        try FileManager.default.moveItem(at: autosave, to: aside)
-        return aside
+              account.tail[loading + 1].contains(settingsFailedLine) else { return nil }
+        let settings = account.settingsFile
+        return FileManager.default.fileExists(atPath: settings.path) ? settings : nil
     }
 
     /// The game's log in one of `documents`' folders, written since `since`

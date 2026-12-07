@@ -14,6 +14,9 @@
     "%@ can't start until it quits." : {
 
     },
+    "%@ couldn't read its settings" : {
+
+    },
     "%@ is using Steam" : {
 
     },
@@ -142,6 +145,9 @@
     "Copy protection" : {
 
     },
+    "Copying disc %lld" : {
+
+    },
     "Couldn't Open Your Saved Games" : {
 
     },
@@ -194,6 +200,9 @@
 
     },
     "Games from Big Fish take a minute or two to start." : {
+
+    },
+    "Getting the discs ready" : {
 
     },
     "How it failed" : {
@@ -404,6 +413,9 @@
     "Sending a failure report…" : {
 
     },
+    "Setting up the game's Mac" : {
+
+    },
     "Show" : {
 
     },
@@ -534,6 +546,12 @@
 
     },
     "This Game's App Is Damaged" : {
+
+    },
+    "This can happen if the game was closed while it was saving them. They've been put back as they were the last time you played. Your saved games are fine." : {
+
+    },
+    "This can happen if the game was closed while it was saving them. They've been reset, so you may need to choose your options again. Your saved games are fine." : {
 
     },
     "This game needs Steam signed in, which needs the internet." : {

@@ -31,6 +31,10 @@ class InfoWindowViewModel: ObservableObject {
         /// The person quit a game that had frozen, and its report is being
         /// sent (or asked about) before the wrapp quits.
         case gaveUpFrozen
+        /// The game has started, after its settings file couldn't be read
+        /// and was put back or reset (`gameSettingsRepair`): the window
+        /// stays up to say so, over the game, until OK.
+        case gameSettingsRepaired
     }
 
     /// How far a quit has got, from asking the game nicely to making it stop.
@@ -84,6 +88,10 @@ class InfoWindowViewModel: ObservableObject {
     /// Steam slow or stuck signing in (`SteamStallPolicy`): shown in place of
     /// the stage's own slow and possible-failure notes.
     @Published var steamNotice: SteamSignInNotice?
+    /// What was done about the game's settings file before this launch,
+    /// which couldn't be read (`HerSettingsFile`): said as the game loads,
+    /// and once it has, until OK.
+    @Published var gameSettingsRepair: HerSettingsFile.Repair?
 
     let saveWarningEnabled: Bool
     let gameSlug: String
@@ -135,6 +143,8 @@ class InfoWindowViewModel: ObservableObject {
     private var freezeReported = false
     /// Hides the frozen notice, for Keep Waiting.
     var onKeepWaiting: (() -> Void)?
+    /// Closes the notice that the game's settings were put back or reset.
+    var onGameSettingsSeen: (() -> Void)?
     /// How long into loading a launch that seems stuck is reported by itself.
     static let stuckReportAfter: TimeInterval = 5 * 60
     /// When the loading content first showed.
@@ -320,7 +330,7 @@ extension InfoWindowViewModel.Phase {
     var isFailure: Bool {
         switch self {
         case .error, .gaveUp, .frozen, .gaveUpFrozen: return true
-        case .warning, .loading, .quitting: return false
+        case .warning, .loading, .quitting, .gameSettingsRepaired: return false
         }
     }
 
@@ -354,6 +364,8 @@ struct InfoWindowView: View {
                     frozenContent
                 case .gaveUpFrozen:
                     gaveUpFrozenContent
+                case .gameSettingsRepaired:
+                    gameSettingsRepairedContent
                 }
             }
             // A lone line of loading text sits level with the icon's middle
@@ -482,6 +494,9 @@ struct InfoWindowView: View {
             if let detail = viewModel.stage.detail {
                 informative(detail)
             }
+
+            gameSettingsNote
+                .accessibilityIdentifier("game-settings-repaired-loading")
 
             if let progress = viewModel.stage.progress {
                 VStack(alignment: .leading, spacing: 4) {
@@ -713,6 +728,61 @@ struct InfoWindowView: View {
             informative("It was still trying to start when you quit.")
             newerReleaseNote
             FailureReportCallout(model: viewModel.failureReport)
+        }
+    }
+
+    // MARK: - Game settings
+
+    /// What was done about the game's settings file, for the player: whole
+    /// sentences for each case. Nil for a file left as it was, which never
+    /// gets this far.
+    private func gameSettingsText(_ repair: HerSettingsFile.Repair) -> String? {
+        switch repair {
+        case .restored:
+            return String(localized: """
+                This can happen if the game was closed while it was saving them. They've been put back as they were \
+                the last time you played. Your saved games are fine.
+                """)
+        case .reset:
+            return String(localized: """
+                This can happen if the game was closed while it was saving them. They've been reset, so you may \
+                need to choose your options again. Your saved games are fine.
+                """)
+        case .couldntMove:
+            return nil
+        }
+    }
+
+    /// Said as the game starts, and once it has, until OK.
+    private var gameSettingsNote: some View {
+        Group {
+            if let repair = viewModel.gameSettingsRepair, let text = gameSettingsText(repair) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "\(viewModel.gameTitle) couldn't read its settings"))
+                        .font(.callout)
+                        .fontWeight(.semibold)
+                    informative(text)
+                }
+            }
+        }
+    }
+
+    private var gameSettingsRepairedContent: some View {
+        Group {
+            message(String(localized: "\(viewModel.gameTitle) couldn't read its settings"))
+                .accessibilityIdentifier("game-settings-repaired")
+            if let repair = viewModel.gameSettingsRepair, let text = gameSettingsText(repair) {
+                informative(text)
+            }
+            HStack {
+                Spacer()
+                Button("OK") {
+                    viewModel.onGameSettingsSeen?()
+                }
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("game-settings-repaired-ok")
+            }
+            .padding(.top, 6)
         }
     }
 

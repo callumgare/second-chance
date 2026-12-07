@@ -18,9 +18,12 @@ nonisolated public struct WrappLaunchOptions: Equatable, Sendable {
     /// again.
     public static let afterNoDisplayArgument = "--after-no-display"
     /// Passed to the copy started afresh after the game couldn't read its
-    /// autosave, which was set aside (`HerEngineLog.setAside`), so that a
-    /// second failure shows the error rather than starting it again.
-    public static let afterUnreadableAutosaveArgument = "--after-unreadable-autosave"
+    /// settings file, with what was done about it (`HerSettingsFile.Repair`):
+    /// the copy says so to the player, and knows what to do should the game
+    /// fail again.
+    public static func afterGameSettingsArgument(_ repair: HerSettingsFile.Repair) -> String {
+        "--after-game-settings-\(repair.rawValue)"
+    }
     /// Passed by `openAgain`: this copy follows one that is on its way out,
     /// so a copy of the game still running is no reason to stand aside.
     public static let openedAgainArgument = "--opened-again"
@@ -35,7 +38,9 @@ nonisolated public struct WrappLaunchOptions: Equatable, Sendable {
     /// Asked for; it applies only to a game that can start without Steam.
     public var withoutSteam: Bool
     public var afterNoDisplay: Bool
-    public var afterUnreadableAutosave: Bool
+    /// What was done about a settings file the game couldn't read, before
+    /// this copy was started afresh.
+    public var afterGameSettings: HerSettingsFile.Repair?
     public var openedAgain: Bool
 
     public init(arguments: [String]) {
@@ -43,7 +48,7 @@ nonisolated public struct WrappLaunchOptions: Equatable, Sendable {
         showsDebugSettings = arguments.contains(Self.debugOptionsArgument)
         withoutSteam = arguments.contains(Self.withoutSteamArgument)
         afterNoDisplay = arguments.contains(Self.afterNoDisplayArgument)
-        afterUnreadableAutosave = arguments.contains(Self.afterUnreadableAutosaveArgument)
+        afterGameSettings = HerSettingsFile.Repair.allCases.first { arguments.contains(Self.afterGameSettingsArgument($0)) }
         openedAgain = arguments.contains(Self.openedAgainArgument)
     }
 }

@@ -296,6 +296,41 @@ save warning, when the warning is confirmed:
   may have, and if one is out the window suggests updating and setting the
   game up again ([updates.md](updates.md#a-wrapp-that-fails)).
 
+### The game's settings file
+
+The later Her games (those with `Debug.LOG`, [logging.md](logging.md))
+keep `Attic.hia` beside their saved games in Documents: their options and
+the values every saved game shares. They load it at every start, and one
+they can't read, cut short by a quit while it was being written, makes
+every start quit before drawing anything, however often the app is made
+again, as that folder outlives a rebuild (`HerSettingsFile`):
+
+- **After every run the game's log says ended cleanly**, the wrapp keeps a
+  copy of it in its own `wrapp-settings/last-good-game-settings/`, not the
+  game's folder.
+- **When the log says the game couldn't read it**, the wrapp sets it aside
+  beside where it was, as `Attic.hia (unreadable <time>)`, never deleting
+  it, puts that copy back, and starts the game afresh
+  (`--after-game-settings-restored`). With no copy, it starts the game
+  without one (`--after-game-settings-reset`), which the game takes as a
+  first launch, its options at their defaults.
+- **A copy put back that fails too** is set aside as well, and the game
+  started without one. A failure after a start without one shows the
+  error.
+- **The started-afresh launch says what was done**: a line in the loading
+  window as the game starts, and once it has drawn, the window stays up
+  over it (floating, without taking its keys) saying the settings were put
+  back or reset and that the saved games are fine, until OK. The game
+  plays on beneath it.
+
+Only the games with `Debug.LOG` are covered. The Captive Curse keeps an
+`Attic.hia` too but no log, and a damaged one hangs it with no window
+rather than making it quit, so its launch just seems stuck
+([its notes](../Bundles/nancy-drew/captive-curse/notes/settings-file.md)).
+The file's name and the log's lines about it are the nancy-drew module's
+`clean-exit-log.yaml`. The file's state goes in the failure report
+([failure-reports.md](failure-reports.md)).
+
 ### Signs of progress
 
 `LaunchActivityMonitor` samples once a second, from when the window shows

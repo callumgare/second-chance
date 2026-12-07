@@ -183,6 +183,10 @@ class InfoWindowController: NSWindowController {
 
         // Keep Waiting: the notice goes, and the game is left to it. It
         // comes back only if the game freezes again after drawing.
+        viewModel.onGameSettingsSeen = { [weak self] in
+            self?.closeNow()
+        }
+
         viewModel.onKeepWaiting = { [weak self] in
             infoWindowControllerLogger.notice("[Freeze] The player chose to keep waiting")
             self?.window?.orderOut(nil)
@@ -260,8 +264,31 @@ class InfoWindowController: NSWindowController {
             self.loadMonitor?.slowDown()
             self.activity?.stop()
             self.viewModel.markGameLoaded()
-            self.close()
+            if self.viewModel.gameSettingsRepair != nil, case .loading = self.viewModel.phase {
+                self.showGameSettingsRepaired()
+            } else {
+                self.close()
+            }
         }
+    }
+
+    /// Say what was done about the game's settings file, which it couldn't
+    /// read, before this launch. Set before `show()`. Said as the game
+    /// loads, and kept up once it has, until OK.
+    var gameSettingsRepair: HerSettingsFile.Repair? {
+        get { viewModel.gameSettingsRepair }
+        set { viewModel.gameSettingsRepair = newValue }
+    }
+
+    /// Over the game, wherever it is, without taking its keys: the game
+    /// plays on beneath, and OK closes it.
+    private func showGameSettingsRepaired() {
+        guard let window else { return }
+        infoWindowControllerLogger.notice("[Game Settings] The game has started: telling the player its settings were \(viewModel.gameSettingsRepair?.rawValue ?? "?")")
+        viewModel.phase = .gameSettingsRepaired
+        window.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])
+        window.level = .floating
+        window.orderFrontRegardless()
     }
 
     /// The wrapp is quitting, and has got as far as `step`. Safe from any

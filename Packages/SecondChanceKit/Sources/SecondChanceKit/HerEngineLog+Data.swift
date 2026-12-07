@@ -11,10 +11,10 @@ nonisolated extension HerEngineLog {
     static let fileName = "Debug.LOG"
     /// What its last line ends with once the game has finished its cleanup.
     static let cleanExitLine = "ExitInstance(), good exit..."
-    /// The game's autosave beside it, loaded at every start.
-    static let autosaveName = "Attic.hia"
-    /// The line the log starts loading the autosave on.
-    static let autosaveLoadingLine = "Attempting to load file 'Attic.hia'"
+    /// The game's settings file beside it, loaded at every start.
+    static let settingsFileName = "Attic.hia"
+    /// The line the log starts loading the settings file on.
+    static let settingsLoadingLine = "Attempting to load file 'Attic.hia'"
     /// How the line after it starts when the game couldn't read it.
-    static let autosaveFailedLine = "Failed to "
+    static let settingsFailedLine = "Failed to "
 }

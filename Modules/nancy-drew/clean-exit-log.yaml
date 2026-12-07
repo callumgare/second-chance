@@ -5,13 +5,14 @@
 # in (`sc generate`).
 file: "Debug.LOG"
 marker: "ExitInstance(), good exit..."
-# The game's autosave in that folder, which it loads at every start and
-# writes afresh at every quit, and what the log says when it can't read it:
-# the line it starts loading it on, then one starting `autosave-failed`. One
-# it can't read (empty, cut short) stops every start, a rebuild's too, as
-# the folder outlives one: Labyrinth of Lies quit 2 s in, before drawing.
-# The wrapp sets it aside and starts afresh; it holds a few settings, not
-# the player's saved games.
-autosave: "Attic.hia"
-autosave-loading: "Attempting to load file 'Attic.hia'"
-autosave-failed: "Failed to "
+# The game's settings file in that folder (`Attic.hia`: its options and the
+# values every saved game shares, not a saved game), which it loads at every
+# start and writes afresh at every quit, and what the log says when it can't
+# read it: the line it starts loading it on, then one starting
+# `settings-failed`. One it can't read (empty, cut short) stops every start,
+# a rebuild's too, as the folder outlives one: Labyrinth of Lies quit 2 s in,
+# before drawing. The wrapp keeps a copy after each clean quit and puts it
+# back (HerSettingsFile).
+settings-file: "Attic.hia"
+settings-loading: "Attempting to load file 'Attic.hia'"
+settings-failed: "Failed to "

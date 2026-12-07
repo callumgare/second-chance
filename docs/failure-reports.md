@@ -285,17 +285,18 @@ that outcome for `FailureReportCallout`.
   wrapp's log, which a detailed report carries, gets the log's last 20
   lines and the files in the game's folder with their sizes and when each
   changed: that folder outlives a rebuild, so a file in it the game can no
-  longer read (its autosave, loaded at every start) stops it starting
+  longer read (its settings file, loaded at every start) stops it starting
   however often the app is made again. When the log stops just after the
-  game began loading that autosave (`Attic.hia`) and the next line says it
-  failed (`HerEngineLog.unreadableAutosave`, with the lines from the
-  nancy-drew module's `clean-exit-log.yaml`), the wrapp sets the file aside
-  beside it as `Attic.hia (unreadable <time>)`, never deleting it, and
-  starts the game afresh, once (`--after-unreadable-autosave`): the game
-  gets past a missing autosave by itself. The `autosave` tag says what was
-  done, `set-aside` or `couldnt-move`. The report for such a run is sent,
-  or not, as the setting says, without asking, as the wrapp is restarting;
-  a second failure after the fresh start shows the error as any other.
+  game began loading that file (`Attic.hia`: its options and what every
+  saved game shares, not a saved game) and the next line says it failed
+  (`HerEngineLog.unreadableSettings`), the wrapp repairs it
+  ([wrapp-launch.md](wrapp-launch.md#the-games-settings-file)) and starts
+  the game afresh. The `settings_file` tag says what was done: `restored`
+  (the copy from the last clean quit put back), `reset` (no copy, or the
+  copy failed too: the game starts without one) or `couldnt-move`. The
+  report for such a run is sent, or not, as the setting says, without
+  asking, as the wrapp is restarting; a failure after a start without the
+  file shows the error as any other.
   `reportSteamFailure`
   reports Steam failing to start. The error window tracks the report through
   `InfoWindowController.showError(…, report:sending:)`.
