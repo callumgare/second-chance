@@ -246,7 +246,13 @@ The rules a host must keep, each learnt the hard way:
   pointer are scaled as in a scaled fullscreen. The program is never told:
   it keeps its own size, its top left where the window's is, and its
   limits aren't taken. The Way Things Work's 640x480 window, made for a
-  640x480 screen, was otherwise a small box on a big display.
+  640x480 screen, was otherwise a small box on a big display. Its dialogs
+  (owned windows) are shown at its scale, in a window or its Space, where
+  their place falls in its scaled picture, their pointer scaled too
+  (`WineProgramWindow.scaledOwner`); moved, the program is told where at
+  its own scale, and they're placed again only when the window's scale
+  changes, as macOS carries them along as it moves. Its Index, sized for
+  a 640x480 screen, was otherwise small over the game's picture.
 - A window in a scaled fullscreen (one the program doesn't let resize)
   keeps the Space's frame whatever frame the program gives it; the
   program's frame is only what's scaled, and the way out goes back to the

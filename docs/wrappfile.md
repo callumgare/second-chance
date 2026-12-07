@@ -489,8 +489,8 @@ app keeps no Wine.
   whenever the program's Wine can. Any other value is refused when planning.
 - **`--wine.resize=scale`** lets the person resize a window with a title
   bar the program won't let be resized, as most made for one screen size
-  won't: its picture is scaled to fit, kept to its shape, and the program,
-  never told, keeps drawing at its own size
+  won't: its picture is scaled to fit, kept to its shape, its dialogs
+  scaled with it, and the program, never told, keeps drawing at its own size
   ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)). Left out, such
   a window stays the program's size out of fullscreen. Any other value is
   refused when planning.

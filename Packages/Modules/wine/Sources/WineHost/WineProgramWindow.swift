@@ -26,7 +26,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The window that owns it (0: none), the driver's; followed while both
     /// are shown (`WineWindowHost.followOwner`).
     var ownerID: wmh_window_id = 0 {
-        didSet { updateFullScreenOffer() }
+        didSet {
+            updateFullScreenOffer()
+            followOwnerScale()
+        }
     }
     /// `WMH_WS_*`, as the driver last said.
     var state: UInt32 = 0 {
@@ -52,6 +55,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// The scale the person resized a window that `scalesFixedSize` to:
     /// its content is the program's frame times it.
     private var fixedScale: CGFloat = 1
+    /// The owner's scale a dialog over a scaled window was last placed at
+    /// (`scaledOwner`); 0 before it's placed.
+    private var placedAtOwnerScale: CGFloat = 0
     /// Leaving the Space into `scaledWindow`, decided as the move starts.
     private var leavingToScaledWindow = false
     /// Set while the host itself minimises or restores the window, so the
@@ -338,6 +344,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             host.windowLayoutChanged(self)
             return
         }
+        if scaledOwner != nil {
+            placeWithOwner()
+            return
+        }
         if scalesFixedSize, !styleMask.contains(.fullScreen) {
             placeScaled()
             return
@@ -399,6 +409,71 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// (an owned window), which stays as the program makes it.
     var scalesFixedSize: Bool {
         host.scalesFixedWindows && features & WMH_WF_TITLE_BAR != 0 && features & WMH_WF_RESIZABLE == 0 && ownerID == 0
+    }
+
+    /// A dialog (an owned window) over a window that `scalesFixedSize`: shown
+    /// at its owner's scale, where its place falls in the owner's scaled
+    /// picture, so it keeps its size beside the program's picture. The
+    /// program, never told, keeps its own size, and is told where the
+    /// person moves it at its own scale. The Way Things Work's Index,
+    /// sized for a 640x480 screen, was otherwise small over its picture.
+    var scaledOwner: WineProgramWindow? {
+        guard host.scalesFixedWindows, ownerID != 0, let owner = host.owner(of: self), owner !== self, owner.scalesFixedSize,
+              owner.scaledSource != nil else { return nil }
+        return owner
+    }
+
+    /// The program's top left of a window that `scalesFixedSize`, as it is
+    /// now, even before a move is sent: macOS moves a dialog with its owner,
+    /// and the dialog may hear of it first.
+    var programTopLeftNow: (x: Double, y: Double) {
+        guard scalesFixedSize, !styleMask.contains(.fullScreen), !scaledFullScreen else { return (driverFrame.x, driverFrame.y) }
+        let content = protocolContentFrame
+        return (content.x, content.y)
+    }
+
+    /// Places a dialog over a scaled window (`scaledOwner`) at its owner's
+    /// scale, where the program put it.
+    func placeWithOwner() {
+        guard let owner = scaledOwner, driverFrame.width > 0, driverFrame.height > 0 else { return }
+        let scale = max(owner.pictureLayer.affineTransform().a, 0.01)
+        placedAtOwnerScale = scale
+        let picture = owner.screenPoint(forProgramPoint: (owner.driverFrame.x, owner.driverFrame.y))
+        let ownerAt = owner.programTopLeftNow
+        let left = picture.x + (driverFrame.x - ownerAt.x) * scale
+        let top = picture.y - (driverFrame.y - ownerAt.y) * scale
+        let size = NSSize(width: driverFrame.width * scale, height: driverFrame.height * scale)
+        let wanted = frameRect(forContentRect: NSRect(x: left, y: top - size.height, width: size.width, height: size.height))
+        applyingDriverFrame = true
+        defer { applyingDriverFrame = false }
+        if frame != wanted { setFrame(wanted, display: false) }
+        layoutPicture()
+        host.windowLayoutChanged(self)
+    }
+
+    /// A dialog over a scaled window placed again once its owner's scale
+    /// changed (resized, or in or out of its Space), not as it only moves.
+    func followOwnerScale() {
+        guard let owner = scaledOwner else { return }
+        guard abs(owner.pictureLayer.affineTransform().a - placedAtOwnerScale) > 0.001 else { return }
+        placeWithOwner()
+    }
+
+    /// A dialog over a scaled window moved (by the person, or with its
+    /// owner): the program told where it is now, at its own scale.
+    private func movedWithOwner() {
+        guard !applyingDriverFrame, let owner = scaledOwner, driverFrame.width > 0 else { return }
+        let scale = max(owner.pictureLayer.affineTransform().a, 0.01)
+        let picture = owner.screenPoint(forProgramPoint: (owner.driverFrame.x, owner.driverFrame.y))
+        let ownerAt = owner.programTopLeftNow
+        let content = contentRect(forFrameRect: frame)
+        var moved = driverFrame
+        moved.x = (ownerAt.x + (content.minX - picture.x) / scale).rounded()
+        moved.y = (ownerAt.y + (picture.y - content.maxY) / scale).rounded()
+        guard !WineHostGeometry.same(moved, driverFrame) else { return }
+        driverFrame = moved
+        event(WMH_EV_WINDOW_FRAME_CHANGED, frame: moved)
+        host.windowLayoutChanged(self)
     }
 
     /// A window that `scalesFixedSize` placed as the program says, at the
@@ -483,6 +558,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // window had before, which, back from a scaled window, is that
         // window's, and Phantom of Venice, told it, drew in it.
         guard !styleMask.contains(.fullScreen), !scaledFullScreen, !scaledWindow, !leavingToScaledWindow else { return }
+        if scaledOwner != nil {
+            movedWithOwner()
+            return
+        }
         if scalesFixedSize {
             movedScaled()
             return
@@ -520,11 +599,16 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             logger.debug("[WineHost] \(connection.exeName) window \(id) picture during a Space change: content \(size), shown at \(at) (\(layers))")
         }
         guard !scaledFullScreen, !scaledWindow, !leavingToScaledWindow else { return }
+        if scaledOwner != nil {
+            movedWithOwner()
+            return
+        }
         if scalesFixedSize, !styleMask.contains(.fullScreen) {
             if !applyingDriverFrame, !changingSpace, driverFrame.width > 0 {
                 fixedScale = max(1, contentRect(forFrameRect: frame).width / driverFrame.width)
             }
             movedScaled()
+            host.windowLayoutChanged(self)   // its dialogs follow its scale
             return
         }
         if styleMask.contains(.fullScreen) {
@@ -553,6 +637,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // until it jumped to fill it.
         if scaledWindow || leavingToScaledWindow { return host.picture(of: self) }
         if scalesFixedSize, !scaledFullScreen { return driverFrame }
+        if scaledOwner != nil { return driverFrame }
         guard scaledFullScreen else { return nil }
         return keptThroughDisplayChange ? host.picture(of: self) ?? driverFrame : driverFrame
     }
@@ -700,7 +785,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// (WM_SIZING): Old Clock's cnc-ddraw keeps its window at least its
     /// game's size there, and let go below it, the window snapped back.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        guard resizeTold, inLiveResize, !changingSpace, !scaledWindow, !scaledFullScreen, !scalesFixedSize,
+        guard resizeTold, inLiveResize, !changingSpace, !scaledWindow, !scaledFullScreen, !scalesFixedSize, scaledOwner == nil,
               state & WMH_WS_MAXIMIZED == 0 else { return frameSize }
         let current = contentRect(forFrameRect: frame)
         let size = contentRect(forFrameRect: NSRect(origin: frame.origin, size: frameSize)).size
@@ -724,7 +809,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // until the pointer moved. Nor a scaled window's: its size is the
         // host's, and Phantom of Venice, told the frame the person dragged
         // it to, stopped covering the screen and minimised itself.
-        guard !changingSpace, !scaledWindow, !scaledFullScreen, !scalesFixedSize else { return }
+        guard !changingSpace, !scaledWindow, !scaledFullScreen, !scalesFixedSize, scaledOwner == nil else { return }
         resizeTold = true
         let start = convertPoint(fromScreen: NSEvent.mouseLocation)
         let bounds = contentView?.bounds ?? .zero
@@ -897,7 +982,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // Wine restores the window's rect from the minimised one's,
         // which has no title bar or borders, and this puts it right. Scaled
         // to the screen, its frame is still the program's own.
-        let frame = scaledFullScreen || scaledWindow || scalesFixedSize ? driverFrame : protocolContentFrame
+        let frame = scaledFullScreen || scaledWindow || scalesFixedSize || scaledOwner != nil ? driverFrame : protocolContentFrame
         driverFrame = frame
         let fullScreen = styleMask.contains(.fullScreen) && !scaledFullScreen
         event(WMH_EV_WINDOW_FRAME_CHANGED, frame: frame, flags: fullScreen ? WMH_FRAME_FULLSCREEN : 0)

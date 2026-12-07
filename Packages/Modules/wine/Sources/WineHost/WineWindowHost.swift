@@ -432,6 +432,11 @@ public final class WineWindowHost {
         return owner.frame.width * owner.frame.height <= window.frame.width * window.frame.height
     }
 
+    /// The window that owns `window`, if it's one the host shows.
+    func owner(of window: WineProgramWindow) -> WineProgramWindow? {
+        window.ownerID == 0 ? nil : programs[window.connection.port]?.windows[window.ownerID]
+    }
+
     /// The owner `isProgramsOwn` weighs, for the log.
     func ownerDescription(of window: WineProgramWindow) -> String {
         guard window.ownerID != 0 else { return "no owner" }
@@ -607,7 +612,7 @@ public final class WineWindowHost {
         case WMH_KIND_WINDOW_MIN_MAX:
             // A scaled window keeps the host's own (`enterScaledWindow`).
             // So does one scaled to the person's size (`scalesFixedSize`).
-            if let limits = message.read(wmh_window_min_max.self), !window.scaledWindow, !window.scalesFixedSize {
+            if let limits = message.read(wmh_window_min_max.self), !window.scaledWindow, !window.scalesFixedSize, window.scaledOwner == nil {
                 let range = "min \(limits.min_width)x\(limits.min_height), max \(limits.max_width)x\(limits.max_height)"
                 logger.debug("[WineHost] \(program.connection.exeName) window \(ref.window) limits: \(range)")
                 window.contentMinSize = NSSize(width: max(limits.min_width, window.learnedMinimum.width),
@@ -852,6 +857,10 @@ public final class WineWindowHost {
         updateSurfaceShown(window, program)
         for view in program.views.values where view.window == window.id { place(view, program) }
         CATransaction.commit()
+        // Dialogs over a scaled window keep its scale (`WineProgramWindow.scaledOwner`).
+        if window.scalesFixedSize {
+            for owned in program.windows.values where owned.ownerID == window.id { owned.followOwnerScale() }
+        }
     }
 
     /// A fullscreen window showing a view shows nothing of its GDI surface
