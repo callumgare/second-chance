@@ -409,12 +409,14 @@ final class WineRuntime: GameStarting {
     // MARK: - Starting the game
 
     /// What Wine runs to start the game: by name, from its own folder, as
-    /// games look for their files beside them.
+    /// games look for their files beside them, with the `LAUNCH`'s arguments
+    /// after it (otvdm's is the Win16 program it runs).
     nonisolated static func launchInfo(_ config: GameConfig) -> GameLaunchInfo {
         let gameExeUnixPath = WrappLayout.onDriveC(config.gameExePath, in: config.wine.driveC).path
         let gameExeName = (gameExeUnixPath as NSString).lastPathComponent
         let gameExeDir = (gameExeUnixPath as NSString).deletingLastPathComponent
-        let command = WineCommand.start(gameExeName, unixPath: false, in: URL(fileURLWithPath: gameExeDir))
+        let command = WineCommand.start(gameExeName, config.launch.arguments, unixPath: false,
+                                        in: URL(fileURLWithPath: gameExeDir))
         return GameLaunchInfo(
             executable: command.executable(in: config.wine).path,
             arguments: command.processArguments,
