@@ -276,7 +276,17 @@ that outcome for `FailureReportCallout`.
   The bus's `.failed` event isn't reported: it fires for the same failure.
   Cancelling reports nothing.
 - **Game runs.** `GameLauncher.handleGameTermination` reports a run that
-  ended badly, the same runs that log a failure summary. `reportSteamFailure`
+  ended badly, the same runs that log a failure summary. For a game that
+  keeps Her's engine log (`Debug.LOG`, in its folder in Documents), the
+  `game_log` tag says what it shows of the run (`HerEngineLog.account`):
+  `stopped` (this launch wrote it but stopped before the game's cleanup
+  finished), `good-exit`, or `earlier` (only an earlier launch's: this one
+  ended before the game began it, so Wine, a DLL or the exe itself). The
+  wrapp's log, which a detailed report carries, gets the log's last 20
+  lines and the files in the game's folder with their sizes and when each
+  changed: that folder outlives a rebuild, so a file in it the game can no
+  longer read (its autosave, loaded at every start) stops it starting
+  however often the app is made again. `reportSteamFailure`
   reports Steam failing to start. The error window tracks the report through
   `InfoWindowController.showError(…, report:sending:)`.
 - **Launches given up on.** A launch that seems stuck never exits to be

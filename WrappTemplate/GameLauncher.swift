@@ -354,7 +354,7 @@ class GameLauncher {
             let logName = cleanExitLog.lastPathComponent
             logger.notice("■ Game exited \(exitCode) after \(ran), a clean quit: its \(logName) reports a good exit, and this engine's exit code means nothing")
         } else if let exitCode, exitCode != 0 {
-            logger.error("■ Game exited \(exitCode) after \(ran)\(window) — a crash or an error on the way out")
+            logger.error("■ Game exited \(exitCode) after \(ran)\(window) \(GameQuitCheck.badExitMarker)")
         } else if exitCode != nil {
             logger.notice("■ Game exited 0 after \(ran)")
         } else {
@@ -373,6 +373,8 @@ class GameLauncher {
         let endedBadly = !gameStarted || signal != nil || ((exitCode ?? 0) != 0 && cleanExitLog == nil)
             || diagnostics?.hasSeenWindow == false || unexpectedQuit != nil
         if endedBadly {
+            let gameLog = HerEngineLog.account(inDocuments: documentsDirectory, since: launchedAt)
+            if let gameLog { logGameLog(gameLog) }
             var files: [(String, String)] = []
             if let bundle = diagnostics?.lastBundle {
                 files.append(("Diagnostics", bundle.path))
@@ -381,6 +383,7 @@ class GameLauncher {
             let kind = failureKind(exitCode: exitCode, signal: signal)
             recordLaunch(outcome: kind)
             var tags = failureTags(exitCode: exitCode, signal: signal)
+            if let gameLog { tags["game_log"] = gameLog.state.rawValue }
             // A game that ended while frozen (Force Quit of the game itself).
             if let frozenFor = frozenAtEnd { tags["frozen_for"] = Self.frozenForTag(frozenFor) }
             report(FailureReport(
@@ -398,6 +401,28 @@ class GameLauncher {
 
         logger.notice("[Game Launcher] Game has terminated, returning control to app lifecycle manager")
         return endedBadly
+    }
+
+    /// Log what the game's own log says of a run that ended badly, and what
+    /// its folder in Documents holds, which a rebuild keeps: a detailed
+    /// report carries both (SECOND-CHANCE-J: a game that stopped starting
+    /// after half an hour's play, and again after its app was made afresh).
+    private func logGameLog(_ account: HerEngineLog.Account) {
+        let name = account.log.lastPathComponent
+        let state = switch account.state {
+        case .goodExit: "written by this launch, ending in the game's good exit"
+        case .stopped: "written by this launch, stopping before the game finished its cleanup"
+        case .earlier: "left by an earlier launch: this one ended before the game began it"
+        }
+        logger.error("[Game Log] \(name): \(state). Its last lines:")
+        for line in account.tail {
+            logger.error("    \(line)")
+        }
+        let iso = ISO8601DateFormatter()
+        let files = account.files.map { file in
+            "\(file.name) (\(file.size) bytes, \(file.modified.map(iso.string(from:)) ?? "?"))"
+        }
+        logger.error("[Game Log] In the game's folder in Documents: \(files.joined(separator: ", "))")
     }
 
     /// The person gave up on a launch that seemed stuck (the info window's
