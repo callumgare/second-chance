@@ -19,7 +19,7 @@ struct GameQuitCheckTests {
     private func started(_ graphicsAPI: GameGraphicsAPI = .direct3D, throughSteam: Bool = false) -> GameQuitCheck {
         let check = GameQuitCheck(graphicsAPI: graphicsAPI, throughSteam: throughSteam)
         check.observe(line: armed, at: start)
-        check.windowDidAppear()
+        check.windowDidAppear(at: start)
         return check
     }
 
@@ -64,9 +64,11 @@ struct GameQuitCheckTests {
         #expect(check.failure(exitedAt: start + 60) == nil)
     }
 
+    private let missingDLL = "0124:err:module:import_dll Library Ndui.dll (which is needed by L\"Game.exe\") not found"
+
     @Test("Quitting just after a Wine error is a failure; long after, it isn't")
     func quitAfterWineError() throws {
-        let error = "0124:err:module:import_dll Library Ndui.dll (which is needed by L\"Game.exe\") not found"
+        let error = missingDLL
         let check = started(.directDraw)
         check.observe(line: error, at: start + 10)
         let failure = try #require(check.failure(exitedAt: start + 10.5))
@@ -94,12 +96,49 @@ struct GameQuitCheckTests {
         let check = started()
         check.observe(line: firstFrame, at: start + 1)
         check.observe(line: drawError, at: start + 1)
-        check.observe(line: refusedMode, at: start + 59.5)
+        check.observe(line: missingDLL, at: start + 59.5)
         for frame in 0..<200 {
             check.observe(line: drawError, at: start + 59.5 + Double(frame) * 0.002)
         }
         let failure = try #require(check.failure(exitedAt: start + 60))
         #expect(failure.summary == "it quit 0.5 s after Wine reported an error")
+    }
+
+    // White Wolf through Steam, quit from its own menu after a minute
+    // (1.1.0 wrapp on Wine 10, SECOND-CHANCE-J, 2026-11-28): putting its
+    // mode back was refused 33 ms before it exited.
+    @Test("A display mode refused as a settled game quits is it putting the mode back, not why it quit")
+    func modeRestoredAtQuit() {
+        let check = started()
+        check.observe(line: firstFrame, at: start + 2)
+        check.observe(line: "04c0:err:d3d:wined3d_swapchain_resize_buffers Something's still holding back buffer 0 (031EC508).", at: start + 40.2)
+        check.observe(line: #"04c0:err:system:NtUserChangeDisplaySettings Changing L"\\\\.\\DISPLAY1" display settings returned -2."#, at: start + 72.858)
+        #expect(check.failure(exitedAt: start + 72.891) == nil)
+    }
+
+    @Test("A display mode refused while the game starts still explains its quit, frames or not")
+    func modeRefusedAtStart() throws {
+        let direct3D = started()
+        direct3D.observe(line: firstFrame, at: start + 1)
+        direct3D.observe(line: refusedMode, at: start + 2)
+        let failure = try #require(direct3D.failure(exitedAt: start + 2.8))
+        #expect(failure.explanation.contains("screen setting this Mac doesn't have"))
+        // A cnc-ddraw game reports no frames: its window is when it showed.
+        let ddraw = started(.directDraw)
+        ddraw.observe(line: refusedMode, at: start + GameQuitCheck.settledAfter - 1)
+        #expect(ddraw.failure(exitedAt: start + GameQuitCheck.settledAfter - 0.5) != nil)
+        let settled = started(.directDraw)
+        settled.observe(line: refusedMode, at: start + GameQuitCheck.settledAfter + 1)
+        #expect(settled.failure(exitedAt: start + GameQuitCheck.settledAfter + 1.5) == nil)
+    }
+
+    @Test("A crash at quit isn't explained by the mode put back with it")
+    func crashWithModeRestore() throws {
+        let check = started(.directDraw)
+        check.observe(line: "wine: Unhandled page fault on read access to 00000000 at address 0045A1B2 (thread 0024), starting debugger...", at: start + 100)
+        check.observe(line: refusedMode, at: start + 101)
+        let failure = try #require(check.failure(exitedAt: start + 102))
+        #expect(failure.explanation == "Something went wrong inside the game, and it had to close.")
     }
 
     @Test("An error that started less than recurringLead before the exit, and seldom, still counts")

@@ -933,7 +933,13 @@ failure if nothing asked the game to quit and the game:
   of one, and a test reaching the menu quit 9 s after that frame. Errors count as the
   same with the thread that logged them and any address taken out
   (`GameQuitCheck.kind(of:)`), and the check keeps when it first and last saw
-  each, so an error logged every frame doesn't crowd out a new one;
+  each, so an error logged every frame doesn't crowd out a new one. A display
+  mode Wine refused (`NtUserChangeDisplaySettings … DISPLAY1 … returned -2`)
+  counts only up to 30 s after the game first showed, its first frame or,
+  where frames aren't reported, its window (`settledAfter`): a game switches
+  mode as it starts, and puts the Mac's mode back as it quits. White Wolf's
+  1.1.0 wrapps, on Wine 10, had that put-back refused at every quit from its
+  menu, and each was reported as the game failing;
 - quit within 30 s of an exception nothing handled (`Unhandled page fault`,
   `Unhandled exception`). The prefix has no Wine crash dialog (the wine
   module's `nocrashdialog`, in `functions/prefix-settings`), so a crashed

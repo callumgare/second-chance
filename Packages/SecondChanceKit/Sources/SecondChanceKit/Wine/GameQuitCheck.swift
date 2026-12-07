@@ -26,6 +26,10 @@
 //  - quit within `crashWindow` of an exception nothing handled: with no crash
 //    dialog, the program ends once winedbg has written its backtrace.
 //
+//  A display mode Wine refused counts only while the game is starting, up to
+//  `settledAfter` past its first frame or window: later, it is the game
+//  putting the Mac's mode back as it quits.
+//
 //  See docs/wine-in-process-helpers.md#quit-watch.
 
 import Foundation
@@ -76,6 +80,15 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     /// its backtrace to the log: seconds, longer on a loaded Mac.
     static let crashWindow: TimeInterval = 30
 
+    /// How long after a game first showed (its first frame, or its window
+    /// where frames aren't reported) a display mode Wine refused still
+    /// explains a quit. A game switches mode as it starts, and White Wolf
+    /// quit 2 s after its window when its mode was refused. As it quits, a
+    /// game puts the mode back: White Wolf's 1.1.0 wrapps, on Wine 10, had
+    /// that refused at every quit from its menu (1 to 135 min in), which
+    /// read as the game failing.
+    static let settledAfter: TimeInterval = 30
+
     // `routineErrors`, `routineSteamErrors` and `routineBigFishErrors`, the
     // Wine errors healthy launches log that say nothing about why a game
     // quit, are the wine, steam and big-fish modules' data
@@ -89,6 +102,8 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     private var windowAppeared = false
     private var quitWatchArmed = false
     private var drewFrame = false
+    /// When the game first showed: its first frame, or its window.
+    private var shownAt: Date?
     private var quitRequest: String?
     private var lastMessageBox: String?
     /// Enough to explain an exit; a game logging errors all along doesn't grow it.
@@ -120,7 +135,10 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
             guard report.helper == .quitWatch else { return }
             state.withLock {
                 if report.message.hasPrefix("armed") { quitWatchArmed = true }
-                if report.message.hasPrefix("first frame") { drewFrame = true }
+                if report.message.hasPrefix("first frame") {
+                    drewFrame = true
+                    shownAt = min(shownAt ?? time, time)
+                }
                 if report.message.hasPrefix("quit requested") { quitRequest = quitRequest ?? "the game was asked to quit" }
             }
             return
@@ -145,8 +163,11 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
         }
     }
 
-    public func windowDidAppear() {
-        state.withLock { windowAppeared = true }
+    public func windowDidAppear(at time: Date = Date()) {
+        state.withLock {
+            windowAppeared = true
+            shownAt = min(shownAt ?? time, time)
+        }
     }
 
     /// Something outside the game asked it to quit, so its exit is no failure.
@@ -166,7 +187,9 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
         state.withLock {
             guard quitRequest == nil else { return nil }
             let lines = errors.map(\.line)
-            let cause = lines.reversed().lazy.compactMap(Self.knownCause).first
+            let cause = errors.reversed().lazy
+                .filter { !self.isModeRestore($0.line, at: $0.at) }
+                .compactMap { Self.knownCause(of: $0.line) }.first
             let summary: String
             let situation: String
             // A frame on screen means a window too, should the wrapp have
@@ -197,14 +220,29 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     /// than `recurringLead` before it and not logged `floodCount` times
     /// before the `errorWindow`. Called holding `state`.
     private func lastTellingError(before exitTime: Date) -> Date? {
-        errorKinds.values
-            .filter { kind in
+        errorKinds
+            .filter { text, kind in
                 let flooded = kind.flooded.map { exitTime.timeIntervalSince($0) > Self.errorWindow } ?? false
                 return exitTime.timeIntervalSince(kind.last) <= Self.errorWindow
                     && exitTime.timeIntervalSince(kind.first) < Self.recurringLead && !flooded
+                    && !isModeRestore(text, at: kind.last)
             }
-            .map(\.last)
+            .map(\.value.last)
             .max()
+    }
+
+    /// Whether `line`, logged at `time`, is Wine refusing a display mode
+    /// once the game had settled: the game putting the mode back as it
+    /// quits, which says nothing about why (`settledAfter`). Called holding
+    /// `state`.
+    private func isModeRestore(_ line: String, at time: Date) -> Bool {
+        guard Self.isModeRefusal(line), let shownAt else { return false }
+        return time.timeIntervalSince(shownAt) > Self.settledAfter
+    }
+
+    /// Whether a line is Wine refusing a display's mode.
+    static func isModeRefusal(_ line: String) -> Bool {
+        line.contains("NtUserChangeDisplaySettings") && line.contains("DISPLAY")
     }
 
     /// An error's text without what changes between two of the same: the
@@ -230,7 +268,7 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     /// What a Wine error means for the player, for the errors known to end a
     /// game; nil for the rest.
     static func knownCause(of line: String) -> String? {
-        if line.contains("NtUserChangeDisplaySettings"), line.contains("DISPLAY") {
+        if isModeRefusal(line) {
             return String(localized: "The game asked for a screen setting this Mac doesn't have, and quit when it couldn't have it.")
         }
         if isCrash(line) {
