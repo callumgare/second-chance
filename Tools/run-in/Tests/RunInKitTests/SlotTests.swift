@@ -95,6 +95,29 @@ struct SlotTests {
         #expect(carry.carried.map(\.remote) == ["/Users/slot-1/run-in-bundles/bundle"])
     }
 
+    @Test("A carried bundle keeps its folders, reached through a link as a worktree's .local is")
+    func bundleFolders() throws {
+        let fm = FileManager.default
+        let scratch = fm.temporaryDirectory.appendingPathComponent("run-in-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: scratch) }
+        let real = scratch.appendingPathComponent("main/.local/port/bundle")
+        try fm.createDirectory(at: real.appendingPathComponent("assets/sub"), withIntermediateDirectories: true)
+        for file in ["Wrappfile", "assets/a.pl", "assets/sub/b.ini"] {
+            try Data().write(to: real.appendingPathComponent(file))
+        }
+        let worktree = scratch.appendingPathComponent("worktree")
+        try fm.createDirectory(at: worktree, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: worktree.appendingPathComponent(".local"),
+                                  withDestinationURL: scratch.appendingPathComponent("main/.local"))
+        for local in [real, worktree.appendingPathComponent(".local/port/bundle")] {
+            let folders = BundleCarry.filesByFolder(local, base: "run-in-bundles/bundle")
+                .mapValues { $0.map { ($0 as NSString).lastPathComponent }.sorted() }
+            #expect(folders == ["run-in-bundles/bundle": ["Wrappfile"],
+                                "run-in-bundles/bundle/assets": ["a.pl"],
+                                "run-in-bundles/bundle/assets/sub": ["b.ini"]])
+        }
+    }
+
     @Test("Bare run-in, and its options, go to slot")
     func defaultsToSlot() throws {
         let bare = try #require(try RunIn.parseAsRoot(["--purpose", "x", "--", "test", "integration"]) as? SlotCommand)

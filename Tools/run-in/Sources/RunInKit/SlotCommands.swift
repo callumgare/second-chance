@@ -132,17 +132,28 @@ enum BundleCarry {
             throw RunInError("--bundle \(local.path) isn't a folder.")
         }
         let base = String(remote.dropFirst(slotHome.count + 1))
-        var byFolder: [String: [String]] = [:]
-        let walker = fm.enumerator(at: local, includingPropertiesForKeys: [.isRegularFileKey])
-        while let file = walker?.nextObject() as? URL {
-            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
-            let relative = String(file.deletingLastPathComponent().standardizedFileURL.path.dropFirst(local.path.count))
-            byFolder[base + relative, default: []].append(file.path)
-        }
-        for (folder, files) in byFolder.sorted(by: { $0.key < $1.key }) {
+        for (folder, files) in filesByFolder(local, base: base).sorted(by: { $0.key < $1.key }) {
             let status = try slots.foreground(["put", slot] + files + ["--to", folder])
             guard status == 0 else { throw RunInError("Couldn't put \(local.lastPathComponent)'s files in \(slot).") }
         }
+    }
+
+    /// A bundle's files, by the folder each goes to under `base`. The folder
+    /// is walked with its links resolved first: a worktree's `.local` is a
+    /// link to the main checkout's, and the walk hands back each file's
+    /// resolved path, which an unresolved prefix doesn't match, so every file
+    /// went to the top folder.
+    static func filesByFolder(_ local: URL, base: String) -> [String: [String]] {
+        let root = local.resolvingSymlinksInPath().standardizedFileURL
+        var byFolder: [String: [String]] = [:]
+        let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey])
+        while let file = walker?.nextObject() as? URL {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            let folder = file.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+            let relative = folder == root.path ? "" : String(folder.dropFirst(root.path.count))
+            byFolder[base + relative, default: []].append(file.path)
+        }
+        return byFolder
     }
 }
 
