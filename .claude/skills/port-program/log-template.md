@@ -84,6 +84,15 @@ should look like. Sources linked.
 
 - <date> <type>: <one line> → `notes/<file>.md`
 
+## Sessions and tokens
+
+Each session that worked on the port, its subagents and their tokens.
+`scripts/port-record.py usage <workspace>` writes the table between the
+markers. Don't edit it by hand: rerun the script.
+
+<!-- port-record:sessions:start -->
+<!-- port-record:sessions:end -->
+
 ## Looking: what it cost
 
 Pictures read (how many, roughly what size); what light tools answered instead; any

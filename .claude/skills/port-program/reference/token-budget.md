@@ -124,6 +124,10 @@ Each porting log notes:
 - what the light tools answered instead;
 - where a light answer misled you, and what looking would have saved.
 
+The tokens themselves, per session and per subagent, are in `port.json`,
+written by `scripts/port-record.py usage`. Compare ports from that file,
+not from estimates.
+
 That's how this file's advice, and the tools, improve.
 
 ## The rules in short

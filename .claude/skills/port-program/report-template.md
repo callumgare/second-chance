@@ -40,7 +40,8 @@ and its tools, a module or engine, the program bundles' format, this skill or it
 entry each:
 
 - **The problem:** what happened, and where (the log's attempt, a quote of the error).
-- **What it cost:** time, tokens, wrong turns, a workaround that's still in place.
+- **What it cost:** time, tokens (from `port.json`: in total and less cache reads, and the subagents' share), wrong
+  turns, a workaround that's still in place.
 - **The suggestion:** the change you'd make, and where (a file, a command, a section of the skill), and whether
   you made it (with its commit) or it's for someone to decide.
 

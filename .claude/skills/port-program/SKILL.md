@@ -163,6 +163,23 @@ log as they happen (a "Found:" line is enough), and anything that cost time
 and could be avoided next time under "Could be better", so the report needn't
 be reconstructed from memory.
 
+Beside it, `port.json` is the port's record for scripts to read: each
+session that worked on it (its display name and id), the subagents each
+started, and the tokens of each by model, plus facts you set (`rung`,
+`status`, `bundle`). Don't write it by hand. Use the script:
+
+```sh
+python3 -I .claude/skills/port-program/scripts/port-record.py usage <workspace>   # this session, from its transcript
+python3 -I .claude/skills/port-program/scripts/port-record.py set <workspace> rung=3 status=working
+```
+
+`usage` also rewrites the log's "Sessions and tokens" table. Run it at
+intake, whenever a subagent comes back, when the rung changes, and before
+the report. Each run also refreshes every session the record already
+lists, so a session that stopped without a last run is still counted.
+Keep `rung` and `status` (`working`, `stuck`, `waiting`, `done` or
+`abandoned`) the same as the log's.
+
 ## Subagents
 
 Self-contained work goes to a subagent, briefed with the porting log: a
@@ -185,7 +202,10 @@ anything else.
 Make the workspace, `.local/porting/<namespace>-<name>/`, with `inputs/`
 (each input in its own folder), `extracted/` and `log.md`. Pick the
 namespace as `Bundles/` does: who the program comes from, or `freeware/`
-for programs given away.
+for programs given away. Then record the session:
+`port-record.py usage <workspace>`, and `port-record.py set <workspace>
+program="<title>" rung=0 status=working`
+([the porting log](#the-porting-log)).
 
 **Start the research now, in a subagent.** As soon as you know what the
 program is, brief a `porting-researcher` with step 3's lookups (CrossOver,
@@ -473,6 +493,10 @@ never minor. This ends the port only if no other route is left to try.
 Only when the port is finished ([Keep going until it's
 done](#keep-going-until-its-done)):
 
+- **Record the final state**: `port-record.py set <workspace> rung=<N>
+  status=done` (or `stuck` or `abandoned`, with `bundle=<id>` if one was
+  committed), then `port-record.py usage <workspace>`. Take the report's
+  token figures from that.
 - **Write the report** to `.local/porting/<namespace>-<name>/report.md`
   from the log, before you tell the user anything, following
   [report-template.md](report-template.md): what was *found out*, for
