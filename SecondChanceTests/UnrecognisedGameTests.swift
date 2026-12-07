@@ -26,6 +26,13 @@ struct UnrecognisedGameTests {
         }
     }
 
+    @Test("A near miss shows the person the game's title, not its bundle id")
+    func nearMissTitle() {
+        #expect(WrappBuildInput.nearTitle("nancy-drew/blue-moon") == GameInfoProvider.shared.gameInfo(for: "blue-moon").title)
+        #expect(WrappBuildInput.nearTitle("nancy-drew/not-a-game") == nil)
+        #expect(WrappBuildInput.nearTitle(nil) == nil)
+    }
+
     @Test("Its message is plain, and doesn't read as Second Chance's own fault")
     func plainMessage() {
         for source in [WrappSource.disk, .herDownload] {

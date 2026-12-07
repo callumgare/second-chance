@@ -259,6 +259,9 @@ struct ReportPreviewView: View {
                 }
                 .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
             }
+            .onAppear {
+                if selectedFile == nil { selectedFile = preview.openFile }
+            }
         }
     }
 
@@ -367,9 +370,9 @@ public enum ReportPreviewSample {
             .init(label: "Where it happened", value: "Second Chance"),
             .init(label: "Installation ID", value: "A random number for this copy of Second Chance, not linked to you"),
             .init(label: "What it is", value: "A description of a disc or download Second Chance doesn't recognise"),
-            .init(label: "Installed from", value: "disk"),
-            .init(label: "Looks a little like", value: "nancy-drew/blue-moon"),
-            .init(label: "Why it looks like it", value: "title-words"),
+            .init(label: "Chosen", value: "A disc"),
+            .init(label: "Looks a little like", value: "Last Train to Blue Moon Canyon"),
+            .init(label: "Why it looks like it", value: "Its name shares words with that game's title"),
         ],
         files: [
             .init(id: "summary.txt", content: .text("""
@@ -413,7 +416,8 @@ public enum ReportPreviewSample {
                 00000010: b800 0000 0000 0000 4000 0000 0000 0000  ........@.......
                 """)),
             .init(id: "log.txt", content: .text("")),
-        ]
+        ],
+        openFile: "summary.txt"
     )
 
     private static let sample = ReportPreview(

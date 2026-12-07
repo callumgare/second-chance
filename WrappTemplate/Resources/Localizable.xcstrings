@@ -70,6 +70,12 @@
     "A detailed report sends this, and the files listed beside it:" : {
 
     },
+    "A disc" : {
+
+    },
+    "A download from Her Interactive" : {
+
+    },
     "A previous copy of the game is still running…" : {
 
     },
@@ -101,6 +107,9 @@
 
     },
     "Caused by" : {
+
+    },
+    "Chosen" : {
 
     },
     "Close" : {
@@ -232,6 +241,12 @@
     "It's still trying. If it doesn't get going, you'll be able to sign in to Steam again from scratch." : {
 
     },
+    "Its name mentions the series, but no game in it" : {
+
+    },
+    "Its name shares words with that game's title" : {
+
+    },
     "Keep Waiting" : {
 
     },
@@ -284,6 +299,9 @@
 
     },
     "OK" : {
+
+    },
+    "One of its files has that game's name, but different contents" : {
 
     },
     "Only one game can use Steam at a time." : {

@@ -30,13 +30,18 @@ nonisolated public struct UnrecognisedProgram: Sendable {
     public var nearMiss: String?
     /// The near miss's tags (`near_miss`, `near_bundle`, `near_series`).
     public var tags: [String: String]
+    /// The near miss's title, for the person to read ("Last Train to Blue
+    /// Moon Canyon"), or nil.
+    public var nearTitle: String?
 
-    public init(root: URL, source: String, signals: [String], nearMiss: String?, tags: [String: String] = [:]) {
+    public init(root: URL, source: String, signals: [String], nearMiss: String?, tags: [String: String] = [:],
+                nearTitle: String? = nil) {
         self.root = root
         self.source = source
         self.signals = signals
         self.nearMiss = nearMiss
         self.tags = tags
+        self.nearTitle = nearTitle
     }
 }
 
@@ -76,7 +81,8 @@ nonisolated public enum ProgramSampleReport {
     /// would be sent. Reads the disc: call it off the main actor.
     static func preview(_ program: UnrecognisedProgram, tags: [String: String]) async -> ReportPreview {
         let redactor = ReportRedactor.current
-        var preview = ReportPreview.sample(tags: tags, redactor: redactor)
+        var preview = ReportPreview.sample(tags: tags, nearTitle: program.nearTitle, redactor: redactor)
+        preview.openFile = ProgramSample.summaryFileName
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("second-chance-sample-\(UUID().uuidString)", isDirectory: true)
         preview.directory = directory

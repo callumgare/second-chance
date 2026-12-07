@@ -37,6 +37,9 @@ nonisolated struct ReportPreview: Sendable {
     var files: [File] = []
     /// Where the files were put together; removed when the preview closes.
     var directory: URL?
+    /// The file shown first, in place of the details: a sample's summary,
+    /// which is what it says of the disc.
+    var openFile: String?
 
     func removeFiles() {
         guard let directory else { return }
@@ -153,12 +156,45 @@ nonisolated struct ReportPreview: Sendable {
     /// A sample of a disc or download nothing recognised
     /// (`ProgramSampleReport`): what every report says of the Mac, what it
     /// is, its tags; the files are added once they are put together.
-    static func sample(tags: [String: String], redactor: ReportRedactor) -> ReportPreview {
+    static func sample(tags: [String: String], nearTitle: String?, redactor: ReportRedactor) -> ReportPreview {
         var fields = common(process: .app)
         fields.append(Field(label: String(localized: "What it is"),
                             value: String(localized: "A description of a disc or download Second Chance doesn't recognise")))
-        fields += tagFields(tags.filter { $0.key != "report_kind" }, redactor: redactor)
+        // The near miss in words: its title, and why, rather than the ids
+        // and reasons the tags carry for us.
+        var shown = tags.filter { !["report_kind", "near_bundle", "near_series", "near_miss"].contains($0.key) }
+        if let source = shown.removeValue(forKey: "source") {
+            fields.append(Field(label: String(localized: "Chosen"), value: sourceWords(source)))
+        }
+        if let nearTitle {
+            fields.append(Field(label: String(localized: "Looks a little like"), value: nearTitle))
+        } else if let series = tags["near_series"] {
+            fields.append(Field(label: String(localized: "Looks like a game in"), value: redactor.redact(series)))
+        }
+        if let reason = tags["near_miss"] {
+            fields.append(Field(label: String(localized: "Why it looks like it"), value: nearMissWords(reason)))
+        }
+        fields += tagFields(shown, redactor: redactor)
         return ReportPreview(fields: fields)
+    }
+
+    /// `WrappSource`'s raw values, in words.
+    static func sourceWords(_ source: String) -> String {
+        switch source {
+        case "disk": String(localized: "A disc")
+        case "her-download": String(localized: "A download from Her Interactive")
+        default: source
+        }
+    }
+
+    /// `NearMiss.Reason`'s raw values, in words.
+    static func nearMissWords(_ reason: String) -> String {
+        switch reason {
+        case "title-words": String(localized: "Its name shares words with that game's title")
+        case "series": String(localized: "Its name mentions the series, but no game in it")
+        case "file-hash": String(localized: "One of its files has that game's name, but different contents")
+        default: reason
+        }
     }
 
     private static func workDirectory() -> URL {

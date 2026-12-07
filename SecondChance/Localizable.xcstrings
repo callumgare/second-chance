@@ -165,6 +165,12 @@
     "A detailed report sends this, and the files listed beside it:" : {
 
     },
+    "A disc" : {
+
+    },
+    "A download from Her Interactive" : {
+
+    },
     "A fix for the game couldn't be added" : {
 
     },
@@ -286,6 +292,9 @@
 
     },
     "Choose where to save the game's app to keep it. Starting over throws away the game that was just installed." : {
+
+    },
+    "Chosen" : {
 
     },
     "Close" : {
@@ -565,6 +574,12 @@
     "Its makers let anyone share it for free, as long as it isn't changed. The rest of the game was sold separately. Second Chance will download the free part, from the Internet Archive if the makers' website no longer has it, and check it's the genuine, unchanged file." : {
 
     },
+    "Its name mentions the series, but no game in it" : {
+
+    },
+    "Its name shares words with that game's title" : {
+
+    },
     "Keep Installing" : {
 
     },
@@ -644,6 +659,9 @@
 
     },
     "OK" : {
+
+    },
+    "One of its files has that game's name, but different contents" : {
 
     },
     "Only one game can use Steam at a time." : {

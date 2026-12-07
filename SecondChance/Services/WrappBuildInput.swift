@@ -776,12 +776,21 @@ class WrappBuildInput {
                 logger.notice("Unrecognised \(source.rawValue): showing what a description of it would send")
                 sent = await ProgramSampleReport.offer(UnrecognisedProgram(
                     root: root, source: source.rawValue, signals: detected?.signals ?? [],
-                    nearMiss: detected?.nearMiss, tags: detected?.tags ?? [:]))
+                    nearMiss: detected?.nearMiss, tags: detected?.tags ?? [:],
+                    nearTitle: Self.nearTitle(detected?.tags["near_bundle"])))
             default:
                 logger.notice("Unrecognised \(source.rawValue): cancelled")
                 throw cancelledBeforeStart()
             }
         }
+    }
+
+    /// A near miss's bundle id (`nancy-drew/blue-moon`) as its title, for the
+    /// person to read; nil when it isn't a game the catalog knows.
+    nonisolated static func nearTitle(_ bundleID: String?) -> String? {
+        guard let slug = bundleID?.split(separator: "/").last.map(String.init) else { return nil }
+        let game = GameInfoProvider.shared.gameInfo(for: slug)
+        return game.id == GameInfo.unknownGame.id ? nil : game.title
     }
 
     /// The question about a disc or download nothing recognises: Send a
