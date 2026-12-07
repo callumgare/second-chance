@@ -244,8 +244,10 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                 }
                 await bus.publishWrappBuild(.gameDetected(gameInfo))
                 try await input.onGameDetected(gameInfo)
-                // The image itself too, for an emulator whose CD is an image.
-                return (disk1Root, disk1Mounted == nil ? nil : disk1, gameInfo, installerName)
+                // The image itself too, for an emulator whose CD is an image:
+                // the ISO a raw image was converted to, which it can read.
+                let disk1Image = disk1Mounted == nil ? nil : await isoMounter.imageFile(for: disk1)
+                return (disk1Root, disk1Image, gameInfo, installerName)
             }
         } catch {
             await isoMounter.unmountAll()
@@ -265,6 +267,10 @@ final class DiskWrappBuilder: WrappBuildStrategy {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: disk.path, isDirectory: &isDirectory),
               !isDirectory.boolValue else { return nil }
+        // A raw CD image is copied out to an ISO first, which takes a while.
+        if await Blocking.run({ ISOMounter.needsConverting(disk) }) {
+            await bus.publishWrappBuild(.progress(.detectingGame(substep: String(localized: "Reading the copy of the game disc"))))
+        }
         return try await isoMounter.mount(disk)
     }
 }

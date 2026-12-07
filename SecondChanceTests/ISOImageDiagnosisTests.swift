@@ -56,7 +56,7 @@ struct ISOImageDiagnosisTests {
         let url = try write(isoHeader(blocks: 20, length: 20 * 2048))
         defer { try? FileManager.default.removeItem(at: url) }
         let diagnosis = ISOMounter.diagnoseImage(at: url)
-        #expect(diagnosis.problem == .wontOpen)
+        #expect(diagnosis.problem == .wontOpen(.init()))
         #expect(diagnosis.description.contains("ISO 9660 image"))
     }
 

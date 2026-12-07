@@ -683,6 +683,9 @@
     "Quitting %@…" : {
 
     },
+    "Reading the copy of the game disc" : {
+
+    },
     "Replace" : {
 
     },
@@ -971,6 +974,9 @@
     "Thanks — your comment was sent with it." : {
 
     },
+    "That copy of the disc starts with music rather than the game's files, so Second Chance can't open it. Choose the game's disc instead." : {
+
+    },
     "That file is a copy of a game disc in a form a Mac can't open. Choose the game's disc instead." : {
 
     },
@@ -990,6 +996,9 @@
 
     },
     "The file could not be read as a text log file." : {
+
+    },
+    "The file that goes with that .cue file isn't in the same folder. Put the two together, then try again." : {
 
     },
     "The game asked for a screen setting this Mac doesn't have, and quit when it couldn't have it." : {

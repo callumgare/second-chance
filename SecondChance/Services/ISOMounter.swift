@@ -21,12 +21,14 @@ actor MountedISOTracker {
         let device: String?
         /// The shadow file that made it a copy of its own (`ISOMounter.mount`).
         let shadow: URL
+        /// The ISO a raw CD image was converted to, which is what's attached.
+        let converted: URL?
     }
 
     private var mounts: [URL: Mount] = [:]
 
-    func insert(_ mountPoint: URL, image: URL, device: String? = nil, shadow: URL) {
-        mounts[mountPoint] = Mount(image: image, device: device, shadow: shadow)
+    func insert(_ mountPoint: URL, image: URL, device: String? = nil, shadow: URL, converted: URL? = nil) {
+        mounts[mountPoint] = Mount(image: image, device: device, shadow: shadow, converted: converted)
     }
 
     func getAll() -> [URL: Mount] {
@@ -35,8 +37,13 @@ actor MountedISOTracker {
 
     /// Where this mounter already mounted `image`, if it has.
     func mountPoint(of image: URL) -> URL? {
+        mount(of: image)?.key
+    }
+
+    /// The mount of `image`, if this mounter made one.
+    func mount(of image: URL) -> (key: URL, value: Mount)? {
         let wanted = image.resolvingSymlinksInPath().path
-        return mounts.first { $0.value.image.resolvingSymlinksInPath().path == wanted }?.key
+        return mounts.first { $0.value.image.resolvingSymlinksInPath().path == wanted }
     }
 
     func removeAll() {
@@ -45,17 +52,44 @@ actor MountedISOTracker {
 }
 
 /// Why a disc image or a Mac download wouldn't mount. Each case is its own
-/// kind in a failure report, which says nothing more: why hdiutil turned it
-/// down is in the log.
-nonisolated enum DiscImageError: LocalizedError, Equatable {
+/// kind in a failure report; `wontOpen` adds what was found in fixed words
+/// (`reportTags`), and why hdiutil turned it down is in the log.
+nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
     /// Shorter than its own header says: a download or copy that didn't finish.
     case incomplete
-    /// A raw copy of a CD (a BIN, often renamed .iso), which a Mac can't mount.
+    /// A raw copy of a CD in a layout that isn't converted (mode 2 without
+    /// its sync and header, CD+G, a cue sheet that can't be read). Raw
+    /// images of mode 1 and mode 2 form 1 data, the usual BIN, are
+    /// converted and mounted (`RawCDImage`).
     case rawCDImage
+    /// A cue sheet whose first track is music, not the game's files.
+    case startsWithMusic
+    /// A cue sheet whose track file isn't beside it.
+    case missingTrackFile
     /// No ISO 9660 header: not a copy of a CD at all.
     case notADiscImage
     /// It looks whole, but hdiutil turned it down anyway.
-    case wontOpen
+    case wontOpen(Refusal)
+
+    /// What was found about an image hdiutil turned down, in fixed words
+    /// a basic report can carry.
+    struct Refusal: Equatable, Sendable {
+        /// What hdiutil said (`ISOMounter.hdiutilReason`).
+        var hdiutil = "unknown"
+        /// What the file looks like inside (`ISOMounter.imageKind`).
+        var image = "unknown"
+        /// Mounting its ISO 9660 side by hand: `not-tried`, `attach-failed`
+        /// or `mount-failed`.
+        var isoSide = "not-tried"
+        /// Where the file is (`ISOMounter.imageLocation`).
+        var location = "unknown"
+    }
+
+    var reportTags: [String: String] {
+        guard case .wontOpen(let refusal) = self else { return [:] }
+        return ["hdiutil": refusal.hdiutil, "image_kind": refusal.image,
+                "iso_side": refusal.isoSide, "image_location": refusal.location]
+    }
 
     var errorDescription: String? {
         switch self {
@@ -63,6 +97,10 @@ nonisolated enum DiscImageError: LocalizedError, Equatable {
             return String(localized: "That file is only part of a game disc: it may not have finished downloading or copying. Copy it again, then try again.")
         case .rawCDImage:
             return String(localized: "That file is a copy of a game disc in a form a Mac can't open. Choose the game's disc instead.")
+        case .startsWithMusic:
+            return String(localized: "That copy of the disc starts with music rather than the game's files, so Second Chance can't open it. Choose the game's disc instead.")
+        case .missingTrackFile:
+            return String(localized: "The file that goes with that .cue file isn't in the same folder. Put the two together, then try again.")
         case .notADiscImage:
             return String(localized: "That file isn't a copy of a game disc. Choose the game's disc instead.")
         case .wontOpen:
@@ -144,9 +182,11 @@ class ISOMounter {
     /// as it is read.
     ///
     /// Anything other than a `.dmg` is taken to be a CD image, whatever its
-    /// name: one that won't mount throws a `DiscImageError` saying why.
+    /// name: one that won't mount throws a `DiscImageError` saying why. A
+    /// raw CD image, or a cue sheet, is converted to an ISO first
+    /// (`RawCDImage`), kept with the mount and removed with it.
     ///
-    /// - Parameter isoPath: the disc image or `.dmg` file to mount.
+    /// - Parameter isoPath: the disc image, cue sheet or `.dmg` file to mount.
     /// - Returns: the mounted volume's URL.
     func mount(_ isoPath: URL) async throws -> URL {
         if let mounted = await tracker.mountPoint(of: isoPath) {
@@ -156,24 +196,43 @@ class ISOMounter {
 
         logger.notice("Mounting ISO: \(isoPath.lastPathComponent)")
         let isDMG = Self.isMacDiskImage(isoPath)
-        let shadow = try newShadow()
-        // stdin is empty: a DMG with a licence agreement asks for it there,
-        // and is answered no rather than waited on. Her Interactive's have none.
-        // Bounded: an attach that hangs is stopped and the image released
-        // (`DiskImage`), rather than holding the build and the Mac's disk service.
-        let attach = try await DiskImage.attach(isoPath, options: Self.attachOptions(dmg: isDMG, root: root, shadow: shadow))
+        let (image, converted) = isDMG ? (isoPath, nil) : try await mountable(isoPath)
+        let shadow: URL
+        let attach: ProcessOutput
+        do {
+            shadow = try newShadow()
+            // stdin is empty: a DMG with a licence agreement asks for it there,
+            // and is answered no rather than waited on. Her Interactive's have none.
+            // Bounded: an attach that hangs is stopped and the image released
+            // (`DiskImage`), rather than holding the build and the Mac's disk service.
+            attach = try await DiskImage.attach(image, options: Self.attachOptions(dmg: isDMG, root: root, shadow: shadow))
+        } catch {
+            removeConverted(converted)
+            throw error
+        }
 
         guard attach.succeeded else {
             let errorOutput = (attach.output + attach.errorOutput).trimmingCharacters(in: .whitespacesAndNewlines)
             // hdiutil says "image not recognised" for a truncated ISO and for a
             // file that was never one; the image itself can tell them apart.
-            let diagnosis = isDMG ? (.wontOpen, Self.describeSize(of: isoPath)) : Self.diagnoseImage(at: isoPath)
+            var diagnosis = isDMG ? (problem: DiscImageError.wontOpen(.init()), description: Self.describeSize(of: image))
+                : Self.diagnoseImage(at: image)
             try? FileManager.default.removeItem(at: shadow)
-            // A Mac download can be a hybrid disc's image too, named .dmg.
-            if diagnosis.problem == .wontOpen, let hybrid = await mountISOSide(of: isoPath) {
-                logger.notice("hdiutil couldn't mount \(isoPath.lastPathComponent) (\(errorOutput)); mounted its ISO 9660 side instead")
-                return hybrid
+            if case .wontOpen(var refusal) = diagnosis.problem {
+                // A Mac download can be a hybrid disc's image too, named .dmg.
+                switch await mountISOSide(of: image, original: isoPath, converted: converted) {
+                case .mounted(let hybrid):
+                    logger.notice("hdiutil couldn't mount \(isoPath.lastPathComponent) (\(errorOutput)); mounted its ISO 9660 side instead")
+                    return hybrid
+                case .failed(let step):
+                    refusal.isoSide = step
+                }
+                refusal.hdiutil = Self.hdiutilReason(errorOutput)
+                refusal.image = Self.imageKind(at: image) + (converted == nil ? "" : "-converted")
+                refusal.location = Self.imageLocation(isoPath)
+                diagnosis.problem = .wontOpen(refusal)
             }
+            removeConverted(converted)
             logger.error("hdiutil couldn't attach \(isoPath.path): \(errorOutput) — \(diagnosis.description)")
             throw diagnosis.problem
         }
@@ -187,7 +246,7 @@ class ISOMounter {
                 let mountURL = URL(fileURLWithPath: mountPoint)
 
                 // Track that we mounted this
-                await tracker.insert(mountURL, image: isoPath, shadow: shadow)
+                await tracker.insert(mountURL, image: isoPath, shadow: shadow, converted: converted)
                 // The drive the image is on, for a report's redaction.
                 VolumeKinds.note(isoPath)
                 logger.notice("Mounted: \(mountURL.path)")
@@ -195,9 +254,75 @@ class ISOMounter {
             }
         }
 
+        removeConverted(converted)
         throw NSError(domain: "ISOMount", code: 3, userInfo: [
             NSLocalizedDescriptionKey: "Failed to find mount point in hdiutil output"
         ])
+    }
+
+    /// The image file attached for `image`, once mounted: the ISO a raw
+    /// CD image was converted to, or the image itself. For an emulator
+    /// whose CD has to be an image (`disc-1.image`).
+    func imageFile(for image: URL) async -> URL {
+        await tracker.mount(of: image)?.value.converted ?? image
+    }
+
+    /// Whether `url` is converted before it's mounted: a raw CD image or a
+    /// cue sheet. For the builder to say so while it takes a while.
+    nonisolated static func needsConverting(_ url: URL) -> Bool {
+        !isMacDiskImage(url) && (isCueSheet(url) || RawCDImage.track(ofRawImage: url) != nil)
+    }
+
+    nonisolated static func isCueSheet(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "cue"
+    }
+
+    /// What hdiutil can mount for `image`: the image itself, or for a raw
+    /// CD image or a cue sheet, an ISO of its data track converted into
+    /// this mounter's folder (returned as `converted` too, for the caller to
+    /// remove with the mount). Throws `DiscImageError` for a layout that
+    /// isn't converted, or `notEnoughSpace` when the copy won't fit.
+    private func mountable(_ image: URL) async throws -> (file: URL, converted: URL?) {
+        let track: RawCDImage.Track
+        if Self.isCueSheet(image) {
+            switch try await Blocking.run({ try RawCDImage.dataTrack(ofCue: image) }) {
+            case .cooked(let file):
+                logger.notice("\(image.lastPathComponent) names an ISO's sectors: mounting \(file.lastPathComponent)")
+                return (file, nil)
+            case .raw(let raw):
+                track = raw
+            }
+        } else if let raw = await Blocking.run({ RawCDImage.track(ofRawImage: image) }) {
+            track = raw
+        } else {
+            return (image, nil)
+        }
+        let size = await Blocking.run { FreeSpace.size(of: track.file) } ?? 0
+        try FreeSpace.ensure(size, at: FileManager.default.temporaryDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let converted = root.appendingPathComponent("\(UUID().uuidString.prefix(8)).iso")
+        logger.notice("\(track.file.lastPathComponent) is a raw CD image (\(track.sectorSize)-byte sectors): converting it to an ISO")
+        let started = Date()
+        do {
+            let result = try await Blocking.run { try RawCDImage.convert(track, to: converted) }
+            let seconds = Int(Date().timeIntervalSince(started))
+            let stop = result.stoppedAtNonData ? ", stopping at the first sector that isn't data (music after the game's files)" : ""
+            logger.notice("Converted \(result.sectors) sectors (\(result.mode1Sectors) mode 1, \(result.mode2Sectors) mode 2) in \(seconds) s\(stop)")
+        } catch {
+            removeConverted(converted)
+            logger.error("Couldn't convert \(track.file.lastPathComponent) to an ISO: \(error)")
+            throw error is RawCDImage.Failure ? DiscImageError.rawCDImage : error
+        }
+        return (converted, converted)
+    }
+
+    private func removeConverted(_ converted: URL?) {
+        guard let converted else { return }
+        do {
+            try FileManager.default.removeItem(at: converted)
+        } catch {
+            logger.warning("Couldn't remove the converted image \(converted.path): \(error)")
+        }
     }
 
     /// A hybrid Mac and PC disc's ISO 9660 side. Its Apple partition map
@@ -206,8 +331,8 @@ class ISOMounter {
     /// though the ISO 9660 side, the one Windows reads, is whole. So the
     /// image is attached without mounting, and its whole device mounted as
     /// ISO 9660 in a folder of its own. Nil, with everything undone, when
-    /// that fails too.
-    private func mountISOSide(of isoPath: URL) async -> URL? {
+    /// that fails too, saying which step failed in fixed words for a report.
+    private func mountISOSide(of isoPath: URL, original: URL, converted: URL?) async -> ISOSide {
         do {
             let shadow = try newShadow()
             let attach = try await DiskImage.attach(isoPath, options: Self.attachOptions(dmg: false, root: root, shadow: shadow, mount: false))
@@ -217,7 +342,7 @@ class ISOMounter {
                   device.hasPrefix("/dev/disk") else {
                 logger.error("Couldn't attach \(isoPath.lastPathComponent) without mounting it: \(attach.errorOutput)")
                 try? FileManager.default.removeItem(at: shadow)
-                return nil
+                return .failed("attach-failed")
             }
             let mountPoint = root.appendingPathComponent("disc-\(UUID().uuidString.prefix(8))")
             try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: true)
@@ -228,16 +353,22 @@ class ISOMounter {
                 _ = try? await Process.output(of: "/usr/bin/hdiutil", ["detach", device, "-quiet"])
                 try? FileManager.default.removeItem(at: mountPoint)
                 try? FileManager.default.removeItem(at: shadow)
-                return nil
+                return .failed("mount-failed")
             }
-            await tracker.insert(mountPoint, image: isoPath, device: device, shadow: shadow)
-            VolumeKinds.note(isoPath)
+            await tracker.insert(mountPoint, image: original, device: device, shadow: shadow, converted: converted)
+            VolumeKinds.note(original)
             logger.notice("Mounted: \(mountPoint.path) (\(device), ISO 9660)")
-            return mountPoint
+            return .mounted(mountPoint)
         } catch {
             logger.error("Couldn't mount \(isoPath.lastPathComponent)'s ISO 9660 side: \(error)")
-            return nil
+            return .failed("attach-failed")
         }
+    }
+
+    private enum ISOSide {
+        case mounted(URL)
+        /// `attach-failed` or `mount-failed`.
+        case failed(String)
     }
 
     /// A DMG has no header to check its size against, so only its size.
@@ -254,7 +385,7 @@ class ISOMounter {
         let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
         let sizeText = ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
         guard let handle = try? FileHandle(forReadingFrom: url) else {
-            return (.wontOpen, "the file can't be read (\(sizeText))")
+            return (.wontOpen(.init()), "the file can't be read (\(sizeText))")
         }
         defer { try? handle.close() }
         // A raw image (a BIN, often renamed .iso) keeps every sector's 2352
@@ -283,7 +414,7 @@ class ISOMounter {
             return (.incomplete,
                     "it is truncated: \(sizeText) of the \(declaredText) its header declares (an incomplete download or copy)")
         }
-        return (.wontOpen, "it is a \(sizeText) ISO 9660 image whose header declares \(declaredText)")
+        return (.wontOpen(.init()), "it is a \(sizeText) ISO 9660 image whose header declares \(declaredText)")
     }
 
     /// Unmount everything this mounter mounted, and remove its shadow files
@@ -314,6 +445,7 @@ class ISOMounter {
                 }
                 if detach.succeeded {
                     logger.notice("Unmounted: \(mountPoint.path)")
+                    removeConverted(mount.converted)
                     // Kept while attached: the copy reads through it.
                     do {
                         try FileManager.default.removeItem(at: mount.shadow)

@@ -119,16 +119,39 @@ install it anyway, as Other; or cancel, back to the welcome screen. Only the
 game that is finally chosen publishes `.gameDetected`. A headless run never
 asks, and installs it as Other, as it always has.
 
-**A disc image is any file.** The disc picker offers folders and `.iso`
-files, but which files count as `.iso` is up to the apps on the Mac, and
-`DISK_1_PATH` can name anything, so whatever is chosen that isn't a folder is
-mounted (`ISOMounter.mount`), whatever its name. One that won't mount fails
-with a `DiscImageError` saying why, from the image's own bytes
-(`ISOMounter.diagnoseImage`): `incomplete` (shorter than its header says),
-`rawCDImage` (a BIN, often renamed `.iso`, which hdiutil can't mount),
-`notADiscImage` (no ISO 9660 header) or `wontOpen`. The case is the failure
-report's kind, so even a basic report says which; hdiutil's own words are in
-the log.
+**A disc image is any file.** The disc picker offers folders and disc
+images (`WrappBuildInput.discImageExtensions`: `.iso`, and the raw `.bin`,
+`.cue`, `.img` and `.mdf`), but which files count as those is up to the
+apps on the Mac, and `DISK_1_PATH` can name anything, so whatever is chosen
+that isn't a folder is mounted (`ISOMounter.mount`), whatever its name. One
+that won't mount fails with a `DiscImageError` saying why, from the image's
+own bytes (`ISOMounter.diagnoseImage`): `incomplete` (shorter than its
+header says), `notADiscImage` (no ISO 9660 header) or `wontOpen`, and for a
+cue sheet `startsWithMusic`, `missingTrackFile` or `rawCDImage` (a layout
+that isn't converted, below). The case is the failure report's kind, so
+even a basic report says which. `wontOpen` adds what was found in fixed
+words, as tags: what hdiutil said, what the image looks like inside, how
+mounting its ISO 9660 side by hand went, and what kind of place the file is
+in ([failure reports](failure-reports.md)); hdiutil's own words are in the
+log.
+
+**A raw CD image is converted to an ISO first.** A BIN (often renamed
+`.iso`), and most IMG and MDF files, keep each sector whole: 2352 bytes
+(2448 with the subchannel), a sync pattern and header around the 2048
+bytes of the disc's files, which hdiutil can't mount. A file that starts
+with the sync pattern, or a cue sheet whose first track is data, is copied
+out to a plain ISO in the mounter's own folder (`RawCDImage.convert`: 16
+bytes in for mode 1, 24 for mode 2 form 1), which is what's attached, and
+removed with the mount by `unmountAll`. The copy stops at the first sector
+that isn't data, so a mixed-mode disc's music tracks are left out (the
+games' files are all in the first track). A cue sheet naming 2048-byte
+sectors is an ISO by another name, mounted as it is. A cue sheet that
+starts with music, or names a file that isn't beside it, or a layout that
+isn't converted (mode 2 without its sync and header, CD+G), is refused
+saying which. The copy needs as much free space as the image, checked
+first; while it's made, the build says it's reading the disc
+(`DiskWrappBuilder.mountIfImage`). `disc-1.image`, for an emulator whose CD
+is an image, is the converted ISO (`ISOMounter.imageFile`).
 
 **An attach that hangs is stopped, and its image released.** Every
 `hdiutil attach` (a disc here, an engine's disk image in `EnginePreparer`,

@@ -280,6 +280,10 @@ class WrappBuildInput {
     /// a disc, with Disk Utility).
     nonisolated static let herDownloadExtensions = ["exe", "dmg", "app", "sparsebundle"]
 
+    /// What the disc picker takes besides a disc: an ISO, and raw CD
+    /// images, which are converted to one when mounted (`RawCDImage`).
+    nonisolated static let discImageExtensions = ["iso", "bin", "cue", "img", "mdf"]
+
     /// Whether `url`, which exists, is a Her download by its name and kind:
     /// an app is a folder, and so is a sparse bundle (whatever its name),
     /// the others are files.
@@ -1021,7 +1025,10 @@ class WrappBuildInput {
         panel.canCreateDirectories = false
         // A game's app is a hidden extra, as disc images are: updating it
         // from itself (UpdateWrappBuilder) until it is a source of its own.
-        panel.allowedContentTypes = [.folder, .applicationBundle] + [UTType(filenameExtension: "iso")].compactMap { $0 }
+        // Raw CD images (a BIN and its cue sheet, an IMG, an MDF) are
+        // converted to an ISO when mounted (`RawCDImage`).
+        panel.allowedContentTypes = [.folder, .applicationBundle]
+            + Self.discImageExtensions.compactMap { UTType(filenameExtension: $0) }
         panel.directoryURL = URL(fileURLWithPath: "/Volumes")
 
         return await runOpenPanel(panel)

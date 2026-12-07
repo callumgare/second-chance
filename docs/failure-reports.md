@@ -109,6 +109,21 @@ Mounting the saves folder once failed with only `NSCocoaErrorDomain 516`
 give. The log also lists every entry in `dosdevices` and where each link
 goes, which a detailed report carries.
 
+A disc image hdiutil wouldn't open, though it looks whole
+(`DiscImageError.wontOpen`, [wrapp-build.md](wrapp-build.md#the-disk-build-step-by-step)),
+carries what was found in its `Refusal`: `hdiutil`, what hdiutil said
+(`not-recognised`, `no-mountable-fs`, `permission`, `busy`, `io-error`,
+`missing`, `corrupt`, `none` or `other`); `image_kind`, what the file's
+first sectors say it is (`iso9660`, `iso9660-udf`, `udf`, `apm-iso9660` for
+a hybrid Mac and PC disc, `apm`, `hfs`, `hfs-plus`, `udif`, `raw-cd`,
+`empty`, `unreadable` or `unknown`, with `-converted` when it was a raw
+image converted first); `iso_side`, how mounting its ISO 9660 side by hand
+went (`not-tried`, `attach-failed`, `mount-failed`); and `image_location`,
+where the file is (`internal`, `external`, `network`, `icloud`,
+`icloud-not-local` while only in iCloud, `cloud-storage` for a File
+Provider such as Dropbox, or `unknown`). A basic report then tells a file
+that's still in the cloud from one hdiutil reads but rejects.
+
 Every event says how detailed it is in the `report_detail` tag (`basic` or
 `detailed`), so `report_detail:detailed` in Sentry's search finds the ones
 with a zip. A crash sent at the next start also has `crash:previous-run`.
