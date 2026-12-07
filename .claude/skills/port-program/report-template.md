@@ -54,6 +54,13 @@ Which of the skill's files you read, which helped, and which were no help or
 missing something you needed (the next port's lead reads this to fix the
 skill).
 
+## What it took
+
+From `port.json` (`port-record.py show`): the sessions, the time from start to finish, the tokens (in total, less
+cache reads, and the subagents' share), and what it needed from the user (prompts, nudges to carry on, questions,
+and how long the port waited on them). Then the log's reasons for each time the user was needed, and which could
+have been avoided. Each avoidable one is also a suggested improvement.
+
 ## Still unknown or not working
 
 What's left, what would settle each, and what the user was asked or still has to decide.

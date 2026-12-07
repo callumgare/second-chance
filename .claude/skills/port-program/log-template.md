@@ -84,6 +84,20 @@ should look like. Sources linked.
 
 - <date> <type>: <one line> → `notes/<file>.md`
 
+## User input
+
+Each time the user was asked something or stepped in. The script counts and
+lists them between the markers (`port-record.py usage`). Below the end marker,
+write a line for each one: why it needed the user (a decision only they can
+make, something physical, an access or permission, a correction, a nudge
+because you'd stopped), and whether it could have been avoided. If it could,
+say what would have avoided it, and add that to "Could be better".
+
+<!-- port-record:user-input:start -->
+<!-- port-record:user-input:end -->
+
+- <time>: <kind> — <why it needed the user>; avoidable: no | yes, <what would have avoided it>
+
 ## Sessions and tokens
 
 Each session that worked on the port, its subagents and their tokens.
@@ -95,7 +109,7 @@ markers. Don't edit it by hand: rerun the script.
 
 ## Looking: what it cost
 
-Pictures read (how many, roughly what size); what light tools answered instead; any
+Pictures read (the count is in "Sessions and tokens"; roughly what size); what light tools answered instead; any
 light answer that misled, and what a look would have saved
 (`reference/token-budget.md`).
 

@@ -165,15 +165,22 @@ be reconstructed from memory.
 
 Beside it, `port.json` is the port's record for scripts to read: each
 session that worked on it (its display name and id), the subagents each
-started, and the tokens of each by model, plus facts you set (`rung`,
-`status`, `bundle`). Don't write it by hand. Use the script:
+started, the tokens of each by model, each time the user stepped in or
+was asked (prompts, nudges to carry on, questions, refusals, and how long
+the port waited on them), and what each did (tool calls, pictures viewed,
+failed calls, builds, launches, compactions), plus facts you set (`rung`,
+`status`, `bundle`). `port-record.py summary` puts every port's record side
+by side, to compare ports and see whether a change to this skill helped. Don't write it by hand. Use the script:
 
 ```sh
 python3 -I .claude/skills/port-program/scripts/port-record.py usage <workspace>   # this session, from its transcript
 python3 -I .claude/skills/port-program/scripts/port-record.py set <workspace> rung=3 status=working
 ```
 
-`usage` also rewrites the log's "Sessions and tokens" table. Run it at
+`usage` also rewrites the log's "Sessions and tokens" and "User input"
+tables. Under the "User input" table, say why each item needed the user
+and whether it could have been avoided. That's how the procedure learns to
+need the user less. Run it at
 intake, whenever a subagent comes back, when the rung changes, and before
 the report. Each run also refreshes every session the record already
 lists, so a session that stopped without a last run is still counted.

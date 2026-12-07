@@ -136,6 +136,108 @@ class PortRecordTests(unittest.TestCase):
         self.assertIn(LEAD, record["sessions"])
         self.assertEqual(self.run_script("set", str(self.workspace), "sessions=1")[0], 2)
 
+    def test_user_input_is_counted_with_its_waits(self):
+        def human(stamp, text):
+            return {"type": "user", "timestamp": stamp, "origin": {"kind": "human"},
+                    "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
+
+        def said(stamp, text, tool=None):
+            content = [{"type": "text", "text": text}] + ([tool] if tool else [])
+            return {"type": "assistant", "timestamp": stamp,
+                    "message": {"id": f"m{stamp}", "model": "claude-opus-5-5", "content": content,
+                                "usage": {"input_tokens": 1, "output_tokens": 1}}}
+
+        def result(stamp, tool_id, text, error=False):
+            return {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": tool_id, "content": text, "is_error": error}]}}
+
+        question = {"type": "tool_use", "id": "q1", "name": "AskUserQuestion",
+                    "input": {"questions": [{"question": "Which disc?"}]}}
+        write_lines(self.projects / "-repo" / f"{LEAD}.jsonl", [
+            {"type": "ai-title", "aiTitle": "Input port", "sessionId": LEAD},
+            human("2026-12-07T10:00:00Z", "Port it"),
+            said("2026-12-07T10:01:00Z", "Asking.", question),
+            result("2026-12-07T10:11:00Z", "q1", "Disc 2"),
+            said("2026-12-07T10:12:00Z", "Mentioning `[Action needed]` isn't a request."),
+            said("2026-12-07T10:13:00Z", "**[Action needed]** Insert disc 2."),
+            {"type": "system", "timestamp": "2026-12-07T10:19:00Z"},  # bookkeeping: not the agent's work
+            human("2026-12-07T10:20:00Z", "Continue."),
+            said("2026-12-07T10:21:00Z", "Running.", {"type": "tool_use", "id": "b1", "name": "Bash", "input": {}}),
+            result("2026-12-07T10:21:30Z", "b1", "The user doesn't want to proceed with this tool use.", error=True),
+            {"type": "user", "timestamp": "2026-12-07T10:22:00Z",
+             "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}},
+            {"type": "user", "timestamp": "2026-12-07T10:23:00Z",
+             "origin": {"kind": "peer", "name": "wine-builds", "body": "A fix is ready"},
+             "message": {"role": "user", "content": "<cross-session-message>A fix is ready</cross-session-message>"}},
+        ])
+        self.usage()
+        got = self.record()["sessions"][LEAD]["user_input"]
+        self.assertEqual({key: got[key] for key in ("prompts", "nudges", "questions", "action_needed", "interrupts",
+                                                     "refused_by_user", "peer_messages")},
+                         {"prompts": 2, "nudges": 1, "questions": 1, "action_needed": 1, "interrupts": 1,
+                          "refused_by_user": 1, "peer_messages": 1})
+        self.assertEqual(got["waiting_seconds"], 600 + 420)  # the answer's 10 min and the nudge's 7
+        self.assertEqual([e["kind"] for e in got["events"]],
+                         ["prompt", "question", "answer", "action-needed", "nudge", "refused", "interrupt", "peer"])
+        self.assertEqual(got["events"][3]["text"], "Insert disc 2.")
+        self.assertEqual(self.record()["user_input_totals"]["prompts"], 2)
+        log = (self.workspace / "log.md").read_text()
+        self.assertIn("| Input port `11111111` | 2 | 1 | 1 | 1 | 1 | 1 | 1 | 17m |", log)
+        self.assertIn("nudge, after 7m: Continue.", log)
+        self.assertLess(log.index("## User input"), log.index("## Sessions and tokens"))
+
+    def test_activity_is_counted_for_the_session_and_its_subagents(self):
+        def call(stamp, tool_id, name, command=None):
+            tool = {"type": "tool_use", "id": tool_id, "name": name, "input": {"command": command} if command else {}}
+            return {"type": "assistant", "timestamp": stamp,
+                    "message": {"id": f"m{tool_id}", "model": "claude-opus-5-5", "content": [tool],
+                                "usage": {"input_tokens": 1, "output_tokens": 1}}}
+
+        def result(stamp, tool_id, content, error=False):
+            return {"type": "user", "timestamp": stamp, "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": tool_id, "content": content, "is_error": error}]}}
+
+        image = [{"type": "image", "source": {"type": "base64", "data": ""}}, {"type": "text", "text": "shot"}]
+        write_lines(self.projects / "-repo" / f"{LEAD}.jsonl", [
+            call("2026-12-07T10:00:00Z", "t1", "Bash", "./run-in --purpose x -- wrapp build --bundle b"),
+            result("2026-12-07T10:00:01Z", "t1", "ok"),
+            call("2026-12-07T10:00:02Z", "t1", "Bash", "./run-in --purpose x -- wrapp build --bundle b"),  # same id
+            call("2026-12-07T10:00:03Z", "t2", "mcp__screen-slots__run", "./sc wrapp run --bundle b"),
+            result("2026-12-07T10:00:04Z", "t2", "failed", error=True),
+            call("2026-12-07T10:00:05Z", "t3", "Bash", "./sc wrapp build --help"),
+            call("2026-12-07T10:00:06Z", "t4", "mcp__screen-slots__screenshot"),
+            result("2026-12-07T10:00:07Z", "t4", image),
+            {"type": "system", "subtype": "compact_boundary", "timestamp": "2026-12-07T10:00:08Z"},
+        ])
+        self.usage()
+        session = self.record()["sessions"][LEAD]
+        main = session["main"]["activity"]
+        self.assertEqual(main["tool_calls"], {"Bash": 2, "screen-slots:run": 1, "screen-slots:screenshot": 1})
+        self.assertEqual({key: main[key] for key in ("images_viewed", "failed_tool_calls", "compactions", "builds",
+                                                      "wrapp_launches")},
+                         {"images_viewed": 1, "failed_tool_calls": 1, "compactions": 1, "builds": 1,
+                          "wrapp_launches": 1})
+        self.assertEqual(session["subagents"][0]["activity"]["tool_calls"], {})
+        self.assertEqual(session["with_subagents"]["activity"]["tool_calls"]["Bash"], 2)
+        self.assertIn("| Example port `11111111` | lead | 4 | 1 | 1 | 1 | 1 | 1 | Bash 2,", (
+            self.workspace / "log.md").read_text().replace("(untitled)", "Example port"))
+
+    def test_summary_puts_ports_side_by_side(self):
+        self.usage()
+        self.run_script("set", str(self.workspace), "rung=3", "status=done")
+        (self.workspace.parent / "freeware-unrecorded").mkdir()
+        code, out = self.run_script("summary", str(self.workspace.parent), "--json")
+        self.assertEqual(code, 0)
+        ports = json.loads(out)
+        self.assertEqual([(p["port"], p["recorded"]) for p in ports],
+                         [("freeware-example", True), ("freeware-unrecorded", False)])
+        port = ports[0]
+        self.assertEqual((port["rung"], port["status"], port["sessions"], port["subagents"]), (3, "done", 1, 1))
+        self.assertEqual(port["span_seconds"], 360)
+        code, out = self.run_script("summary", str(self.workspace.parent))
+        self.assertIn("| freeware-example | 3 | done | 2026-12-07 | 6m | 1 (1) |", out)
+        self.assertIn("| freeware-unrecorded | no port.json |", out)
+
     def test_an_unknown_session_fails(self):
         code, _ = self.usage("00000000-0000-0000-0000-000000000000")
         self.assertEqual(code, 1)

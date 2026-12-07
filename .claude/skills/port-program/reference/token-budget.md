@@ -120,7 +120,8 @@ Commands are `sc puppet …` (`docs/dev-cli.md#puppet-sessions`), run in a slot:
 
 Each porting log notes:
 
-- the pictures read, and roughly their sizes;
+- the pictures read (`port-record.py usage` counts them, per session and
+  subagent), and roughly their sizes;
 - what the light tools answered instead;
 - where a light answer misled you, and what looking would have saved.
 
