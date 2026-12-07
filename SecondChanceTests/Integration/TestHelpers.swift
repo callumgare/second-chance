@@ -593,6 +593,19 @@ enum AppPuppetRunner {
             )
         }
 
+        // A game that exited non-zero with nothing to say it quit cleanly is
+        // reported to the player as a failure, even when the puppeteer quit
+        // it from its menu: the Her games that exit 1 on a clean quit and
+        // aren't judged by their log were (SECOND-CHANCE-R).
+        if let verdict = gameLog.components(separatedBy: "\n").first(where: { $0.contains(GameQuitCheck.badExitMarker) }),
+           let range = verdict.range(of: "■ ") {
+            throw NSError(
+                domain: "AppPuppetRunner",
+                code: Int(observedExitCode),
+                userInfo: [NSLocalizedDescriptionKey: "The wrapp reported the game's exit as a failure: \(verdict[range.upperBound...]) (attempt: \(attemptLabel))"]
+            )
+        }
+
         if let result {
             if let data = try? JSONEncoder().encode(result) {
                 Attachment.record(data, named: "wrapp-puppeteer-result-\(attemptLabel)-\(gameSlug).json")

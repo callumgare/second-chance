@@ -53,6 +53,12 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     /// tests look for in the wrapp's log.
     public static let failureMarker = "■ That was no quit"
 
+    /// Ends the line the wrapp logs for a game that exited non-zero after
+    /// its window, with no log of its own to say it quit cleanly: reported
+    /// as a failure, which the integration tests look for too. A quit from
+    /// the game's menu that ends so is a quit misread (SECOND-CHANCE-R).
+    public static let badExitMarker = "— a crash or an error on the way out"
+
     /// How soon after a Wine error an exit counts as caused by it. White Wolf
     /// quit 0.8 s after Wine refused its display mode. Five seconds caught a
     /// healthy launch that quit 4.8 s after an unrelated error, so the window

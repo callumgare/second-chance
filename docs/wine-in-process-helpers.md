@@ -1107,6 +1107,16 @@ routine after all, and that it didn't log all along: the line it names belongs i
 (or `Modules/steam/`'s, for a line only Steam's launches log), then `sc
 generate`, which compiles them into the wrapp (`GameQuitCheck+RoutineErrors.swift`).
 
+The integration tests fail a launch whose log has this line, and one whose
+`■ Game exited …` line ends `— a crash or an error on the way out`
+(`GameQuitCheck.badExitMarker`): a game that exited non-zero after its
+window with no log of its own saying it quit cleanly. Both are reported
+to the player as failures, though the puppeteer quit the game from its
+menu. A game of Her's later engine that does so needs its launch's
+`--wine.clean-exit-log` ([logging.md](logging.md)): The Deadly Device and
+Tomb of the Lost Queen went without it until 2026-12, and every quit of
+theirs that exited 1 was reported (SECOND-CHANCE-R).
+
 ## Hidden windows
 
 Big Fish's Game Manager is driven through its page
