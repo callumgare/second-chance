@@ -260,7 +260,7 @@ struct ReportPreviewView: View {
                     if let id = selectedFile, let file = preview.files.first(where: { $0.id == id }) {
                         if ReportPreview.isStartupFile(id) {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text("These are the game's settings files, which it reads by itself as it starts. Your saved games are never sent.")
+                                Text("These are the game's settings files, which it reads by itself as it starts.")
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(3, reservesSpace: false)
@@ -472,7 +472,7 @@ public enum ReportPreviewSample {
         files: [
             .init(id: "log.txt", content: .text("")),
             .init(id: "startup-files/listing.txt", content: .text("""
-                The files the game reads by itself as it starts: its settings, never saved games.
+                The files the game reads by itself as it starts, as its bundle names them.
 
                 wine-documents/Labyrinth of Lies/Attic.hia
                   64 bytes, changed 2026-12-07T09:41:12Z, malformed

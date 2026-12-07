@@ -170,7 +170,7 @@ nonisolated public struct StartupFiles: Sendable, Equatable {
     /// The listing a detailed report carries: each file's path, size, when
     /// it changed, SHA-256 and check, and whether the report holds it.
     public static func listing(_ entries: [Entry], included: Set<String> = []) -> String {
-        var text = "The files the game reads by itself as it starts: its settings, never saved games.\n"
+        var text = "The files the game reads by itself as it starts, as its bundle names them.\n"
         if entries.isEmpty { return text + "\nNone of them is there.\n" }
         let iso = ISO8601DateFormatter()
         for entry in entries {
