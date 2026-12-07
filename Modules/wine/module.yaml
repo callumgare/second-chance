@@ -89,8 +89,13 @@ versions:
   # bitmap from a DirectDraw surface (GdipCreateBitmapFromDirectDrawSurface,
   # gdiplus-bitmap-from-ddraw-surface), which Wine left a stub: Kapu Cave's
   # end-game award scenes save a picture of the screen through it, and the
-  # game crashed there (docs/wine.md#a-picture-of-a-directdraw-surface). A
-  # preview: Kapu Cave runs on it.
+  # game crashed there (docs/wine.md#a-picture-of-a-directdraw-surface).
+  # And three fixes otvdm's Windows 3.1 programs need: a DOS area allocated
+  # at address 1 no longer overruns Wine's memory areas
+  # (ntdll-mem-area-end-at-null), the area's size isn't given a page too big
+  # (ntdll-dos-area-size), and palette entries naming a system colour by
+  # index (PC_EXPLICIT) are drawn as that colour, not red
+  # (win32u-palette-explicit-entries). A preview: Kapu Cave runs on it.
   - version: "11.23-macfixes.5"
     preview: true
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
