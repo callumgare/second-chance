@@ -1,12 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://second-chance.invalid/schemas/nancy-drew/clean-exit-log.json",
-  "title": "The log a game writes, and the line that says it quit cleanly",
+  "title": "The log a game writes, the line that says it quit cleanly, and the autosave it loads at every start",
   "type": "object",
   "additionalProperties": false,
-  "required": ["file", "marker"],
+  "required": ["file", "marker", "autosave", "autosave-loading", "autosave-failed"],
   "properties": {
     "file": { "description": "Its name, in the game's folder in Documents.", "type": "string", "pattern": "^[^/\\\\]+$" },
-    "marker": { "description": "What a line ends with once the game has finished its cleanup.", "type": "string", "minLength": 1 }
+    "marker": { "description": "What a line ends with once the game has finished its cleanup.", "type": "string", "minLength": 1 },
+    "autosave": { "description": "The game's autosave, in the same folder, which it loads at every start.", "type": "string", "pattern": "^[^/\\\\]+$" },
+    "autosave-loading": { "description": "The log's line as the game starts loading the autosave.", "type": "string", "minLength": 1 },
+    "autosave-failed": { "description": "How the line after it starts when the game couldn't read the autosave.", "type": "string", "minLength": 1 }
   }
 }

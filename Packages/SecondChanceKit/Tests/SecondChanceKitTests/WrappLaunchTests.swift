@@ -13,15 +13,16 @@ struct WrappLaunchOptionsTests {
     func plain() {
         let options = WrappLaunchOptions(arguments: ["/Game.app/Contents/MacOS/WrappTemplate"])
         #expect(!options.debugMode && !options.showsDebugSettings && !options.withoutSteam
-                && !options.afterNoDisplay && !options.openedAgain)
+                && !options.afterNoDisplay && !options.afterUnreadableAutosave && !options.openedAgain)
     }
 
     @Test("Each argument is read wherever it comes")
     func each() {
         let options = WrappLaunchOptions(arguments: ["WrappTemplate", "--opened-again", "--debug",
-                                                     "--launch-without-steam", "--after-no-display", "--debug-options"])
+                                                     "--launch-without-steam", "--after-no-display", "--debug-options",
+                                                     "--after-unreadable-autosave"])
         #expect(options.debugMode && options.showsDebugSettings && options.withoutSteam
-                && options.afterNoDisplay && options.openedAgain)
+                && options.afterNoDisplay && options.afterUnreadableAutosave && options.openedAgain)
     }
 
     @Test("--debug-options doesn't turn on debug mode by itself")

@@ -375,23 +375,37 @@ class GameLauncher {
         if endedBadly {
             let gameLog = HerEngineLog.account(inDocuments: documentsDirectory, since: launchedAt)
             if let gameLog { logGameLog(gameLog) }
+            let autosave = gameLog.flatMap(setAsideUnreadableAutosave)
             var files: [(String, String)] = []
             if let bundle = diagnostics?.lastBundle {
                 files.append(("Diagnostics", bundle.path))
             }
             let summary = FailureSummary.log(logger, what: "Running \(config.gameTitle)", files: files)
             let kind = failureKind(exitCode: exitCode, signal: signal)
-            recordLaunch(outcome: kind)
             var tags = failureTags(exitCode: exitCode, signal: signal)
             if let gameLog { tags["game_log"] = gameLog.state.rawValue }
+            if let autosave { tags["autosave"] = autosave }
             // A game that ended while frozen (Force Quit of the game itself).
             if let frozenFor = frozenAtEnd { tags["frozen_for"] = Self.frozenForTag(frozenFor) }
-            report(FailureReport(
+            let failure = FailureReport(
                 what: "Running the game", kind: kind,
                 game: config.gameSlug, engine: config.composition.engineTag,
                 tags: tags, summary: summary,
                 diagnostics: diagnostics.map { diagnostics in { @Sendable in await diagnostics.bundleWhenComplete() } }
-            ))
+            )
+            if startsAfreshForAutosave {
+                // Sent as the wrapp starts the game afresh, without asking,
+                // as there is nowhere to ask; the fresh start is the outcome.
+                if let sending = FailureReporter.sendWithoutAsking(failure) {
+                    shared.withLock {
+                        $0.failureReport = failure
+                        $0.reportTask = sending
+                    }
+                }
+            } else {
+                recordLaunch(outcome: kind)
+                report(failure)
+            }
         } else {
             recordLaunch(outcome: SuccessReport.ok)
         }
@@ -401,6 +415,31 @@ class GameLauncher {
 
         logger.notice("[Game Launcher] Game has terminated, returning control to app lifecycle manager")
         return endedBadly
+    }
+
+    /// Whether the wrapp may start the game afresh once it has set aside an
+    /// autosave the game couldn't read: not when this launch is already that
+    /// fresh start (`WrappLaunchOptions.afterUnreadableAutosave`).
+    var mayStartAfresh = true
+    /// Whether this run set aside an autosave the game couldn't read and the
+    /// wrapp should start the game afresh, rather than show the error.
+    private(set) var startsAfreshForAutosave = false
+
+    /// Set aside the autosave this run's log says the game couldn't read,
+    /// which would stop every start (SECOND-CHANCE-10: Labyrinth of Lies,
+    /// after half an hour's play). The report's `autosave` tag: `set-aside`,
+    /// `couldnt-move`, or nil when the log blames no autosave.
+    private func setAsideUnreadableAutosave(_ account: HerEngineLog.Account) -> String? {
+        guard let autosave = HerEngineLog.unreadableAutosave(in: account) else { return nil }
+        do {
+            let aside = try HerEngineLog.setAside(autosave)
+            logger.error("[Game Log] The game couldn't read its \(autosave.lastPathComponent), which it loads at every start: set it aside as \(aside.lastPathComponent)")
+            startsAfreshForAutosave = mayStartAfresh
+            return "set-aside"
+        } catch {
+            logger.error("[Game Log] The game couldn't read its \(autosave.lastPathComponent), and it couldn't be set aside: \(error)")
+            return "couldnt-move"
+        }
     }
 
     /// Log what the game's own log says of a run that ended badly, and what

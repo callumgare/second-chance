@@ -176,8 +176,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Quitting a launch that seems stuck: report it, then quit again.
         // Not on the way to relaunching without Steam, which isn't giving up.
-        // Nor when the game had no display driver, already reported.
+        // Nor when the game had no display driver, or couldn't read its
+        // autosave, already reported.
         if !isCleaningUp, !relaunchWithoutSteam, tryAgain != [WrappLaunchOptions.afterNoDisplayArgument],
+           tryAgain != [WrappLaunchOptions.afterUnreadableAutosaveArgument],
            globalInfoWindow?.giveUpIfStuck() == true {
             mainLogger.notice("Quitting while the launch seems stuck: reporting it before quitting")
             return .terminateCancel

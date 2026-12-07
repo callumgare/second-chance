@@ -286,7 +286,17 @@ that outcome for `FailureReportCallout`.
   lines and the files in the game's folder with their sizes and when each
   changed: that folder outlives a rebuild, so a file in it the game can no
   longer read (its autosave, loaded at every start) stops it starting
-  however often the app is made again. `reportSteamFailure`
+  however often the app is made again. When the log stops just after the
+  game began loading that autosave (`Attic.hia`) and the next line says it
+  failed (`HerEngineLog.unreadableAutosave`, with the lines from the
+  nancy-drew module's `clean-exit-log.yaml`), the wrapp sets the file aside
+  beside it as `Attic.hia (unreadable <time>)`, never deleting it, and
+  starts the game afresh, once (`--after-unreadable-autosave`): the game
+  gets past a missing autosave by itself. The `autosave` tag says what was
+  done, `set-aside` or `couldnt-move`. The report for such a run is sent,
+  or not, as the setting says, without asking, as the wrapp is restarting;
+  a second failure after the fresh start shows the error as any other.
+  `reportSteamFailure`
   reports Steam failing to start. The error window tracks the report through
   `InfoWindowController.showError(…, report:sending:)`.
 - **Launches given up on.** A launch that seems stuck never exits to be

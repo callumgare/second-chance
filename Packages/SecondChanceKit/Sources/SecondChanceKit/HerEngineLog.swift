@@ -87,6 +87,29 @@ nonisolated public enum HerEngineLog {
         return Account(state: state, log: log, tail: Array(lines.suffix(Account.tailLength)), files: files)
     }
 
+    /// The autosave this launch's log says the game couldn't read: the line
+    /// after it began loading it says it failed. Nil when the log says
+    /// nothing of the kind, or isn't this launch's.
+    public static func unreadableAutosave(in account: Account) -> URL? {
+        guard account.state == .stopped,
+              let loading = account.tail.lastIndex(where: { $0.contains(autosaveLoadingLine) }),
+              loading + 1 < account.tail.count,
+              account.tail[loading + 1].contains(autosaveFailedLine) else { return nil }
+        let autosave = account.log.deletingLastPathComponent().appendingPathComponent(autosaveName)
+        return FileManager.default.fileExists(atPath: autosave.path) ? autosave : nil
+    }
+
+    /// Move an autosave the game can't read out of its way, beside where it
+    /// was and never deleted: the game writes a fresh one at its next quit.
+    /// Where it went.
+    @discardableResult
+    public static func setAside(_ autosave: URL, now: Date = Date()) throws -> URL {
+        let aside = autosave.deletingLastPathComponent()
+            .appendingPathComponent("\(autosave.lastPathComponent) (unreadable \(Int(now.timeIntervalSince1970)))")
+        try FileManager.default.moveItem(at: autosave, to: aside)
+        return aside
+    }
+
     /// The game's log in one of `documents`' folders, written since `since`
     /// and reporting a clean exit — nil when there is none, including for
     /// every game that doesn't keep this log.
