@@ -51,6 +51,9 @@ nonisolated public enum FailureReporter {
         /// event id, so `scrub` numbers its placeholders as the event's zip
         /// did: `<folder-1>` is one folder throughout a report.
         var redactors: [String: ReportRedactor] = [:]
+        /// The files the game this process runs reads as it starts, which
+        /// every report lists (`setStartupFiles`).
+        var startupFiles: StartupFiles?
     }
     private static let state = OSAllocatedUnfairLock(initialState: State())
     /// Entered while a report is being put together and handed to the SDK,
@@ -211,6 +214,23 @@ nonisolated public enum FailureReporter {
             && env["XCTestConfigurationFilePath"] == nil
     }
 
+    /// The files the game a wrapp runs reads by itself as it starts, as its
+    /// bundle names them: every report says whether they're there and whole
+    /// (`startup_files`), a detailed one lists them, and carries them when
+    /// the start failed (`FailureReport.carriesStartupFileContents`).
+    public static func setStartupFiles(_ files: StartupFiles) {
+        state.withLock { $0.startupFiles = files.isEmpty ? nil : files }
+    }
+
+    /// The start-up files as they are now, for `report`: the basic tag, and
+    /// what a detailed report carries; nil when the game has none named.
+    static func startupFiles(for report: FailureReport) -> (tag: String, inReport: StartupFilesInReport)? {
+        guard let files = state.withLock({ $0.startupFiles }) else { return nil }
+        let entries = files.list()
+        return (StartupFiles.status(of: entries).rawValue,
+                StartupFilesInReport(entries: entries, contents: report.carriesStartupFileContents))
+    }
+
     /// Name the game a build is working on, so a crash mid-build says which.
     public static func setGame(_ game: String?, source: String? = nil, engine: String? = nil) {
         guard isEnabled else { return }
@@ -299,6 +319,7 @@ nonisolated public enum FailureReporter {
         let workDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("second-chance-report-\(report.id.uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: workDirectory) }
+        let startupFiles = startupFiles(for: report)
         if detail == .detailed {
             let diagnostics = await report.diagnostics?()
             do {
@@ -311,7 +332,8 @@ nonisolated public enum FailureReporter {
                     await WindowScreenshots.capture(into: workDirectory)
                 }
                 let zip = try ReportBundle.make(log: report.logText(), diagnostics: diagnostics,
-                                                screenshots: screenshots, redactor: redactor, in: workDirectory)
+                                                screenshots: screenshots, startupFiles: startupFiles?.inReport,
+                                                redactor: redactor, in: workDirectory)
                 attachment = Attachment(path: zip.path, filename: "failure-report.zip", contentType: "application/zip")
             } catch {
                 logger.error("Couldn't attach the logs to the failure report: \(ErrorChain.describe(error))")
@@ -324,6 +346,7 @@ nonisolated public enum FailureReporter {
             if let source = report.source { scope.setTag(value: source, key: "source") }
             if let engine = report.engine { scope.setTag(value: engine, key: "engine") }
             if let stage = report.stage { scope.setTag(value: stage, key: "stage") }
+            if let startupFiles { scope.setTag(value: startupFiles.tag, key: "startup_files") }
             for (key, value) in report.tags { scope.setTag(value: value, key: key) }
             scope.setContext(value: failure, key: "failure")
             if detail == .detailed, let summary = report.summary {

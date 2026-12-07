@@ -77,6 +77,9 @@ What each report contains:
 | `failure-report.zip`: the log, and the diagnostics bundle if there is one | | ✓ |
 | In the zip, for a crash: macOS's crash report (the `.ips`) | | ✓ |
 | In the zip, for a failure: screenshots of the process's own windows (a build's as it failed) | | ✓ |
+| `startup_files` (tag): whether the game's start-up files are there and whole (`ok`, `missing`, `unreadable`) | ✓ | ✓ |
+| In the zip, a wrapp's: the game's start-up files listed (path, size, date, SHA-256, whether whole) | | ✓ |
+| In the zip, for a start that failed before the game drew: those files themselves, up to 1 MB | | ✓ |
 | A comment and an email address, if the person adds them | ✓ | ✓ |
 
 **A basic report contains no message text of ours**, because messages and
@@ -140,6 +143,36 @@ when it crashed.
 Grouping is `[process, what, kind, stage]`. The game is a tag rather than part
 of the fingerprint, so one Wine problem across many games is one Sentry issue,
 and that issue can still be filtered by game.
+
+### The game's start-up files
+
+A file the game reads by itself as it starts can stop every start when it
+is damaged, and it outlives a rebuild of the game's app, as it sits in the
+game's folder in Documents: Labyrinth of Lies, after a quit cut its
+`Attic.hia` short, quit 2 s into every start (SECOND-CHANCE-10). A saved
+game can't be why a start fails before the game draws, as none was loaded
+yet, so reports carry these files and never the saves. A bundle names them
+in its volumes' `startup-files`
+([program-bundles.md](program-bundles.md#volumes)), and the wrapp gives
+them to `FailureReporter.setStartupFiles` as it starts (`StartupFiles`).
+
+Every report from a wrapp whose bundle names them has the `startup_files`
+tag, in fixed words: `missing` when none is there, `unreadable` when one
+can't be read or isn't whole, otherwise `ok`. A detailed report's zip has
+`startup-files/listing.txt`, each file's path in its volume
+(`wine-documents/Labyrinth of Lies/Attic.hia`), size, when it changed,
+SHA-256 and whether it is whole: a Her settings file by its layout
+(`HerSettingsFile.isWellFormed`), an `.INI` by its lines, anything else
+unchecked. A settings file the wrapp set aside as unreadable
+(`Attic.hia (unreadable <time>)`) is listed too, as it is the one that
+stopped the game. When the start failed before the game drew anything
+(`kind` `never-started` or `no-window`, `diagnostics` `exited-before-window`,
+`exited-before-game` or `quit-early`) or the wrapp found the settings file
+unreadable (`settings_file`), the zip carries the files themselves
+(`FailureReport.carriesStartupFileContents`): newest first, up to 1 MB
+(`ReportBundle.startupFilesCap`), text redacted, a binary one such as
+`Attic.hia` as it is. The preview lists them under the game's settings
+files, a binary one shown byte by byte, with a line saying what they are.
 
 ## What leaves the Mac
 

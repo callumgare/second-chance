@@ -112,6 +112,11 @@ enum UIStateCatalog {
                         width: ReportPreviewSample.size.width, height: ReportPreviewSample.size.height) {
                 ReportPreviewSample.view(detail: .detailed, file: "log.txt")
             },
+            // A start that failed before the game drew: its settings files go too.
+            UIStateShot("report-preview-startup-files", title: "What's Sent in a Report",
+                        width: ReportPreviewSample.size.width, height: ReportPreviewSample.size.height) {
+                ReportPreviewSample.startupFilesView(file: "startup-files/wine-documents/Labyrinth of Lies/Attic.hia")
+            },
             // A disc nothing recognises, and what describing it would send.
             window("unrecognised-disc") {
                 $0.selectedWrappSource = .disk

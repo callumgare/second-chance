@@ -69,6 +69,9 @@ struct GameConfig {
     /// What the wrapp's Wine has, as its lock recorded it (`Wine.engineHas`);
     /// nil for a wrapp built before that was recorded.
     var wineEngineHas: Set<String>?
+    /// The files the game reads by itself as it starts, as its lock
+    /// recorded them (`StartupFiles`): what failure reports list.
+    var startupFiles = StartupFiles(places: [])
 
     /// The wrapp's Wine, running in the prefix the game runs in.
     nonisolated var wine: Wine {
@@ -100,6 +103,7 @@ struct GameConfig {
             scummvmConfigPath: scummvmConfigPath
         )
         config.wineEngineHas = wineEngineHas
+        config.startupFiles = startupFiles
         // The same Wine session's: its window host and helper variables.
         config.wineSessionVariables = wineSessionVariables
         config.wineHostService = wineHostService
@@ -328,6 +332,9 @@ func loadConfig(customWinePrefix: URL? = nil) -> GameConfig? {
         bigFishTrial: settings.bigFishTrial ?? false
     )
     config.wineEngineHas = lock?.has(module: "wine")
+    // The files the game reads as it starts, which failure reports list.
+    config.startupFiles = StartupFiles(volumes: lock?.volumes ?? [],
+                                       layout: UserFilesLayout(appSupport: UserFilesLayout.appSupport(), bundleID: bundleId))
     config.wineSessionVariables = BigFishRuntime.sessionVariables(config)
     // The game's windows shown as the wrapp's own, whenever its Wine's
     // driver can (docs/wine.md), unless SECOND_CHANCE_HOST_WINDOWS=0 or the

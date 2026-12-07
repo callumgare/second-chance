@@ -154,7 +154,7 @@ nonisolated extension ProgramSample {
     }
 
     /// `xxd`'s layout: offset, 16 bytes in hex, then those printable as text.
-    static func hexDump(_ data: Data) -> String {
+    public static func hexDump(_ data: Data) -> String {
         var out = ""
         let bytes = [UInt8](data)
         var offset = 0

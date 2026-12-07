@@ -4,7 +4,9 @@
 //
 //  The zip a detailed failure report carries: the run's log; for a wrapp's
 //  failed start, its diagnostics bundle; for a crash, macOS's crash report;
-//  and screenshots of the process's windows. Every text file is redacted,
+//  screenshots of the process's windows; and the listing of the game's
+//  start-up files, with the files themselves when its start failed
+//  (`StartupFilesInReport`). Every text file is redacted,
 //  and the whole kept under `sizeCap`, Sentry's per-request limit being
 //  40 MB compressed. Over the cap, the thread samples go first (the biggest
 //  and least often needed), then the screenshots, then the log loses its
@@ -12,8 +14,18 @@
 
 import Foundation
 import Logging
+import SecondChanceKit
 
 private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Shared.Reporting")
+
+/// The game's start-up files, as a detailed report carries them: their
+/// listing always, and the files themselves, up to
+/// `ReportBundle.startupFilesCap`, newest first, when `contents` (a start
+/// that failed before the game drew anything).
+nonisolated struct StartupFilesInReport: Sendable, Equatable {
+    var entries: [StartupFiles.Entry]
+    var contents: Bool
+}
 
 nonisolated enum ReportBundle {
 
@@ -30,10 +42,12 @@ nonisolated enum ReportBundle {
     ///   - diagnostics: A diagnostics bundle to include, if there is one.
     ///   - crashReport: macOS's `.ips` for a crash, unredacted.
     ///   - screenshots: PNGs of the windows, which go in as they are.
+    ///   - startupFiles: The game's start-up files, and whether their contents go too.
     static func make(log: String, diagnostics: URL?, crashReport: URL? = nil, screenshots: [URL] = [],
+                     startupFiles: StartupFilesInReport? = nil,
                      redactor: ReportRedactor, in directory: URL, sizeCap: Int = defaultSizeCap) throws -> URL {
         let staging = try stage(log: log, diagnostics: diagnostics, crashReport: crashReport, screenshots: screenshots,
-                                redactor: redactor, in: directory)
+                                startupFiles: startupFiles, redactor: redactor, in: directory)
         let logFile = staging.appendingPathComponent(logFileName)
         var logText = try String(contentsOf: logFile, encoding: .utf8)
         let pictures = staging.appendingPathComponent("screenshots", isDirectory: true)
@@ -65,6 +79,7 @@ nonisolated enum ReportBundle {
     /// The files the zip is made of, redacted, in a `failure-report` folder
     /// in `directory`, which is returned. What `ReportPreview` shows.
     static func stage(log: String, diagnostics: URL?, crashReport: URL? = nil, screenshots: [URL] = [],
+                      startupFiles: StartupFilesInReport? = nil,
                       redactor: ReportRedactor, in directory: URL) throws -> URL {
         let staging = directory.appendingPathComponent("failure-report", isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -107,7 +122,63 @@ nonisolated enum ReportBundle {
             }
         }
 
+        if let startupFiles {
+            do {
+                try stage(startupFiles, in: staging.appendingPathComponent(startupFilesFolder, isDirectory: true),
+                          redactor: redactor)
+            } catch {
+                logger.warning("Left the game's start-up files out of the failure report: \(error.localizedDescription)")
+            }
+        }
+
         return staging
+    }
+
+    /// Where the start-up files go in the zip, their listing at its top.
+    static let startupFilesFolder = "startup-files"
+    static let startupFilesListing = "listing.txt"
+    /// How much of the start-up files' contents a report carries at most.
+    static let startupFilesCap = 1024 * 1024
+
+    /// The listing, and the files `carried` picks, text redacted, each at
+    /// its path (`<volume>/<path in it>`) in `folder`.
+    static func stage(_ startupFiles: StartupFilesInReport, in folder: URL, redactor: ReportRedactor,
+                      cap: Int = startupFilesCap) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var included: Set<String> = []
+        for entry in startupFiles.contents ? carried(startupFiles.entries, cap: cap) : [] {
+            let destination = folder.appendingPathComponent(entry.path)
+            do {
+                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                let data = try Data(contentsOf: entry.url)
+                if !data.contains(0), let text = String(data: data, encoding: .utf8) {
+                    try Data(redactor.redact(text).utf8).write(to: destination)
+                } else {
+                    // Binary (Attic.hia): the game's own names and numbers,
+                    // nothing a redactor could find.
+                    try data.write(to: destination)
+                }
+                included.insert(entry.path)
+            } catch {
+                logger.warning("Left the start-up file \(entry.path) out of the failure report: \(error.localizedDescription)")
+            }
+        }
+        let listing = StartupFiles.listing(startupFiles.entries, included: included)
+        try Data(redactor.redact(listing).utf8).write(to: folder.appendingPathComponent(startupFilesListing))
+    }
+
+    /// The start-up files whose contents go, newest first, as many as fit
+    /// in `cap`; one that couldn't be read never does.
+    static func carried(_ entries: [StartupFiles.Entry], cap: Int = startupFilesCap) -> [StartupFiles.Entry] {
+        var left = cap
+        var chosen: [StartupFiles.Entry] = []
+        let newestFirst = entries.sorted { ($0.modified ?? .distantPast) > ($1.modified ?? .distantPast) }
+        for entry in newestFirst where entry.check != .unreadable && entry.size <= left {
+            chosen.append(entry)
+            left -= entry.size
+        }
+        return chosen
     }
 
     /// The diagnostics bundle's `ps -A` names every program running on the

@@ -109,6 +109,10 @@ public nonisolated struct Manifest: Decodable, Hashable, Sendable {
         /// (nil, or `any-file`), never, or a file matching one of these.
         public let inUseWhen: InUseWhen?
         public let displayName: String?
+        /// The files in it the program reads by itself as it starts (its
+        /// settings, never the person's saves), as globs relative to it:
+        /// what a detailed failure report lists.
+        public let startupFiles: [String]?
     }
 
     public enum InUseWhen: Decodable, Hashable, Sendable {

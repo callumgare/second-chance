@@ -649,6 +649,9 @@
     "Not in a basic report" : {
 
     },
+    "Not there" : {
+
+    },
     "Nothing at the selected level — switch back to All." : {
 
     },
@@ -662,6 +665,9 @@
 
     },
     "One of its files has that game's name, but different contents" : {
+
+    },
+    "One of them is damaged or couldn't be read" : {
 
     },
     "Only one game can use Steam at a time." : {
@@ -1091,6 +1097,12 @@
     "The game's installer stopped responding, so installing was stopped. Try again." : {
 
     },
+    "The Game's Settings Files" : {
+
+    },
+    "The game's settings files" : {
+
+    },
     "The games were made for Windows, and what lets them run on this Mac needs Rosetta, a free part of macOS from Apple. Installing it takes a minute or two, and means agreeing to Apple's licence for it. Your Mac will ask for your password." : {
 
     },
@@ -1129,6 +1141,12 @@
 
     },
     "There's nothing new for it. You can install the game again from the start, which needs the file you downloaded from Her Interactive." : {
+
+    },
+    "There, and none of them damaged" : {
+
+    },
+    "These are the game's settings files, which it reads by itself as it starts. Your saved games are never sent." : {
 
     },
     "These are the Nancy Drew games your Big Fish Games account has. Second Chance installs the one you pick through Big Fish's Game Manager." : {

@@ -126,6 +126,19 @@ nonisolated public struct FailureReport: Sendable {
 }
 
 extension FailureReport {
+    /// Whether a detailed report of this carries the game's start-up files
+    /// themselves, not only their listing: a start that failed before the
+    /// game drew anything, when one it can't read is the likeliest cause
+    /// (and a saved game can't be, as none was loaded), or one where the
+    /// wrapp found the game's settings file unreadable.
+    nonisolated var carriesStartupFileContents: Bool {
+        if ["never-started", "no-window"].contains(kind) { return true }
+        if let reason = tags["diagnostics"], ["exited-before-window", "exited-before-game", "quit-early"].contains(reason) {
+            return true
+        }
+        return tags["settings_file"] != nil
+    }
+
     /// The log a detailed report carries: the earlier run's it is about,
     /// or this run's.
     nonisolated func logText() -> String {

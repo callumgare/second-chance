@@ -304,6 +304,9 @@
     "No failure report was sent." : {
 
     },
+    "Not there" : {
+
+    },
     "Nothing at the selected level — switch back to All." : {
 
     },
@@ -311,6 +314,9 @@
 
     },
     "One of its files has that game's name, but different contents" : {
+
+    },
+    "One of them is damaged or couldn't be read" : {
 
     },
     "Only one game can use Steam at a time." : {
@@ -542,7 +548,19 @@
     "The game's app" : {
 
     },
+    "The Game's Settings Files" : {
+
+    },
+    "The game's settings files" : {
+
+    },
     "The log file could not be saved. Please try again." : {
+
+    },
+    "There, and none of them damaged" : {
+
+    },
+    "These are the game's settings files, which it reads by itself as it starts. Your saved games are never sent." : {
 
     },
     "This Game's App Is Damaged" : {

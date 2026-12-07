@@ -108,12 +108,39 @@ nonisolated public enum HerSettingsFile {
         }
     }
 
+    /// Whether `data` is a whole settings file, as far as its layout shows:
+    /// a count of values, then each value's name in 64 bytes and its length
+    /// in 4, then that many bytes, to the file's end, with nothing over.
+    /// Later games put 4 more bytes before the count (0 in every one seen):
+    /// either layout will do. An empty file, or one cut short, is not.
+    public static func isWellFormed(_ data: Data) -> Bool {
+        let bytes = [UInt8](data)
+        func word(at offset: Int) -> Int? {
+            guard offset >= 0, offset + 4 <= bytes.count else { return nil }
+            return Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 | Int(bytes[offset + 2]) << 16 | Int(bytes[offset + 3]) << 24
+        }
+        return [4, 8].contains { start in
+            guard let count = word(at: start - 4), count < 10_000 else { return false }
+            var offset = start
+            for _ in 0..<count {
+                guard let length = word(at: offset + 64) else { return false }
+                offset += 68 + length
+                guard offset <= bytes.count else { return false }
+            }
+            return offset == bytes.count
+        }
+    }
+
+    /// What follows the name of a settings file this set aside:
+    /// `<name> (unreadable <time>)`.
+    public static let setAsideMark = " (unreadable "
+
     /// Move `file` out of the way, beside where it was, as
     /// `<name> (unreadable <time>)`. Where it went.
     @discardableResult
     static func setAside(_ file: URL, now: Date) throws -> URL {
         let aside = file.deletingLastPathComponent()
-            .appendingPathComponent("\(file.lastPathComponent) (unreadable \(Int(now.timeIntervalSince1970)))")
+            .appendingPathComponent("\(file.lastPathComponent)\(setAsideMark)\(Int(now.timeIntervalSince1970)))")
         try FileManager.default.moveItem(at: file, to: aside)
         return aside
     }

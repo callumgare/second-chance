@@ -120,10 +120,16 @@ nonisolated public struct VolumeRule: Codable, Sendable, Equatable {
     /// Globs (relative to the volume, case aside) a file of the person's
     /// matches; nil for any file.
     public let patterns: [String]?
+    /// Globs (relative to the volume, case aside) of the files the program
+    /// reads by itself as it starts, its settings rather than the person's
+    /// saves, which a detailed failure report lists (`StartupFiles`); nil
+    /// for none, as in a lock written before they were recorded.
+    public let startupFiles: [String]?
 
-    public init(name: String, patterns: [String]?) {
+    public init(name: String, patterns: [String]?, startupFiles: [String]? = nil) {
         self.name = name
         self.patterns = patterns
+        self.startupFiles = startupFiles
     }
 }
 

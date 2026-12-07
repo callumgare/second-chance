@@ -102,6 +102,12 @@
           "type": "string",
           "minLength": 1
         },
+        "startup-files": {
+          "description": "The files in it the program reads by itself as it starts (its settings, Her games' Attic.hia and .INI), as paths relative to it, * and ? as in a file's path: a detailed failure report lists them, and carries them when a start fails. Never the person's saved games (docs/failure-reports.md#the-games-start-up-files).",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        },
         "convert-from": {
           "type": "object",
           "additionalProperties": false,

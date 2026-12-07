@@ -11,6 +11,9 @@ allow-paths: ["assets/"]                     # its answer files
 volumes:
   wine-documents:
     display-name: "saved games"
+    # What the game reads as it starts, which a failure report lists: its
+    # settings, never its saved games.
+    startup-files: ["The Deadly Device/Attic.hia", "The Deadly Device/DeadlyDevice.INI"]
 
 editions:
   - id: "cd"

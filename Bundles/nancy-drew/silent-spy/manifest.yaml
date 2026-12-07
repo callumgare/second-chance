@@ -10,6 +10,9 @@ former-bundle-ids: ["au.gare.callum.SecondChance.nancy-drew.silent-spy"]
 volumes:
   wine-documents:
     display-name: "saved games"
+    # What the game reads as it starts, which a failure report lists: its
+    # settings, never its saved games.
+    startup-files: ["The Silent Spy/Attic.hia", "The Silent Spy/Spy.INI"]
 
 editions:
   - id: "cd"

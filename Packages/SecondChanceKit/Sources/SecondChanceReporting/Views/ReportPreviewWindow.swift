@@ -237,10 +237,19 @@ struct ReportPreviewView: View {
                     Section("Details") {
                         Text(sample == nil ? "About the failure" : "About it").tag(Self.detailsTag)
                     }
-                    if !preview.files.isEmpty {
+                    let files = preview.files.filter { !ReportPreview.isStartupFile($0.id) }
+                    let startupFiles = preview.files.filter { ReportPreview.isStartupFile($0.id) }
+                    if !files.isEmpty {
                         Section("Files") {
-                            ForEach(preview.files) { file in
+                            ForEach(files) { file in
                                 Text(file.id).tag(file.id)
+                            }
+                        }
+                    }
+                    if !startupFiles.isEmpty {
+                        Section("The Game's Settings Files") {
+                            ForEach(startupFiles) { file in
+                                Text(file.id.dropFirst(ReportBundle.startupFilesFolder.count + 1)).tag(file.id)
                             }
                         }
                     }
@@ -249,7 +258,19 @@ struct ReportPreviewView: View {
 
                 Group {
                     if let id = selectedFile, let file = preview.files.first(where: { $0.id == id }) {
-                        fileView(file)
+                        if ReportPreview.isStartupFile(id) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("These are the game's settings files, which it reads by itself as it starts. Your saved games are never sent.")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(3, reservesSpace: false)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(8)
+                                fileView(file)
+                            }
+                        } else {
+                            fileView(file)
+                        }
                     } else {
                         ScrollView {
                             fieldsGrid(preview.fields + preview.detailedFields)
@@ -349,6 +370,15 @@ public enum ReportPreviewSample {
         return ReportPreviewView(model: model, detail: detail, selectedFile: file) {}
     }
 
+    /// A detailed report of a start that failed before the game drew
+    /// anything, carrying the game's start-up files, `file` selected.
+    @MainActor
+    public static func startupFilesView(file: String? = nil) -> some View {
+        let model = ReportPreviewModel()
+        model.preview = startupFilesSample
+        return ReportPreviewView(model: model, detail: .detailed, selectedFile: file) {}
+    }
+
     /// The window asking whether to send a sample of an unrecognised disc,
     /// `file` selected if given.
     @MainActor
@@ -418,6 +448,62 @@ public enum ReportPreviewSample {
             .init(id: "log.txt", content: .text("")),
         ],
         openFile: "summary.txt"
+    )
+
+    private static let startupFilesSample = ReportPreview(
+        fields: [
+            .init(label: "Second Chance version", value: "2.3.0 (build 1302)"),
+            .init(label: "macOS version", value: "15.6.1"),
+            .init(label: "Mac", value: "Mac14,2, x86_64 under Rosetta"),
+            .init(label: "Memory", value: "16 GB"),
+            .init(label: "Memory running short", value: "normal"),
+            .init(label: "Opened from a temporary copy", value: "No"),
+            .init(label: "Where it happened", value: "The game's app"),
+            .init(label: "Installation ID", value: "A random number for this copy of Second Chance, not linked to you"),
+            .init(label: "What failed", value: "Running the game"),
+            .init(label: "How it failed", value: "no-window"),
+            .init(label: "Step", value: "Starting the game"),
+            .init(label: "Game", value: "labyrinth-of-lies"),
+            .init(label: "Engine", value: "wine"),
+            .init(label: "Exit code", value: "1"),
+            .init(label: "The game's settings files", value: "One of them is damaged or couldn't be read"),
+            .init(label: "diagnostics", value: "exited-before-window"),
+        ],
+        files: [
+            .init(id: "log.txt", content: .text("")),
+            .init(id: "startup-files/listing.txt", content: .text("""
+                The files the game reads by itself as it starts: its settings, never saved games.
+
+                wine-documents/Labyrinth of Lies/Attic.hia
+                  64 bytes, changed 2026-12-07T09:41:12Z, malformed
+                  sha256 5b0e3d6f1c9a47e2b8d06f4c3a9e7d215c8b4f60a1e93d7c2b5f8e0a4d6c1b39
+                  its contents are in this report
+
+                wine-documents/Labyrinth of Lies/Labyrinth.INI
+                  1182 bytes, changed 2026-12-07T09:41:12Z, well-formed
+                  sha256 e41f9c07b2d85a6e3c1f4b7a90d2e8c56b3a1f7d4e09c82b6a5d3f1e7c4b9a20
+                  its contents are in this report
+
+                """)),
+            .init(id: "startup-files/wine-documents/Labyrinth of Lies/Attic.hia", content: .text("""
+                00000000: 0000 0000 0100 0000 4641 5354 434f 4e56  ........FASTCONV
+                00000010: 4f00 0000 0000 0000 0000 0000 0000 0000  O...............
+                00000020: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+                00000030: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+
+                """)),
+            .init(id: "startup-files/wine-documents/Labyrinth of Lies/Labyrinth.INI", content: .text("""
+                [Nancy Data]
+                DebugOutput=0\t\t\t\t; 1=enable debug output
+                WindowMode=2
+                ClosedCaptioning=1
+                AutoSave=0
+                VoiceMasterVolume=85
+                MusicMasterVolume=68
+
+                """)),
+            .init(id: "screenshots/window-1.png", content: .text("")),
+        ]
     )
 
     private static let sample = ReportPreview(

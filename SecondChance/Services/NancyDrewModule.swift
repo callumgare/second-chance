@@ -179,9 +179,9 @@ nonisolated enum ShippedBundles {
                 .compactMap { try? Self.plan(forGame: slug, edition: $0.id, in: bundle)?.launch }.first
             let rules = (manifest.volumes ?? [:]).sorted { $0.key < $1.key }.map { name, volume -> VolumeRule in
                 switch volume.inUseWhen {
-                case .patterns(let patterns): VolumeRule(name: name, patterns: patterns)
-                case .never: VolumeRule(name: name, patterns: [])
-                case .anyFile, nil: VolumeRule(name: name, patterns: nil)
+                case .patterns(let patterns): VolumeRule(name: name, patterns: patterns, startupFiles: volume.startupFiles)
+                case .never: VolumeRule(name: name, patterns: [], startupFiles: volume.startupFiles)
+                case .anyFile, nil: VolumeRule(name: name, patterns: nil, startupFiles: volume.startupFiles)
                 }
             }
             var lock = WrappLock(bundle: .init(id: manifest.id, version: manifest.version), edition: edition,

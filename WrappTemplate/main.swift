@@ -123,6 +123,7 @@ func main() {
     }
     FailureReporter.setGame(config.gameSlug, engine: config.composition.engineTag)
     FailureReporter.setRunLogs(in: gameLogs, prefix: "launch")
+    FailureReporter.setStartupFiles(config.startupFiles)
     CrashMarker.install(in: gameLogs, logger: mainLogger)
 
     // Another copy of this game already running (opened with `open -n`, or

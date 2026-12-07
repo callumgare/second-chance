@@ -217,6 +217,25 @@ edition's target's `LAUNCH`, and `sc generate` reads the catalogue's engine,
 program and graphics from the first planned edition's, planned for both
 kinds of Mac, failing if they differ.
 
+A volume's `startup-files` names the files in it the program reads by
+itself as it starts: its settings, never the person's saves. Paths are
+relative to the volume, `*` and `?` as in a file's path, case aside:
+
+```yaml
+volumes:
+  wine-documents:
+    display-name: "saved games"
+    startup-files: ["Labyrinth of Lies/Attic.hia", "Labyrinth of Lies/Labyrinth.INI"]
+```
+
+The wrapp's lock records them with the volume (`VolumeRule.startupFiles`),
+so a wrapp built or updated before a bundle names them lists none. Every
+failure report says whether they are there and whole, and a detailed one
+lists them, and carries them when the start failed
+([failure-reports.md](failure-reports.md#the-games-start-up-files)). The
+Nancy Drew games that write `Attic.hia` (Trail of the Twister to Sea of
+Darkness, and Secrets Can Kill Remastered) name it and their `.INI`.
+
 ## Download editions
 
 An edition with `source: download` is a program its makers give away, which

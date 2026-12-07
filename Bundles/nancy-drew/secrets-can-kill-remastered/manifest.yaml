@@ -10,6 +10,9 @@ former-bundle-ids: ["au.gare.callum.SecondChance.nancy-drew.secrets-can-kill-rem
 volumes:
   wine-documents:
     display-name: "saved games"
+    # What the game reads as it starts, which a failure report lists: its
+    # settings, never its saved games.
+    startup-files: ["Secrets Can Kill REMASTERED/Attic.hia", "Secrets Can Kill REMASTERED/Secrets.INI"]
 
 editions:
   - id: "cd"

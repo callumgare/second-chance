@@ -654,3 +654,104 @@ struct ReportBundleProcessTests {
         #expect(text.contains("[1 other processes left out]"))
     }
 }
+
+@Suite("The game's start-up files in a report")
+struct StartupFilesReportTests {
+    private let redactor = ReportRedactor(identity: .init(homePath: "/Users/nancy", userName: "nancy",
+                                                          fullName: "", computerNames: [], steamNames: []))
+
+    private func temporaryDirectory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("startup-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// A file of `size` bytes in `folder`, changed `age` seconds before now.
+    private func entry(_ name: String, size: Int, age: TimeInterval, in folder: URL,
+                       check: StartupFiles.Check = .wellFormed) throws -> StartupFiles.Entry {
+        let url = folder.appendingPathComponent(name)
+        try Data(repeating: 0x41, count: size).write(to: url)
+        return StartupFiles.Entry(path: "wine-documents/Game/\(name)", url: url, size: size,
+                                  modified: Date().addingTimeInterval(-age), sha256: "-", check: check)
+    }
+
+    @Test("Which failures carry the files themselves: those before the game drew anything, and an unreadable settings file",
+          arguments: [
+              ("never-started", [:], true),
+              ("no-window", [:], true),
+              ("exit-code", ["diagnostics": "exited-before-window"], true),
+              ("quit-unexpectedly", ["diagnostics": "quit-early"], true),
+              ("exit-code", ["settings_file": "restored"], true),
+              ("exit-code", [:], false),
+              ("exit-code", ["diagnostics": "slow-start"], false),
+              ("frozen", ["diagnostics": "frozen"], false),
+              ("stuck", [:], false),
+          ] as [(String, [String: String], Bool)])
+    func whichCarryContents(kind: String, tags: [String: String], carries: Bool) {
+        let report = FailureReport(what: "Running the game", kind: kind, tags: tags)
+        #expect(report.carriesStartupFileContents == carries)
+    }
+
+    @Test("Within the cap, the newest go first, and one that couldn't be read never does")
+    func cap() throws {
+        let work = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let entries = [
+            try entry("old.INI", size: 400, age: 300, in: work),
+            try entry("Attic.hia", size: 500, age: 10, in: work),
+            try entry("big.INI", size: 700, age: 100, in: work),
+            try entry("gone.INI", size: 10, age: 1, in: work, check: .unreadable),
+        ]
+        #expect(ReportBundle.carried(entries, cap: 1000).map(\.path) == [
+            "wine-documents/Game/Attic.hia", "wine-documents/Game/old.INI",
+        ])
+        #expect(ReportBundle.carried(entries).count == 3)
+    }
+
+    @Test("A detailed report lists them always, and carries them, text redacted, only when asked")
+    func staged() throws {
+        let work = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: work) }
+        let ini = work.appendingPathComponent("Game.INI")
+        try Data("[Paths]\r\nLast=/Users/nancy/Desktop\r\n".utf8).write(to: ini)
+        let attic = work.appendingPathComponent("Attic.hia")
+        try Data([0, 0, 0, 0, 0, 0, 0, 0]).write(to: attic)
+        let entries = [
+            StartupFiles.Entry(path: "wine-documents/Game/Attic.hia", url: attic, size: 8, modified: nil,
+                               sha256: "abc", check: .wellFormed),
+            StartupFiles.Entry(path: "wine-documents/Game/Game.INI", url: ini, size: 33, modified: nil,
+                               sha256: "def", check: .wellFormed),
+        ]
+
+        for contents in [false, true] {
+            let out = work.appendingPathComponent("out-\(contents)", isDirectory: true)
+            try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+            let staging = try ReportBundle.stage(log: "log\n", diagnostics: nil,
+                                                 startupFiles: StartupFilesInReport(entries: entries, contents: contents),
+                                                 redactor: redactor, in: out)
+            let folder = staging.appendingPathComponent("startup-files")
+            let listing = try String(contentsOf: folder.appendingPathComponent("listing.txt"), encoding: .utf8)
+            #expect(listing.contains("wine-documents/Game/Attic.hia") && listing.contains("sha256 def"))
+            let carriedINI = folder.appendingPathComponent("wine-documents/Game/Game.INI")
+            let carriedAttic = folder.appendingPathComponent("wine-documents/Game/Attic.hia")
+            #expect(FileManager.default.fileExists(atPath: carriedINI.path) == contents)
+            #expect(FileManager.default.fileExists(atPath: carriedAttic.path) == contents)
+            if contents {
+                #expect(try String(contentsOf: carriedINI, encoding: .utf8) == "[Paths]\r\nLast=~/Desktop\r\n")
+                #expect(try Data(contentsOf: carriedAttic) == Data([0, 0, 0, 0, 0, 0, 0, 0]))
+                #expect(listing.components(separatedBy: "its contents are in this report").count == 3)
+                // The preview shows the binary one byte by byte.
+                let shown = ReportPreview.files(in: staging)
+                let atticShown = try #require(shown.first { $0.id == "startup-files/wine-documents/Game/Attic.hia" })
+                guard case .text(let dump) = atticShown.content else {
+                    Issue.record("The settings file isn't shown as text")
+                    continue
+                }
+                #expect(dump.hasPrefix("00000000: 0000 0000 0000 0000 ") && dump.hasSuffix("........\n"))
+                #expect(ReportPreview.isStartupFile(atticShown.id))
+            } else {
+                #expect(!listing.contains("its contents are in this report"))
+            }
+        }
+    }
+}

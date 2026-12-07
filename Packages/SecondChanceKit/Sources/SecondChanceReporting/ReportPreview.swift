@@ -9,6 +9,7 @@
 
 import Foundation
 import Logging
+import ProgramSample
 import SecondChanceKit
 
 private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Shared.Reporting")
@@ -61,6 +62,8 @@ nonisolated struct ReportPreview: Sendable {
         if let game = report.game { tags["game"] = game }
         if let source = report.source { tags["source"] = source }
         if let engine = report.engine { tags["engine"] = engine }
+        let startupFiles = FailureReporter.startupFiles(for: report)
+        if let startupFiles { tags["startup_files"] = startupFiles.tag }
         var fields = common(process: process)
         fields.append(Field(label: String(localized: "What failed"), value: report.what))
         fields.append(Field(label: String(localized: "How it failed"), value: report.kind))
@@ -84,7 +87,8 @@ nonisolated struct ReportPreview: Sendable {
                 await WindowScreenshots.capture(into: directory)
             }
             let staging = try ReportBundle.stage(log: report.logText(), diagnostics: diagnostics,
-                                                 screenshots: screenshots, redactor: redactor, in: directory)
+                                                 screenshots: screenshots, startupFiles: startupFiles?.inReport,
+                                                 redactor: redactor, in: directory)
             preview.files = files(in: staging)
         } catch {
             logger.error("Couldn't put together the files for the report preview: \(ErrorChain.describe(error))")
@@ -103,6 +107,8 @@ nonisolated struct ReportPreview: Sendable {
         if let game = report.game { tags["game"] = game }
         if let source = report.source { tags["source"] = source }
         if let engine = report.engine { tags["engine"] = engine }
+        let startupFiles = FailureReporter.startupFiles(for: report)
+        if let startupFiles { tags["startup_files"] = startupFiles.tag }
         var fields = common(process: process)
         fields.append(Field(label: String(localized: "What failed"), value: report.what))
         fields.append(Field(label: String(localized: "How it failed"), value: report.kind))
@@ -118,7 +124,7 @@ nonisolated struct ReportPreview: Sendable {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let staging = try ReportBundle.stage(log: report.logText(), diagnostics: diagnostics,
-                                                 redactor: redactor, in: directory)
+                                                 startupFiles: startupFiles?.inReport, redactor: redactor, in: directory)
             preview.files = files(in: staging)
         } catch {
             logger.error("Couldn't put together the files for the report preview: \(ErrorChain.describe(error))")
@@ -187,6 +193,21 @@ nonisolated struct ReportPreview: Sendable {
         }
     }
 
+    /// `StartupFiles.Status`'s raw values, in words.
+    static func startupFilesWords(_ status: String) -> String {
+        switch status {
+        case StartupFiles.Status.ok.rawValue: String(localized: "There, and none of them damaged")
+        case StartupFiles.Status.missing.rawValue: String(localized: "Not there")
+        case StartupFiles.Status.unreadable.rawValue: String(localized: "One of them is damaged or couldn't be read")
+        default: status
+        }
+    }
+
+    /// Whether a file in the report is one of the game's start-up files.
+    static func isStartupFile(_ id: String) -> Bool {
+        id.hasPrefix(ReportBundle.startupFilesFolder + "/")
+    }
+
     /// `NearMiss.Reason`'s raw values, in words.
     static func nearMissWords(_ reason: String) -> String {
         switch reason {
@@ -235,6 +256,7 @@ nonisolated struct ReportPreview: Sendable {
         ("exit_code", String(localized: "Exit code")),
         ("signal", String(localized: "Signal")),
         ("copy_protection", String(localized: "Copy protection")),
+        ("startup_files", String(localized: "The game's settings files")),
         ("near_bundle", String(localized: "Looks a little like")),
         ("near_series", String(localized: "Looks like a game in")),
         ("near_miss", String(localized: "Why it looks like it")),
@@ -250,7 +272,9 @@ nonisolated struct ReportPreview: Sendable {
         var remaining = tags.filter { !coveredTags.contains($0.key) }
         var fields: [Field] = []
         for (key, label) in tagLabels {
-            if let value = remaining.removeValue(forKey: key) { fields.append(Field(label: label, value: redactor.redact(value))) }
+            guard let value = remaining.removeValue(forKey: key) else { continue }
+            let shown = key == "startup_files" ? startupFilesWords(value) : redactor.redact(value)
+            fields.append(Field(label: label, value: shown))
         }
         fields += remaining.sorted { $0.key < $1.key }.map { Field(label: $0.key, value: redactor.redact($0.value)) }
         return fields
@@ -268,8 +292,14 @@ nonisolated struct ReportPreview: Sendable {
             let path = String(url.resolvingSymlinksInPath().path.dropFirst(root.count + 1))
             if url.pathExtension.lowercased() == "png" {
                 files.append(File(id: path, content: .image(url)))
-            } else if let text = try? String(contentsOf: url, encoding: .utf8) {
-                files.append(File(id: path, content: .text(text)))
+            } else if let data = try? Data(contentsOf: url) {
+                if !data.contains(0), let text = String(data: data, encoding: .utf8) {
+                    files.append(File(id: path, content: .text(text)))
+                } else {
+                    // Sent as it is (a game's binary settings file): shown
+                    // byte by byte.
+                    files.append(File(id: path, content: .text(ProgramSample.hexDump(data))))
+                }
             }
         }
         return files.sorted { lhs, rhs in
