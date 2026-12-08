@@ -4070,6 +4070,41 @@
           "11.23-macfixes.4",
           "11.23-macfixes.5"
         ]
+      },
+      {
+        "data" : [
+          "routine-errors.yaml"
+        ],
+        "files" : {
+          "functions/builtin-direct3d" : "wrappfile:2b4e05f60f2114ea1ad5d13df0a45a5a731f447a8480612a7a414ff74e28199e",
+          "functions/cnc-ddraw" : "wrappfile:cb5168d90606fa8eab0aba77e9d481396bf9c891ac3627302fea39e9cfb58f5c",
+          "functions/dxmt" : "wrappfile:f275c2b8087ecfa0df78b876cda70226dd0f3681d702e1c015c096347ea36b3f",
+          "functions/dxvk" : "wrappfile:348ab94a67f5f1b52c43dabe2c6f96272cd026f78b99e02aa2bc82602107dda7",
+          "functions/prefix-settings" : "wrappfile:aeccdcd41d542febc4e80ae2fcaca1e9b18186f3a361dce7be820cc498b840a4",
+          "module.yaml" : "yaml:79ef4eb16872ccbd82ee289d5891af12d58b7545fca548a28e204b1f92d06bd5",
+          "routine-errors.schema.json" : "c2e6388125fcef9f21c7a78e331490fe661f9a44e59344e2e6a3f1826f35ad8c",
+          "routine-errors.yaml" : "yaml:2d6598fd21f33453dd8b39b4960b595b74dfbf66b274de7d10c3d488f963720f",
+          "scenarios/quits-with-keys.yaml" : "yaml:f6267612361276bfc478fcab28fddd5a33f329dcaf67d8cfd72c976e2f30764e",
+          "scenarios/starts-and-quits.yaml" : "yaml:fa3b98a605ef5bda40d8f56ead3e494f6d6e75570b672e6dedfabc68ee209092",
+          "stages/prefix" : "wrappfile:e2a45c54fcf0354226b31407d513df3e40117a765cca4113093c09e9f0eb85f8",
+          "stages/update" : "wrappfile:9412ba2256c201d1740ce0938b18a69b25647d42224e56ffe6d9ba24175c1754"
+        },
+        "functions" : [
+          "functions/builtin-direct3d",
+          "functions/cnc-ddraw",
+          "functions/dxmt",
+          "functions/dxvk",
+          "functions/prefix-settings"
+        ],
+        "release" : 48,
+        "versions" : [
+          "11.22-macfixes.1",
+          "11.23-macfixes.1",
+          "11.23-macfixes.3",
+          "11.23-macfixes.4",
+          "11.23-macfixes.5",
+          "11.23-macfixes.6"
+        ]
       }
     ]
   }

@@ -88,7 +88,7 @@ DLLs native (the list below is otvdm 0.9.0's, all 45; `ls dll/` in the
 release for another version's):
 
 ```dockerfile
-FROM --module=wine@11.23-macfixes.5 prefix AS disc
+FROM --module=wine@11.23-macfixes.6 prefix AS disc
 WINE.KEEP-DISCS ${input.disc-1} --into=C:/the-cd
 COPY --from=${input.disc-1} PROGRAM C:/PROGRAM/
 DO otvdm

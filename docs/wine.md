@@ -9,12 +9,13 @@ as a whole, to a newer Wine. How Wine is fetched, prepared and patched is
 
 ## What we have
 
-The wine module (`Modules/wine/module.yaml`) offers five versions, each
+The wine module (`Modules/wine/module.yaml`) offers six versions, each
 fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
-| `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface), and the fixes otvdm's 16-bit programs need, [below](#win16-under-otvdm) | Kapu Cave; The Way Things Work (a port in progress) |
+| `11.23-macfixes.6` | Build 6 of the same (a preview): build 5's, and a pop-up keeps its picture through [a no-redraw resize](#win16-under-otvdm) | The Way Things Work (a port in progress) |
+| `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface), and the fixes otvdm's 16-bit programs need, [below](#win16-under-otvdm) | Kapu Cave |
 | `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Every program Wine runs |
 | `11.23-macfixes.3` | Build 3 of the same (a preview): view layers, and the fix for [a fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Key Fairy's wrapps built before 2026-12-06, until they're updated |
 | `11.23-macfixes.1` | Build 1 of the same | Wrapps built from 2026-12-03 to 2026-12-06, until they're updated |
@@ -599,8 +600,8 @@ AppKit's takes the title bar off).
 | [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Our 11.23 build (a kept mode, scaled) | Programs run on 11.23 |
 | [Sound and a changed output](#sound-and-a-changed-output) | Every Wine (WineHQ's master too) | 11.23-macfixes.4 | Programs run on build 4 |
 | [A picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Every Wine (a stub that aborts) | 11.23-macfixes.5 | Kapu Cave runs on build 5 |
-| [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | The Way Things Work runs on build 5 |
-| [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | Our next 11.23 build (`win32u-noredraw-keep-surface-bits`) | Not yet published: The Way Things Work's affected pop-ups are white on build 5 |
+| [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | The Way Things Work runs on build 6 |
+| [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | 11.23-macfixes.6 (`win32u-noredraw-keep-surface-bits`) | The Way Things Work runs on build 6 |
 
 ### WMI deadlock
 
@@ -901,7 +902,7 @@ faults of Wine's, none of them the Mac's:
   for no repaint, so the window comes up white. The Way Things Work shrinks
   its pop-ups by 4 pixels twice for their drop shadow and grows them back
   that way: one whose width or height is 1–4 over a multiple of 128 was
-  white, about 1 in 8. Fixed in our next 11.23 build
+  white, about 1 in 8. Fixed in build 6
   (`win32u-noredraw-keep-surface-bits`): the old surface's pixels are
   copied into the new one. A `+win` trace shows it: `window_surface_create`
   with no `move_window_bits_surface` after it.

@@ -58,7 +58,7 @@ call Rosetta 2 refuses. The Way Things Work (DK, 1995) runs this way, at
 its title, pages, dialogs, sound and animations
 ([cookbook.md](cookbook.md#a-16-bit-windows-program-otvdm)). What it took:
 
-- **Wine 11.23 macfixes build 5 or later.** Earlier builds overrun Wine's
+- **Wine 11.23 macfixes build 6 or later.** Builds before 5 overrun Wine's
   memory areas with otvdm's DOS area, so every allocation after it fails,
   and draw palette entries that name a system colour by index
   (`PC_EXPLICIT`) as reds. Build 6 also keeps a pop-up's picture through a

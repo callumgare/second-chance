@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 47
+release: 48
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -107,6 +107,26 @@ versions:
           sha256: "63fe642e471bea38757be5ea9c8ed8fac2514ecf3d09b28f1ecff8fb77b7ea8a"
           size: 215854500
           urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build5-macos-x86_64/wine-macfixes-11.23-build5-macos-x86_64.tar.xz"]
+        - id: "wineskin"
+          sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
+          size: 84533420
+          urls: ["https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz"]
+  # Build 6 of the same: build 5's, and a window resized with SWP_NOREDRAW
+  # across a step of its surface's size keeps its picture
+  # (win32u-noredraw-keep-surface-bits): before it, about 1 in 8 of The Way
+  # Things Work's pop-ups came up white (docs/wine.md#win16-under-otvdm).
+  # A preview: The Way Things Work runs on it.
+  - version: "11.23-macfixes.6"
+    preview: true
+    has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
+    package:
+      # EngineTree's hash of the prepared tree (`sc engine prepare`).
+      prepared: "da5fc475a047a8d37974324ffb11034c81ba9ed0d50a6f44aa8d89bbfdc1297b"
+      sources:
+        - id: "wine-mac-builds"
+          sha256: "9a7a7f9cf55d89182e0af272fef2f0b2646f2727fece4326049e77d281441acc"
+          size: 215831616
+          urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build6-macos-x86_64/wine-macfixes-11.23-build6-macos-x86_64.tar.xz"]
         - id: "wineskin"
           sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
           size: 84533420
