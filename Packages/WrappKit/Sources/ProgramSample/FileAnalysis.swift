@@ -32,6 +32,33 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
         /// The name inside a MacBinary, AppleSingle or BinHex file.
         public var name: String?
         public var resourceForkSize: Int?
+        /// The resource fork's resource types (`CODE`, `vers`, `ICN#`…).
+        public var resourceTypes: [String]?
+        /// Its 'vers' resources: the short version, then the long one
+        /// (`1.0.2 — 1.0.2, © 1996 Test Interactive`).
+        public var versions: [String]?
+
+        /// Read what the resource fork holds into `resourceTypes` and `versions`.
+        mutating func read(fork data: Data) {
+            guard let fork = ResourceFork(data: data) else { return }
+            resourceTypes = Array(fork.types.prefix(100)).nilIfEmpty
+            versions = fork.resources(ofType: "vers").prefix(8).compactMap { Self.version($0.data) }.nilIfEmpty
+        }
+
+        /// A 'vers' resource: the version in BCD, its stage, its region,
+        /// then two Pascal strings, the short version and the long one.
+        static func version(_ data: Data) -> String? {
+            guard let major = data.be8(at: 0), let minor = data.be8(at: 1), let stage = data.be8(at: 2),
+                  let release = data.be8(at: 3) else { return nil }
+            let short = data.pascalString(at: 6)
+            let long = data.be8(at: 6).flatMap { data.pascalString(at: 6 + 1 + $0) }
+            let stages = [0x20: "d", 0x40: "a", 0x60: "b"]
+            var number = "\(String(major, radix: 16)).\(minor >> 4)"
+            if minor & 0x0F != 0 { number += ".\(minor & 0x0F)" }
+            if let letter = stages[stage] { number += "\(letter)\(release)" }
+            let text = [short, long].compactMap { $0?.isEmpty == false ? $0 : nil }
+            return text.isEmpty ? number : text.joined(separator: " — ")
+        }
     }
 
     // Windows programs (PE)
@@ -200,7 +227,11 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
 nonisolated extension FileAnalysis.MacInfo {
     init(_ file: MacFile) {
         self.init(type: file.type, creator: file.creator, name: file.name, resourceForkSize: file.resourceFork?.count)
+        if let fork = file.resourceFork { read(fork: fork) }
     }
+
+    /// The most of a resource fork read for its types and versions.
+    static let maxForkBytes = 32 << 20
 
     /// The type and creator a Mac volume keeps for the file, and its
     /// resource fork's size; nil when it has neither, as on a Windows disc.
@@ -221,6 +252,13 @@ nonisolated extension FileAnalysis.MacInfo {
         let forkSize = forkLength > 0 ? forkLength : nil
         guard type != nil || creator != nil || forkSize != nil else { return nil }
         self.init(type: type, creator: creator, name: nil, resourceForkSize: forkSize)
+        if let forkSize, forkSize <= Self.maxForkBytes {
+            var fork = Data(count: forkSize)
+            let read = fork.withUnsafeMutableBytes {
+                getxattr(url.path, "com.apple.ResourceFork", $0.baseAddress, forkSize, 0, XATTR_NOFOLLOW)
+            }
+            if read == forkSize { self.read(fork: fork) }
+        }
     }
 }
 

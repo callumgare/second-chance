@@ -177,7 +177,9 @@ nonisolated extension ProgramSample {
             lines += ["", "Mac files:"]
             for (path, info) in macFiles.prefix(80) {
                 lines.append("  \(path)  type=\(info.type ?? "-") creator=\(info.creator ?? "-")"
-                             + (info.resourceForkSize.map { "  resource fork \(Self.byteCount($0))" } ?? ""))
+                             + (info.resourceForkSize.map { "  resource fork \(Self.byteCount($0))" } ?? "")
+                             + (info.versions.map { "  vers=\($0.joined(separator: " / "))" } ?? "")
+                             + (info.resourceTypes.map { "  resources=\($0.prefix(20).joined(separator: ","))" } ?? ""))
             }
         }
         return lines.joined(separator: "\n") + "\n"

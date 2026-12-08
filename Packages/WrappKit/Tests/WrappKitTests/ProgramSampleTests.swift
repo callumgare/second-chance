@@ -86,6 +86,35 @@ struct ProgramSampleTests {
         #expect(summary.contains("languages=fr_FR,en_US"))
     }
 
+    @Test("A Mac file's resource fork gives its resource types and 'vers' versions, carried or kept beside it")
+    func readsResourceForks() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("program-sample-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // The strings are Mac Roman, where © is 0xA9.
+        let long = [UInt8](try #require("1.0.2, © 1996 Test Interactive".data(using: .macOSRoman)))
+        let vers = [0x01, 0x02, 0x80, 0x00, 0x00, 0x00] + Fixture.pascal("1.0.2") + [UInt8(long.count)] + long
+        let fork = Fixture.resourceFork([
+            ("CODE", 0, nil, [0, 1]), ("CODE", 1, nil, [2]), ("vers", 1, nil, vers), ("BNDL", 128, nil, [0]),
+        ])
+        try Fixture.macBinary(name: "Test Game", type: "APPL", creator: "TsTg", data: [1], resource: fork)
+            .write(to: folder.appendingPathComponent("Game.bin"))
+        let beside = folder.appendingPathComponent("Test Game")
+        try Data([1]).write(to: beside)
+        let written = fork.withUnsafeBytes { setxattr(beside.path, "com.apple.ResourceFork", $0.baseAddress, fork.count, 0, 0) }
+        try #require(written == 0)
+
+        let sample = try ProgramSample.make(of: folder)
+        for path in ["Game.bin", "Test Game"] {
+            let mac = try #require(sample.entries.first { $0.path == path }?.analysis?.mac)
+            #expect(mac.resourceTypes == ["CODE", "vers", "BNDL"])
+            #expect(mac.versions == ["1.0.2 — 1.0.2, © 1996 Test Interactive"])
+        }
+        #expect(sample.summary().contains("vers=1.0.2 — 1.0.2, © 1996 Test Interactive  resources=CODE,vers,BNDL"))
+        #expect(FileAnalysis.MacInfo.version(Data([0x02, 0x10, 0x60, 0x03, 0, 0, 0, 0])) == "2.1b3")
+        #expect(FileAnalysis.MacInfo.version(Data([0x02])) == nil)
+    }
+
     static func remove(_ disc: URL) {
         try? FileManager.default.removeItem(at: disc.deletingLastPathComponent())
     }
