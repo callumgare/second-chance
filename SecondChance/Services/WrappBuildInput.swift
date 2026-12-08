@@ -758,9 +758,9 @@ class WrappBuildInput {
     /// (`ProgramSampleReport`), after seeing what goes, so it can be added;
     /// then they're asked again. A headless run fails, with nobody to ask.
     /// Phase 12 of the generic-programs plan would add "which program is
-    /// it?" here.
+    /// it?" here. `image` is the disc image `root` was mounted from, if it
+    /// was.
     @MainActor
-    /// `image` is the disc image `root` was mounted from, if it was.
     func askAboutUnrecognisedGame(_ source: WrappSource, at root: URL, image: URL? = nil,
                                   detected: GameDetector.Unrecognised?) async throws {
         if isHeadlessRun { throw WrappBuildError.programNotRecognised(source: source) }
