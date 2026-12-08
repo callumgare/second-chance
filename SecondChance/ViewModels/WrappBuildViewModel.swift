@@ -49,6 +49,10 @@ class WrappBuildViewModel {
     /// The disc or download the last build was started from, so Try Again
     /// can use it again rather than asking for it.
     @ObservationIgnored var chosenInstaller: URL?
+    /// The last build failed because of the disc or download chosen
+    /// (`WrappBuildError.isAboutChosenInstaller`), so Try Again asks for
+    /// another rather than using it again.
+    var failedOnChosenInstaller = false
     /// Set by Try Again for the next build's input to take
     /// (`WrappBuildInput.takeRetryInstaller`).
     @ObservationIgnored var retryInstaller: URL?
@@ -473,6 +477,7 @@ class WrappBuildViewModel {
         failureScreenshots = nil
         lastProgressState = nil
         lastBuildError = nil
+        failedOnChosenInstaller = false
         let input = makeInput(self)
         let loadMonitor = SystemLoadMonitor()
         loadMonitor.start()
@@ -484,6 +489,7 @@ class WrappBuildViewModel {
             recordBuild(outcome: SuccessReport.ok)
         } catch {
             lastBuildError = error
+            failedOnChosenInstaller = chosenInstaller != nil && WrappBuildError(error).isAboutChosenInstaller
             if isCancelling { return }
             if !Self.isCancellation(error) {
                 let summary = FailureSummary.log(logger, what: "Building the wrapp", error: error)
@@ -555,6 +561,7 @@ class WrappBuildViewModel {
         instructions = nil
         stepProgress = nil
         chosenInstaller = nil
+        failedOnChosenInstaller = false
         stopStepTimer()
         lastProgressState = nil
         failureReport.clear()
@@ -576,12 +583,13 @@ class WrappBuildViewModel {
     }
 
     /// Start the build again from the error screen, from the same source:
-    /// the same disc or download when it's still there, and for Steam,
-    /// signed out first when it kept getting stuck signing in.
+    /// the same disc or download when it's still there, unless it was what
+    /// failed, when another is asked for; and for Steam, signed out first
+    /// when it kept getting stuck signing in.
     func retryBuild() {
         guard let source = selectedWrappSource else { return }
         let signOut = source == .steam && steamRetrySignsOut
-        let installer = chosenInstaller
+        let installer = failedOnChosenInstaller ? nil : chosenInstaller
         reset()
         if signOut {
             logger.notice("Trying the Steam build again, signed out of Steam, as it kept getting stuck signing in")

@@ -30,6 +30,13 @@ are already running.
 | **Manual** | The error screen offers Send Detailed / Send Basic / Don't Send | An alert offers the same |
 | **Off** | Nothing sent, nothing asked | Nothing sent, nothing asked |
 
+**A basic report can be followed by a detailed one.** Once a basic report
+has gone, the error screen says what a detailed one adds and offers Send
+Detailed Report (`FailureReportModel.sendDetailedToo`), for a failure the
+person wants looked into properly. It sends a second event of the same
+failure, which groups with the first, tagged `follows_basic` with the basic
+one's event id.
+
 **Off is only in Settings.** Reports are how failures get found and fixed,
 so the first-failure question offers a basic or a detailed report, never
 none; a quiet line under it says reports can be turned off in Settings. Off

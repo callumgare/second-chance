@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import SecondChance
 import WrappBuilder
+import WrappFormat
 
 /// Every error a build can end with reaches the error screen as plain words.
 @Suite("Build errors")
@@ -71,5 +72,17 @@ struct WrappBuildErrorTests {
         let message = WrappBuildError.notEnoughSpace(needed: 5_000_000_000, available: 1_000_000_000).playerMessage
         #expect(message.contains("5 GB"))
         #expect(message.contains("1 GB"))
+    }
+
+    @Test("Only a disc or download that is itself the problem has Try Again ask for another")
+    func aboutChosenInstaller() {
+        #expect(WrappBuildError.installedGameNotInstaller(title: nil).isAboutChosenInstaller)
+        #expect(WrappBuildError.programNotRecognised(source: .disk).isAboutChosenInstaller)
+        #expect(WrappBuildError.wrongGame(expected: "blue-moon", detected: "old-clock").isAboutChosenInstaller)
+        #expect(WrappBuildError.installerNotFound.isAboutChosenInstaller)
+        // Trying again with the same disc can get past these.
+        #expect(!WrappBuildError.installStalled.isAboutChosenInstaller)
+        #expect(!WrappBuildError.stepFailed("the installer exited 1").isAboutChosenInstaller)
+        #expect(!WrappBuildError.discImage(.rawCDImage).isAboutChosenInstaller)
     }
 }

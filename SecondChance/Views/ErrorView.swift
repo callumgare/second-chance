@@ -45,17 +45,35 @@ struct ErrorView: View {
                     Button("Start Over") {
                         viewModel.reset()
                     }
-                    if viewModel.selectedWrappSource != nil {
+                    if let source = viewModel.selectedWrappSource {
                         // The same source again, with the same disc or
-                        // download if it's still there.
-                        Button("Try Again") {
+                        // download if it's still there, or asking for
+                        // another when that was what failed.
+                        Button {
                             viewModel.retryBuild()
+                        } label: {
+                            retryLabel(source)
                         }
                         .keyboardShortcut(.defaultAction)
                         .disabled(viewModel.isQuittingSteamHolder)
                     }
                 }
             }
+        }
+    }
+}
+
+extension ErrorView {
+    /// Try Again, or, when the disc or download chosen is what failed,
+    /// the choice of another.
+    @ViewBuilder
+    func retryLabel(_ source: WrappSource) -> some View {
+        if !viewModel.failedOnChosenInstaller {
+            Text("Try Again")
+        } else if source == .herDownload {
+            Text("Choose Another Download…")
+        } else {
+            Text("Choose Another Disc…")
         }
     }
 }

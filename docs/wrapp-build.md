@@ -317,6 +317,13 @@ Two subtleties:
   abandoned). For Steam the first dialog is the game picker, which comes
   after Steam has signed in: the builder cleans up its temporary wrapp as on
   any failure, but to the user it is still backing out before they began.
+- The error screen's Try Again starts the same source again with the disc
+  or download chosen before (`takeRetryInstaller`), so nothing is asked a
+  second time, unless that disc or download is itself what failed (an
+  installed copy, a different game, nothing that installs it:
+  `WrappBuildError.isAboutChosenInstaller`). Then the button reads Choose
+  Another Disc… (or Download…) and the open panel asks again, rather than
+  the same failure, and its report, coming round once more.
 
 ## Seam 2: the ViewModel's input factory
 

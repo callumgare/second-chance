@@ -90,6 +90,21 @@ public final class FailureReportModel: ObservableObject {
         }
     }
 
+    /// A basic report went, and the person chose to send the detailed one
+    /// too: a second event of the same failure, which groups with the
+    /// first, tagged with its id (`follows_basic`).
+    func sendDetailedToo() {
+        guard var detailed = report, case .sent(let basicID, .basic) = outcome else { return }
+        detailed.tags["follows_basic"] = basicID
+        outcome = nil
+        let sending = FailureReporter.sendInBackground(detailed, detail: .detailed)
+        Task {
+            let outcome = await sending.value
+            guard self.report?.id == detailed.id else { return }
+            self.outcome = outcome
+        }
+    }
+
     /// The answer to the first-failure question: send this report at
     /// `detail`, and send later ones the same way.
     func choose(_ detail: ReportDetail) {

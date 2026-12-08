@@ -173,6 +173,19 @@ enum WrappBuildError: LocalizedError, Equatable {
         }
     }
 
+    /// Whether the disc or download chosen is itself what's wrong, so
+    /// trying again with it would fail the same way (and send the same
+    /// report again): the error screen's Try Again asks for another.
+    var isAboutChosenInstaller: Bool {
+        switch self {
+        case .installerNotFound, .installedGameNotInstaller, .programNotRecognised, .wrongGame,
+             .unsupportedMacDownload, .diskNotFound:
+            true
+        default:
+            false
+        }
+    }
+
     private static var tryAgain: String {
         String(localized: "Something went wrong while installing the game. Try again, and if it happens again, the failure report helps get it fixed.")
     }

@@ -68,16 +68,32 @@ public struct FailureReportCallout: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
+                if detail == .basic {
+                    // Sent basic as Settings says, but this one they may
+                    // want looked into properly.
+                    Text(Self.detailedToo)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 4)
+                    showWhatsSent
+                }
                 if model.commentSent {
                     Text("Thanks — your comment was sent with it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                } else if !isCommenting {
+                }
+                if !isCommenting && (detail == .basic || !model.commentSent) {
                     HStack {
                         Spacer()
-                        Button("Add a Comment…") { isCommenting = true }
-                            .controlSize(.small)
+                        if !model.commentSent {
+                            Button("Add a Comment…") { isCommenting = true }
+                        }
+                        if detail == .basic {
+                            Button("Send Detailed Report") { model.sendDetailedToo() }
+                        }
                     }
+                    .controlSize(.small)
                 }
             }
         case .askingHowDetailed:
@@ -188,6 +204,10 @@ public struct FailureReportCallout: View {
     /// at once (`FailureReportModel.followSettings`).
     static let turningOffHere = "Reports are how problems with the games get found and fixed, so they help make sure every game works. "
         + "If you really don't want to send them, turn them off in Second Chance's Settings, and this one won't be sent either."
+
+    /// Under a basic report that was sent: a detailed one can follow it.
+    static let detailedToo = "A detailed report adds the log of what was happening, with your name and folders taken out. "
+        + "It's usually what it takes to track a problem down."
 
     /// What a basic and a detailed report each say, in a sentence.
     static let levelExplanation = "A basic report says which game and what failed. A detailed one adds the log and diagnostics, with your name and folders taken out."
