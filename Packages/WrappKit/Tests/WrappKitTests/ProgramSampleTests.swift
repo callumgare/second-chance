@@ -42,6 +42,28 @@ struct ProgramSampleTests {
         return disc
     }
 
+    @Test("Each file and folder carries its dates, and whether it's flagged hidden")
+    func recordsDatesAndHidden() throws {
+        let disc = try Self.makeDisc()
+        defer { Self.remove(disc) }
+        // A date before the file was made moves its creation date back with
+        // it, so the creation date is seen only when it's apart.
+        let mastered = try #require(ISO8601DateFormatter().date(from: "1999-08-12T14:03:00Z"))
+        let later = try #require(ISO8601DateFormatter().date(from: "2099-01-01T00:00:00Z"))
+        try FileManager.default.setAttributes([.modificationDate: mastered], ofItemAtPath: disc.appendingPathComponent("DATA").path)
+        try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: disc.appendingPathComponent("SETUP.EXE").path)
+        #expect(chflags(disc.appendingPathComponent("DATA/LEVEL1.DAT").path, UInt32(UF_HIDDEN)) == 0)
+        let sample = try ProgramSample.make(of: disc)
+        let setup = try #require(sample.entries.first { $0.path == "SETUP.EXE" })
+        #expect(setup.modified == "2099-01-01T00:00:00Z")
+        #expect(setup.created != nil)
+        #expect(sample.entries.first { $0.path == "AUTORUN.INF" }?.created == nil)
+        #expect(setup.hidden == nil)
+        #expect(sample.entries.first { $0.path == "DATA/LEVEL1.DAT" }?.hidden == true)
+        #expect(sample.folders.first { $0.path == "DATA" }?.modified == "1999-08-12T14:03:00Z")
+        #expect(sample.summary().contains("to 2099-01-01\n"))
+    }
+
     static func remove(_ disc: URL) {
         try? FileManager.default.removeItem(at: disc.deletingLastPathComponent())
     }
@@ -68,11 +90,8 @@ struct ProgramSampleTests {
         try fm.createDirectory(at: disc.appendingPathComponent("SAVES"), withIntermediateDirectories: true)
         try Data("junk".utf8).write(to: disc.appendingPathComponent("SAVES/.DS_Store"))
         let sample = try ProgramSample.make(of: disc)
-        #expect(sample.folders == [
-            .init(path: "DATA", empty: false),
-            .init(path: "MOVIES", empty: false),
-            .init(path: "MOVIES/EXTRA", empty: true),
-            .init(path: "SAVES", empty: true),
+        #expect(sample.folders.map { "\($0.path) \($0.empty)" } == [
+            "DATA false", "MOVIES false", "MOVIES/EXTRA true", "SAVES true",
         ])
         let summary = sample.summary()
         #expect(summary.contains("Folders: 4, 2 of them empty"))

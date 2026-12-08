@@ -109,6 +109,10 @@ nonisolated extension ProgramSample {
             let empty = folders.filter(\.empty).count
             lines.append("Folders: \(folders.count + foldersNotListed), \(empty) of them empty")
         }
+        let dates = entries.compactMap { $0.modified.map { String($0.prefix(10)) } }.sorted()
+        if let first = dates.first, let last = dates.last {
+            lines.append(first == last ? "Files changed: \(first)" : "Files changed: \(first) to \(last)")
+        }
         if filesNotListed > 0 { lines.append("Not listed (more than \(limits.maxFiles) files): \(filesNotListed)") }
         if foldersNotListed > 0 { lines.append("Folders not listed (more than \(limits.maxFiles)): \(foldersNotListed)") }
         if filesNotHashed > 0 { lines.append("Not hashed whole (past \(Self.byteCount(limits.hashBudget)) read): \(filesNotHashed)") }

@@ -60,6 +60,13 @@ nonisolated public struct ProgramSample: Sendable {
         public var headIncluded = false
         /// Why it couldn't be read, in fixed words.
         public var unreadable: String?
+        /// When it was last changed, and made where the file system keeps
+        /// that apart (ISO 8601, UTC). A disc's are when it was mastered.
+        public var modified: String?
+        public var created: String?
+        /// Flagged hidden from the Finder (`UF_HIDDEN`): on a disc, often
+        /// the ISO 9660 hidden flag, a copy protection's trick.
+        public var hidden: Bool?
     }
 
     public var rootName: String
@@ -94,6 +101,9 @@ nonisolated public struct ProgramSample: Sendable {
         public var path: String
         /// Nothing in it but the Mac's own files (`.DS_Store`), if those.
         public var empty: Bool
+        public var modified: String?
+        public var created: String?
+        public var hidden: Bool?
     }
 
     /// Look over `root`, a folder, a mounted volume or one file, and
@@ -139,6 +149,7 @@ nonisolated public struct ProgramSample: Sendable {
         let rootPath = root.resolvingSymlinksInPath().path
         var found: [(path: String, url: URL)] = []
         var folderPaths: [String] = []
+        var folderURLs: [String: URL] = [:]
         for case let url as URL in walker {
             let values = try? url.resourceValues(forKeys: Set(keys))
             if Self.isSystemItem(url.lastPathComponent) {
@@ -150,6 +161,7 @@ nonisolated public struct ProgramSample: Sendable {
             let path = Self.relativePath(of: url, under: rootPath)
             if values?.isDirectory == true, values?.isSymbolicLink != true {
                 folderPaths.append(path)
+                folderURLs[path] = url
                 continue
             }
             found.append((path, url))
@@ -158,6 +170,12 @@ nonisolated public struct ProgramSample: Sendable {
         if folders.count > limits.maxFiles {
             foldersNotListed = folders.count - limits.maxFiles
             folders = Array(folders.prefix(limits.maxFiles))
+        }
+        for index in folders.indices {
+            guard let url = folderURLs[folders[index].path], let stamp = Stamp(url) else { continue }
+            folders[index].modified = stamp.modified
+            folders[index].created = stamp.created
+            folders[index].hidden = stamp.hidden
         }
         return found.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
     }
@@ -200,13 +218,16 @@ nonisolated public struct ProgramSample: Sendable {
         var urls: [String: URL] = [:]
         for (path, url) in listed {
             let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey])
+            let stamp = Stamp(url)
             if values?.isSymbolicLink == true {
-                entries.append(Entry(path: path, size: 0, kind: "link", linkTarget: Self.linkTarget(url, rootPath: rootPath)))
+                entries.append(Entry(path: path, size: 0, kind: "link", linkTarget: Self.linkTarget(url, rootPath: rootPath),
+                                     modified: stamp?.modified, hidden: stamp?.hidden))
                 continue
             }
             let size = values?.fileSize ?? 0
             totalBytes += size
-            var entry = Entry(path: path, size: size, kind: "unknown")
+            var entry = Entry(path: path, size: size, kind: "unknown", modified: stamp?.modified, created: stamp?.created,
+                              hidden: stamp?.hidden)
             do {
                 let head = try Self.head(of: url, count: limits.headBytes)
                 entry.md5Head = Insecure.MD5.hash(data: head).map { String(format: "%02x", $0) }.joined()
@@ -258,6 +279,26 @@ nonisolated public struct ProgramSample: Sendable {
             }
         }
         self.entries = entries
+    }
+
+    /// A file's or folder's dates and hidden flag, from one `lstat`.
+    struct Stamp {
+        var modified: String?
+        var created: String?
+        var hidden: Bool?
+
+        init?(_ url: URL) {
+            var info = stat()
+            guard lstat(url.path, &info) == 0 else { return nil }
+            func date(_ time: timespec) -> String? {
+                guard time.tv_sec > 0 else { return nil }
+                return Date(timeIntervalSince1970: TimeInterval(time.tv_sec)).formatted(.iso8601)
+            }
+            modified = date(info.st_mtimespec)
+            // Only where it says something the modification date doesn't.
+            if info.st_birthtimespec.tv_sec != info.st_mtimespec.tv_sec { created = date(info.st_birthtimespec) }
+            hidden = info.st_flags & UInt32(UF_HIDDEN) != 0 ? true : nil
+        }
     }
 
     /// Lower first: programs and installers, their data, text, the rest.
