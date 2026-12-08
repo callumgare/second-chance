@@ -56,6 +56,12 @@ struct DiskImageTests {
         let stuck = DiskImage.stuck(attachments, helper: { helpers[$0] }, known: { $0.hasPrefix("/dev/disk18") || $0 == "/dev/disk19" })
         #expect(stuck == [.orphanedMount(attachments[0]), .lostDisk(attachments[1])])
         #expect(DiskImage.attachments(infoPlist: Data("not a plist".utf8)).isEmpty)
+
+        // What an administrator is told to run, in the error an attach fails with.
+        #expect(stuck[0].command == "sudo umount -f '/tmp/orphan'")
+        #expect(stuck[1].command == "sudo kill -9 21")
+        let message = DiskImage.StuckError(stuck: stuck).errorDescription ?? ""
+        #expect(message.contains("orphan.iso (sudo umount -f '/tmp/orphan')") && message.contains("lost.dmg (sudo kill -9 21)"))
     }
 
     @Test("The disk service has no description of a disk it doesn't know")

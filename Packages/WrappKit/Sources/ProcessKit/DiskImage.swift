@@ -6,7 +6,6 @@
 
 import Foundation
 import Logging
-import Synchronization
 
 private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Shared.DiskImage")
 
@@ -26,11 +25,13 @@ private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Sha
 /// mounted, so it is released and reported in the same way.
 ///
 /// Two things make every attach on a Mac slow until they're cleared, and
-/// both are looked for before a process's first attach and after any slow
-/// one (`clearStuck()`): a mounted image whose helper was killed (5 s each)
-/// and a disk the disk service lost on arrival (120 s each). Attaches take
-/// one of two Mac-wide slots (`AttachSlots`), as three at once is what
-/// loses a disk.
+/// both are looked for before every attach and after any slow one
+/// (`clearStuck()`): a mounted image whose helper was killed (5 s each)
+/// and a disk the disk service lost on arrival (120 s each). Those this
+/// account can't clear fail the attach (`StuckError`), naming the command
+/// an administrator runs, rather than being waited out. Attaches take one
+/// of two Mac-wide slots (`AttachSlots`), as three at once is what loses a
+/// disk.
 nonisolated public enum DiskImage {
     /// How long an attach may take. A disc image attaches in seconds, and
     /// under load in under a minute; nothing signals a hang, so it is timed.
@@ -38,8 +39,6 @@ nonisolated public enum DiskImage {
     /// An attach takes under a second on a healthy Mac; one this slow
     /// means something is stuck.
     static let slowAttach: Duration = .seconds(20)
-    /// Whether this process has looked for stuck disk images yet.
-    private static let swept = Mutex(false)
 
     /// An attach that hung, and was cleared up after.
     public struct HungError: LocalizedError, Sendable {
@@ -61,7 +60,9 @@ nonisolated public enum DiskImage {
     /// `Process.output` gives it.
     public static func attach(_ image: URL, options: [String], timeout: Duration = attachTimeout) async throws -> ProcessOutput {
         try Task.checkCancellation()
-        if swept.withLock({ swept in defer { swept = true }; return !swept }) { await clearStuck() }
+        // Cleared if this account can; otherwise failing beats waiting them out.
+        let stuck = await clearStuck()
+        guard stuck.isEmpty else { throw StuckError(stuck: stuck) }
         let slot = try await AttachSlots().acquire(for: image)
         defer { slot?.release() }
         let started = ContinuousClock.now

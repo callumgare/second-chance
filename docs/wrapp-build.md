@@ -190,13 +190,14 @@ be.** A healthy Mac attaches a disc image in under a second.
   are what lose one, and two at once never have.
 
 So attaches take one of two Mac-wide slots, file locks in `/tmp` that every
-account shares (`AttachSlots`). A process looks for both kinds of stuck
-image before its first attach and after any attach that hangs or takes
-over 20 s (`DiskImage.clearStuck`). It unmounts an orphaned volume of its
-own account, and kills a lost disk's helper that it runs. Another
-account's, or one the system serves, needs an administrator, so it's
-logged with the command that clears it. If attaches still keep hanging, a
-restart clears the disk service.
+account shares (`AttachSlots`). Both kinds of stuck image are looked for
+before every attach (`hdiutil info` takes 10 ms) and after any that hangs
+or takes over 20 s (`DiskImage.clearStuck`). An orphaned volume of this
+account's is unmounted, and a lost disk's helper that it runs is killed.
+Another account's, or one the system serves, needs an administrator, so
+the attach fails with `DiskImage.StuckError`, naming the image and the
+command that clears it, rather than waiting it out. If attaches still keep
+hanging, a restart clears the disk service.
 
 **Each build mounts a disc image as a copy of its own.** A plain `hdiutil
 attach` of an image that's already attached hands back that attachment,

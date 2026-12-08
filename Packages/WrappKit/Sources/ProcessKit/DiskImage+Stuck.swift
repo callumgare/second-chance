@@ -41,6 +41,14 @@ nonisolated extension DiskImage {
             case .orphanedMount(let attachment), .lostDisk(let attachment): attachment
             }
         }
+
+        /// The command an administrator runs to clear it.
+        var command: String {
+            switch self {
+            case .orphanedMount(let attachment): "sudo umount -f '\(attachment.mountPoints.first ?? attachment.devices.first ?? "")'"
+            case .lostDisk(let attachment): "sudo kill -9 \(attachment.helper.map(String.init) ?? "")"
+            }
+        }
     }
 
     /// What's known of a helper process.
@@ -88,19 +96,32 @@ nonisolated extension DiskImage {
         }
     }
 
+    /// Stuck disk images this account can't clear, which make every attach
+    /// on the Mac slow until an administrator does. An attach fails with this
+    /// rather than waiting them out, so they're noticed and fixed.
+    public struct StuckError: LocalizedError, Sendable {
+        let stuck: [Stuck]
+        public var errorDescription: String? {
+            "Disk images on this Mac are stuck, which makes every attach slow, and only an administrator can clear them: "
+                + stuck.map { "\(URL(fileURLWithPath: $0.attachment.image).lastPathComponent) (\($0.command))" }.joined(separator: "; ")
+        }
+    }
+
     /// Find the stuck disk images on this Mac and clear those this account
     /// can: unmount an orphaned mount it owns, kill a lost disk's helper it
-    /// runs. The rest need an administrator, and are logged with the command
-    /// that clears them. Returns what was found.
+    /// runs. Returns the rest, which need an administrator, each logged
+    /// with the command that clears it.
     @discardableResult
     static func clearStuck() async -> [Stuck] {
         guard let info = try? await Process.output(of: "/usr/bin/hdiutil", ["info", "-plist"]), info.succeeded else { return [] }
         let found = stuck(attachments(infoPlist: Data(info.output.utf8)), helper: runningHelper, known: knownToDiskService)
-        for problem in found { await clear(problem) }
-        return found
+        var remaining: [Stuck] = []
+        for problem in found where !(await clear(problem)) { remaining.append(problem) }
+        return remaining
     }
 
-    private static func clear(_ problem: Stuck) async {
+    /// Whether it was cleared.
+    private static func clear(_ problem: Stuck) async -> Bool {
         let attachment = problem.attachment
         let name = URL(fileURLWithPath: attachment.image).lastPathComponent
         switch problem {
@@ -110,31 +131,33 @@ nonisolated extension DiskImage {
                 logger.warning("""
                     \(name) is still mounted at \(mounted) though its helper is gone, which slows every disk image \
                     attach on this Mac by 5 s; it is another account's, so clearing it needs an administrator: \
-                    sudo umount -f '\(mounted)'
+                    \(problem.command)
                     """)
-                return
+                return false
             }
             let unmount = try? await Process.output(of: "/usr/sbin/diskutil", ["unmount", "force", mounted])
             if unmount?.succeeded == true {
                 logger.warning("Unmounted \(name) at \(mounted): its helper was gone, which slowed every disk image attach by 5 s")
-            } else {
-                logger.error("Couldn't unmount \(name) at \(mounted), whose helper is gone: \(unmount?.errorOutput ?? "diskutil didn't run")")
+                return true
             }
+            logger.error("Couldn't unmount \(name) at \(mounted), whose helper is gone: \(unmount?.errorOutput ?? "diskutil didn't run")")
+            return false
         case .lostDisk:
-            guard let pid = attachment.helper else { return }
+            guard let pid = attachment.helper else { return false }
             guard runningHelper(pid)?.owner == getuid() else {
                 logger.warning("""
                     \(name) (\(attachment.devices.joined(separator: ", "))) was never taken in by the disk service, which \
                     makes every disk image attach on this Mac wait 120 s; its helper is another account's or the \
-                    system's, so clearing it needs an administrator: sudo kill -9 \(pid)
+                    system's, so clearing it needs an administrator: \(problem.command)
                     """)
-                return
+                return false
             }
             kill(pid, SIGKILL)
             logger.warning("""
                 Stopped the helper of \(name) (\(attachment.devices.joined(separator: ", "))), whose disks the disk \
                 service never took in, which made every disk image attach on this Mac wait 120 s
                 """)
+            return true
         }
     }
 
