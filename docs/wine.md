@@ -9,11 +9,12 @@ as a whole, to a newer Wine. How Wine is fetched, prepared and patched is
 
 ## What we have
 
-The wine module (`Modules/wine/module.yaml`) offers four versions, each
+The wine module (`Modules/wine/module.yaml`) offers five versions, each
 fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
+| `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, and gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Kapu Cave |
 | `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Every program Wine runs |
 | `11.23-macfixes.3` | Build 3 of the same (a preview): view layers, and the fix for [a fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Key Fairy's wrapps built before 2026-12-06, until they're updated |
 | `11.23-macfixes.1` | Build 1 of the same | Wrapps built from 2026-12-03 to 2026-12-06, until they're updated |
@@ -563,6 +564,7 @@ AppKit's takes the title bar off).
 | [A display unplugged](#a-display-unplugged) | Every Wine (WineHQ's master too) | Our 11.23 build | Programs run on 11.23 |
 | [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Our 11.23 build (a kept mode, scaled) | Programs run on 11.23 |
 | [Sound and a changed output](#sound-and-a-changed-output) | Every Wine (WineHQ's master too) | 11.23-macfixes.4 | Programs run on build 4 |
+| [A picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Every Wine (a stub that aborts) | 11.23-macfixes.5 | Kapu Cave runs on build 5 |
 
 ### WMI deadlock
 
@@ -867,3 +869,20 @@ moves theirs too), and `screen-slots wait-for … --until '{"sound":
 {"device": "<output>"}}'` waits until the program's sound reaches it. On
 build 1 the game's sound stayed on the speakers through four switches; on
 build 4 it followed each within a second, still playing.
+
+### A picture of a DirectDraw surface
+
+Wine's gdiplus had `GdipCreateBitmapFromDirectDrawSurface` as a stub, and a
+program that called it was stopped (`Call from … to unimplemented function
+gdiplus.dll.GdipCreateBitmapFromDirectDrawSurface, aborting`). Kapu Cave
+calls it in its end-game award scenes, each of which saves a picture of the
+screen (`AT_MAKE_SCREEN_FILE`), so a player who had finished the game saw
+it quit at the awards. Saving, the journal and the inventory never call it.
+
+Our 11.23 build 5 (`gdiplus-bitmap-from-ddraw-surface`) makes the bitmap
+from the surface's pixels. It was checked from a save at the first award
+scene: on build 4 the game quit there; on build 5 four award scenes drew,
+their pictures were written, and the game quit cleanly
+([Kapu Cave's notes](../Bundles/nancy-drew/kapu-cave/notes/award-scenes.md)).
+Build 5 is a preview, which only Kapu Cave names, until every Wine program's
+integration test has run on it.

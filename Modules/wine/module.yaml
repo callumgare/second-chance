@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 46
+release: 47
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -81,6 +81,27 @@ versions:
           sha256: "66a8c9811fcc6089f305c47397136d98eafaa3ebf1feec8afca31af027bc1210"
           size: 215825176
           urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build4-macos-x86_64/wine-macfixes-11.23-build4-macos-x86_64.tar.xz"]
+        - id: "wineskin"
+          sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
+          size: 84533420
+          urls: ["https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz"]
+  # Build 5 of the same: everything build 4 has, and gdiplus makes a
+  # bitmap from a DirectDraw surface (GdipCreateBitmapFromDirectDrawSurface,
+  # gdiplus-bitmap-from-ddraw-surface), which Wine left a stub: Kapu Cave's
+  # end-game award scenes save a picture of the screen through it, and the
+  # game crashed there (docs/wine.md#a-picture-of-a-directdraw-surface). A
+  # preview: Kapu Cave runs on it.
+  - version: "11.23-macfixes.5"
+    preview: true
+    has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
+    package:
+      # EngineTree's hash of the prepared tree (`sc engine prepare`).
+      prepared: "de86257088aa149687d5181d55223bd6b6bf3eb04d5169517409f0ade2b84db7"
+      sources:
+        - id: "wine-mac-builds"
+          sha256: "63fe642e471bea38757be5ea9c8ed8fac2514ecf3d09b28f1ecff8fb77b7ea8a"
+          size: 215854500
+          urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build5-macos-x86_64/wine-macfixes-11.23-build5-macos-x86_64.tar.xz"]
         - id: "wineskin"
           sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
           size: 84533420

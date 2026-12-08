@@ -469,7 +469,7 @@ builds. Wine's:
   and MoltenVK among them, found through its own `@loader_path` run paths:
   that folder goes in `SharedSupport/wine`, `Frameworks` stays empty, and
   only the template's `cabextract` is taken. A build from wine-mac-builds
-  (source `wine-mac-builds`: 11.22-macfixes.1, 11.23-macfixes.1, .3, and .4,
+  (source `wine-mac-builds`: 11.22-macfixes.1, 11.23-macfixes.1, .3, .4 and .5,
   which every program runs on now) is the same kind of Wine,
   with its tree, licences and all, at the top of its archive, and goes in
   the same way. `Wine` points GStreamer at the
