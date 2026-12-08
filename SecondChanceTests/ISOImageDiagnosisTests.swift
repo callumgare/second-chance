@@ -84,19 +84,27 @@ struct ISOImageDiagnosisTests {
         try #require(made.succeeded, "hdiutil makehybrid: \(made.errorOutput)")
 
         let first = ISOMounter(), second = ISOMounter()
-        let one = try await first.mount(image)
-        let two = try await second.mount(image)
-        #expect(one != two)
-        #expect(one.lastPathComponent == "TESTDISC")
-        #expect(two.lastPathComponent == "TESTDISC")
-        #expect(try await first.mount(image) == one)
+        do {
+            let one = try await first.mount(image)
+            let two = try await second.mount(image)
+            #expect(one != two)
+            #expect(one.lastPathComponent == "TESTDISC")
+            #expect(two.lastPathComponent == "TESTDISC")
+            #expect(try await first.mount(image) == one)
 
-        await first.unmountAll()
-        #expect(!FileManager.default.fileExists(atPath: one.path))
-        #expect(!FileManager.default.fileExists(atPath: one.deletingLastPathComponent().path))
-        #expect(try String(contentsOf: two.appendingPathComponent("SETUP.TXT"), encoding: .utf8) == "on the disc")
+            await first.unmountAll()
+            #expect(!FileManager.default.fileExists(atPath: one.path))
+            #expect(!FileManager.default.fileExists(atPath: one.deletingLastPathComponent().path))
+            #expect(try String(contentsOf: two.appendingPathComponent("SETUP.TXT"), encoding: .utf8) == "on the disc")
 
-        await second.unmountAll()
-        #expect(!FileManager.default.fileExists(atPath: two.deletingLastPathComponent().path))
+            await second.unmountAll()
+            #expect(!FileManager.default.fileExists(atPath: two.deletingLastPathComponent().path))
+        } catch {
+            // A mount that fails (an attach timing out on a slow Mac) would
+            // otherwise leave the other mounted, its image deleted under it.
+            await first.unmountAll()
+            await second.unmountAll()
+            throw error
+        }
     }
 }
