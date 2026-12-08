@@ -52,7 +52,7 @@ private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Sec
 /// | `getSaveLocation(for:)`       | `OUTPUT_PATH` (replaces an older app)    | NSOpenPanel; cancelling asks to choose again or start over; asks before replacing |
 /// | `shouldLaunchGame()`          | `LAUNCH_GAME`, `LAUNCH_GAME_ARGS`       | `(false, [])`                  |
 /// | `confirmPatchFailure()`       | `PATCH_FAILURE_POLICY`                  | main window                    |
-/// | `askAboutUnrecognisedGame(_:at:detected:)` | — (headless: fails, programNotRecognised) | main window: choose another, send a description, cancel |
+/// | `askAboutUnrecognisedGame(_:at:image:detected:)` | — (headless: fails, programNotRecognised) | main window: choose another, send a description, cancel |
 /// | `chooseGameProgram(among:)`   | — (headless: the first, as ranked)      | main window, the programs      |
 /// | `ensureRosetta(bus:)`         | — (headless: fails if it's missing)     | NSAlert offering to install it |
 /// | `onGameDetected()`            | `EXPECTED_GAME_SLUG` (fails on mismatch)| accepts whatever was detected  |
@@ -760,7 +760,8 @@ class WrappBuildInput {
     /// Phase 12 of the generic-programs plan would add "which program is
     /// it?" here.
     @MainActor
-    func askAboutUnrecognisedGame(_ source: WrappSource, at root: URL,
+    /// `image` is the disc image `root` was mounted from, if it was.
+    func askAboutUnrecognisedGame(_ source: WrappSource, at root: URL, image: URL? = nil,
                                   detected: GameDetector.Unrecognised?) async throws {
         if isHeadlessRun { throw WrappBuildError.programNotRecognised(source: source) }
 
@@ -777,7 +778,7 @@ class WrappBuildInput {
                 sent = await ProgramSampleReport.offer(UnrecognisedProgram(
                     root: root, source: source.rawValue, signals: detected?.signals ?? [],
                     nearMiss: detected?.nearMiss, tags: detected?.tags ?? [:],
-                    nearTitle: Self.nearTitle(detected?.tags["near_bundle"])))
+                    nearTitle: Self.nearTitle(detected?.tags["near_bundle"]), image: image))
             default:
                 logger.notice("Unrecognised \(source.rawValue): cancelled")
                 throw cancelledBeforeStart()

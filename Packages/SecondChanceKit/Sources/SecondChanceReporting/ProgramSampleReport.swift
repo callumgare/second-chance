@@ -33,10 +33,14 @@ nonisolated public struct UnrecognisedProgram: Sendable {
     /// The near miss's title, for the person to read ("Last Train to Blue
     /// Moon Canyon"), or nil.
     public var nearTitle: String?
+    /// The disc image `root` was mounted from, when one was chosen, whose
+    /// own headers and tracks are read (`DiscInfo`).
+    public var image: URL?
 
     public init(root: URL, source: String, signals: [String], nearMiss: String?, tags: [String: String] = [:],
-                nearTitle: String? = nil) {
+                nearTitle: String? = nil, image: URL? = nil) {
         self.root = root
+        self.image = image
         self.source = source
         self.signals = signals
         self.nearMiss = nearMiss
@@ -100,7 +104,7 @@ nonisolated public enum ProgramSampleReport {
     nonisolated static func stage(_ program: UnrecognisedProgram, in directory: URL,
                                   redactor: ReportRedactor, limits: ProgramSample.Limits = .init()) throws -> URL {
         let staging = directory.appendingPathComponent(folderName, isDirectory: true)
-        let sample = try ProgramSample.make(of: program.root, limits: limits)
+        let sample = try ProgramSample.make(of: program.root, image: program.image, limits: limits)
         var notes: [(label: String, value: String)] = [("Installed from", program.source)]
         notes.append(("Nearly", program.nearMiss ?? "nothing"))
         for signal in program.signals { notes.append(("Read", signal)) }

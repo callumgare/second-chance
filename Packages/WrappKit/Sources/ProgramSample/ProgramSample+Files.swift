@@ -70,6 +70,7 @@ nonisolated extension ProgramSample {
         let headsLeftOut: Int
         let skippedSystemItems: Int
         let foldersNotListed: Int
+        let disc: DiscInfo?
         let folders: [Folder]
         let files: [Entry]
 
@@ -86,6 +87,7 @@ nonisolated extension ProgramSample {
             headsLeftOut = sample.headsLeftOut
             skippedSystemItems = sample.skippedSystemItems
             foldersNotListed = sample.foldersNotListed
+            disc = sample.disc
             folders = sample.folders
             files = sample.entries
         }
@@ -111,6 +113,8 @@ nonisolated extension ProgramSample {
         if foldersNotListed > 0 { lines.append("Folders not listed (more than \(limits.maxFiles)): \(foldersNotListed)") }
         if filesNotHashed > 0 { lines.append("Not hashed whole (past \(Self.byteCount(limits.hashBudget)) read): \(filesNotHashed)") }
         if headsLeftOut > 0 { lines.append("First bytes left out (past \(limits.maxHeads) files or \(Self.byteCount(limits.headBudget))): \(headsLeftOut)") }
+
+        if let disc { lines += [""] + Self.discLines(disc) }
 
         if rootKind != .file {
             let top = Set(entries.map { entry in
@@ -164,6 +168,50 @@ nonisolated extension ProgramSample {
             }
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The disc's own headers and tracks, a line each.
+    static func discLines(_ disc: DiscInfo) -> [String] {
+        var lines = ["Disc:"]
+        var from = "  Read from: \(disc.from)"
+        if let name = disc.imageName { from += " (\(name)\(disc.imageFormat.map { ", \($0)" } ?? ""))" }
+        lines.append(from)
+        if let fileSystem = disc.fileSystem { lines.append("  File system: \(fileSystem)") }
+        if let unreadable = disc.unreadable { lines.append("  The disc's own sectors couldn't be read: \(unreadable)") }
+        func describe(_ label: String, _ descriptor: DiscInfo.VolumeDescriptor?) {
+            guard let descriptor else { return }
+            let fields: [(String, String?)] = [
+                ("volume", descriptor.volumeID), ("set", descriptor.volumeSetID),
+                ("publisher", descriptor.publisherID), ("preparer", descriptor.dataPreparerID),
+                ("application", descriptor.applicationID), ("system", descriptor.systemID),
+                ("created", descriptor.created), ("modified", descriptor.modified),
+            ]
+            let bits = fields.compactMap { field in field.1.map { "\(field.0)=\($0)" } }
+            lines.append("  \(label): " + (bits.isEmpty ? "(blank)" : bits.joined(separator: "  ")))
+        }
+        describe("ISO 9660", disc.primary)
+        describe("Joliet", disc.joliet)
+        if disc.bootable == true { lines.append("  Bootable (El Torito)") }
+        if let mac = disc.mac {
+            let bits = [mac.name.map { "name=\($0)" }, mac.created.map { "created=\($0)" },
+                        mac.modified.map { "modified=\($0)" }, mac.partition.map { "partition=\($0)" }].compactMap { $0 }
+            lines.append("  Mac side (\(mac.kind)): " + bits.joined(separator: "  "))
+        }
+        if let tracks = disc.tracks {
+            lines.append("  Tracks (\(disc.trackSource ?? "?")): \(tracks.count)")
+            for track in tracks.prefix(99) {
+                let length = track.seconds.map { String(format: "%d:%02d", Int($0) / 60, Int($0) % 60) } ?? "?"
+                lines.append("    \(track.number): \(track.kind), \(length)")
+            }
+        }
+        if let hidden = disc.hiddenPaths { lines.append("  Hidden on the ISO 9660 side: \(hidden.count)") }
+        if let associated = disc.associatedPaths {
+            lines.append("  Associated files (a Mac file's resource fork): \(associated.count)")
+        }
+        if let media = disc.media {
+            lines.append("  Media: " + media.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "  "))
+        }
+        return lines
     }
 
     static func byteCount(_ bytes: Int) -> String {

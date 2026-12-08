@@ -218,7 +218,8 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                 logger.notice("Detected game: \(gameInfo.title)")
                 if gameInfo.id == GameInfo.unknownGame.id {
                     // Returns only when another disc is to be chosen.
-                    try await input.askAboutUnrecognisedGame(.disk, at: disk1Root, detected: gameDetector.lastUnrecognised)
+                    try await input.askAboutUnrecognisedGame(.disk, at: disk1Root, image: disk1Mounted == nil ? nil : disk1,
+                                                             detected: gameDetector.lastUnrecognised)
                     await isoMounter.unmountAll()
                     disk1 = try await input.getDisk1Path()
                     continue

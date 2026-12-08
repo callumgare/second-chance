@@ -84,6 +84,9 @@ nonisolated public struct ProgramSample: Sendable {
     /// `Limits.maxFiles`, counted (`foldersNotListed`).
     public var folders: [Folder] = []
     public var foldersNotListed = 0
+    /// What the disc says of itself (`DiscInfo`): for a mounted disc or a
+    /// disc image, nil for a folder or a file.
+    public var disc: DiscInfo?
     public var limits: Limits
 
     public struct Folder: Codable, Sendable, Equatable {
@@ -93,10 +96,11 @@ nonisolated public struct ProgramSample: Sendable {
         public var empty: Bool
     }
 
-    /// Look over `root`, a folder, a mounted volume or one file. Reads every
+    /// Look over `root`, a folder, a mounted volume or one file, and
+    /// `image`, the disc image it was mounted from if it was. Reads every
     /// file's start and up to the hash budget of whole files, so call it off
     /// the main thread.
-    public static func make(of root: URL, limits: Limits = Limits()) throws -> ProgramSample {
+    public static func make(of root: URL, image: URL? = nil, limits: Limits = Limits()) throws -> ProgramSample {
         let root = root.standardizedFileURL
         let values = try root.resourceValues(forKeys: [.isDirectoryKey, .isVolumeKey, .volumeNameKey])
         let isFolder = values.isDirectory ?? false
@@ -106,6 +110,12 @@ nonisolated public struct ProgramSample: Sendable {
                                    entries: [], heads: [:], limits: limits)
         let found = isFolder ? sample.walk(root) : [(path: root.lastPathComponent, url: root)]
         sample.read(found, root: root)
+        if let image {
+            sample.disc = DiscInfo.ofImage(image)
+            if kind == .volume { sample.disc?.fileSystem = DiscInfo.mount(of: root)?.fileSystem }
+        } else if kind == .volume {
+            sample.disc = DiscInfo.ofVolume(root)
+        }
         return sample
     }
 
