@@ -186,7 +186,7 @@ struct ReportPreviewView: View {
             } else {
                 Text("""
                     With this, Second Chance's maker can add this disc or download, so that Second Chance can install it. \
-                    It lists the files and what they are, with the start of each program file, never the files themselves.
+                    It lists the files and what they are, with the start of each program file, but not a full copy of the files themselves.
                     """)
                     .font(.callout)
                     .lineLimit(3, reservesSpace: true)
