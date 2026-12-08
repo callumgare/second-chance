@@ -254,6 +254,21 @@ struct BuildPlanTests {
         #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.resize=stretch") }
     }
 
+    @Test("A launch takes --wine.focus=keep, and nothing else for it")
+    func focusKeep() throws {
+        func plan(_ options: String) throws -> BuildPlan {
+            let (planner, _, bundle) = try planner("""
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
+            LAUNCH --wine.graphics=unknown \(options) C:/Game/Game.exe
+            """)
+            return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
+                                    conditions: BuildConditions(arch: "arm64", macos: 15))
+        }
+        #expect(try plan("--wine.focus=keep").launch?.keepsFocus == true)
+        #expect(try plan("").launch?.keepsFocus == false)
+        #expect(throws: BuildPlanner.PlanError.self) { try plan("--wine.focus=lose") }
+    }
+
     @Test("A RUN takes --wine.display-mode for its program's session, checked as a launch's is")
     func runScreenOptions() throws {
         func plan(_ options: String) throws -> BuildPlan {

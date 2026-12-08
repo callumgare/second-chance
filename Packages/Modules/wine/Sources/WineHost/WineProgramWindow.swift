@@ -79,6 +79,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     private var focusingForProgram = false
     /// Key went to a sheet of its own, the program not told it lost focus.
     private var focusKeptForSheet = false
+    /// Key went to another app, the program not told it lost focus
+    /// (`--wine.focus=keep`).
+    private var focusKeptForApp = false
     /// The frame to go back to when leaving fullscreen in a Space.
     private var frameBeforeFullScreen: wmh_rect?
     /// The display its fullscreen Space was on as it went in.
@@ -868,8 +871,9 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         if state & WMH_WS_MINIMIZED != 0, !isMiniaturized { restoredByPerson() }
         // Not when the program gave it key, nor back from a sheet of its
         // own, whose taking key it wasn't told of (`windowDidResignKey`).
-        let told = host.causingKeyWindow !== self && !focusKeptForSheet
+        let told = host.causingKeyWindow !== self && !focusKeptForSheet && !focusKeptForApp
         focusKeptForSheet = false
+        focusKeptForApp = false
         if told { event(WMH_EV_WINDOW_GOT_FOCUS) }
         // The driver's GetCursorPos is the last point sent: tell it where the
         // pointer is before the program reads it or a first move's delta.
@@ -897,6 +901,13 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             return
         }
         (contentView as? WineProgramView)?.releaseHeld()
+        // Nor, when the launch says, to another app: The Way Things Work,
+        // told, stops its animations for good.
+        if host.keepsFocus, host.appResigning || !NSApp.isActive {
+            logger.debug("[WineHost] \(connection.exeName) window \(id): another app took key; the program isn't told, as the launch says")
+            focusKeptForApp = true
+            return
+        }
         event(WMH_EV_WINDOW_LOST_FOCUS)
     }
 

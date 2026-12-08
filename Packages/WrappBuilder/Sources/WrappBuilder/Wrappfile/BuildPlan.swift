@@ -1182,6 +1182,10 @@ public nonisolated struct BuildPlanner {
                     throw PlanError(description: "\(origin): --wine.resize=\(resize): it's scale (a window the program won't let be resized "
                                     + "can be, its picture scaled), or left out for what the program allows")
                 }
+                if let focus = options["wine.focus"], focus != "keep" {
+                    throw PlanError(description: "\(origin): --wine.focus=\(focus): it's keep (the program isn't told it lost focus "
+                                    + "when the person switches to another app), or left out for told as ever")
+                }
                 if let host = options["wine.window-host"], host != "off" {
                     throw PlanError(description: "\(origin): --wine.window-host=\(host): it's off (the program's windows stay Wine's own), "
                                     + "or left out for the wrapp's own whenever its Wine can")

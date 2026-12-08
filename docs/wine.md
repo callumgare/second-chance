@@ -258,6 +258,15 @@ The rules a host must keep, each learnt the hard way:
   back as its owner was dragged on, and ended 160 points from where the
   program had it, clicks missing. Its Index, sized for
   a 640x480 screen, was otherwise small over the game's picture.
+- A program's window that stops being key tells the program it lost
+  focus (`WMH_EV_WINDOW_LOST_FOCUS`), except when the program is focusing
+  another of its own or a sheet of the wrapp's takes key. A launch that
+  says `--wine.focus=keep` isn't told either when the key goes to another
+  app (`WineWindowHost.keepsFocus`; the app's `willResignActive`, which
+  comes before the window resigns, marks it), logged `another app took
+  key; the program isn't told`, nor told it got focus back. The Way Things
+  Work, told, stops and rewinds its animations and sound and never starts
+  them again.
 - A window in a scaled fullscreen (one the program doesn't let resize)
   keeps the Space's frame whatever frame the program gives it; the
   program's frame is only what's scaled, and the way out goes back to the

@@ -79,6 +79,14 @@ public final class WineWindowHost {
     /// resized by the person, its picture scaled to fit and the program
     /// never told (`--wine.resize=scale`, `WineProgramWindow.scalesFixedSize`).
     public var scalesFixedWindows = false
+    /// The program isn't told it lost focus when the person switches to
+    /// another app (`--wine.focus=keep`, `WineProgramWindow.windowDidResignKey`):
+    /// The Way Things Work stops and rewinds its animations when it's left,
+    /// and nothing starts them again when it's back.
+    public var keepsFocus = false
+    /// Between the app's being told it will stop being active and its having
+    /// stopped: a window resigning key then is resigning to another app.
+    private(set) var appResigning = false
     /// Whether a covering window is asking now (`followCoveringWindows`).
     private var coveringAsks = false
     public var grabsPointerEarly = false {
@@ -323,10 +331,14 @@ public final class WineWindowHost {
                 self?.decidePointer()
             }
         }
+        NotificationCenter.default.addObserver(forName: NSApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appResigning = true }
+        }
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
             let resigned = name == NSApplication.didResignActiveNotification
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    self?.appResigning = false
                     if resigned {
                         let front = NSWorkspace.shared.frontmostApplication
                         logger.debug("[WineHost] The app is no longer active; in front: \(front?.localizedName ?? "?") (\(front?.processIdentifier ?? 0))")

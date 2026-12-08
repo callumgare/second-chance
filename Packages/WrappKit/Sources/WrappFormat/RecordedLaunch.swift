@@ -220,6 +220,12 @@ nonisolated public struct RecordedLaunch: Codable, Sendable, Equatable {
     /// program is never told, so it keeps drawing at its own size.
     public var scalesFixedWindows: Bool { options["wine.resize"] == "scale" }
 
+    /// `--wine.focus=keep`: a Wine program isn't told it lost focus when the
+    /// person switches to another app, so one that stops what it's doing
+    /// when it's left (and never starts it again) carries on in the
+    /// background. Moving between the program's own windows is told as ever.
+    public var keepsFocus: Bool { options["wine.focus"] == "keep" }
+
     /// `--wine.display-mode=<width>x<height>[x<depth>]`: the display mode
     /// the wrapp sets in the program's Wine session before starting it,
     /// which Wine emulates (the prefix's `EmulateModeset`) and scales the

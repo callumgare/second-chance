@@ -214,6 +214,7 @@ final class WineRuntime: GameStarting {
         host.startsFullScreen = config.launch.forcesFullscreen
             && ProcessInfo.processInfo.environment["SECOND_CHANCE_NATIVE_FULLSCREEN"] != "0"
         host.scalesFixedWindows = config.launch.scalesFixedWindows
+        host.keepsFocus = config.launch.keepsFocus
         installWindowMenu()
         // The game's first window brings the wrapp forward; the driver's
         // own orders say which later ones take focus.

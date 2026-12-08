@@ -494,6 +494,15 @@ app keeps no Wine.
   ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)). Left out, such
   a window stays the program's size out of fullscreen. Any other value is
   refused when planning.
+- **`--wine.focus=keep`** doesn't tell the program it lost focus when the
+  person switches to another app, for one that stops what it's doing when
+  it's left and never starts it again: The Way Things Work stops and
+  rewinds its animations and their sound, as it did on Windows 3.1. Kept,
+  it plays on in the background. Moving between the program's own windows
+  is told as ever. Only the window host can keep it
+  ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)), so with
+  `--wine.window-host=off` it does nothing. Any other value is refused when
+  planning.
 - **`--wine.picture=<width>x<height>`** says the size of the picture a
   program draws centred in a window that covers the screen: a game in
   Wine's emulated display mode, or one that scales itself (`800x600` for
