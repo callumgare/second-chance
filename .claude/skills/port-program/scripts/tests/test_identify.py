@@ -121,7 +121,7 @@ class IdentifyTests(unittest.TestCase):
         side = identify.identify_file(iso)["disc"]["contents"]["iso9660"]
         self.assertEqual(side["autorun opens"], "WIN95\\LAUNCH.EXE")
         self.assertEqual(list(side["programs"]), ["GAME/GAME.EXE"])
-        self.assertIn("no Wine route", side["note"])
+        self.assertIn("otvdm", side["note"])
         self.assertEqual(side["requirements"]["from"], "README.TXT")
 
 

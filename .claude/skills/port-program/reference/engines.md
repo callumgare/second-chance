@@ -8,6 +8,7 @@ new engine").
 
 - [Why the order in SKILL.md](#why-the-order-in-skillmd)
 - [Which engine, by platform](#which-engine-by-platform)
+- [Win16 under otvdm](#win16-under-otvdm)
 - [The modules we have](#the-modules-we-have)
 - [Emulators for a new engine](#emulators-for-a-new-engine)
 - [Wine's renderers and helpers (for when wine is the route)](#wines-renderers-and-helpers-for-when-wine-is-the-route)
@@ -26,9 +27,10 @@ new engine").
    - **Rosetta is going away**: Apple says macOS 27 is the last with full
      Rosetta 2; macOS 28 keeps "a subset … aimed at older unmaintained
      gaming titles". Every x86_64 Wine depends on it.
-   - **Win16 doesn't run under Rosetta 2** (LDT; WineHQ bug 59042), so 16-bit
-     Windows programs and 16-bit `SETUP.EXE`s fail on Apple Silicon even
-     though Wine 11's WoW64 supports them elsewhere.
+   - **Wine's own Win16 support doesn't run under Rosetta 2** (LDT; WineHQ
+     bug 59042), so a 16-bit program or `SETUP.EXE` started as Wine starts
+     it fails on Apple Silicon. otvdm does run them, inside Wine
+     ([below](#win16-under-otvdm)).
 4. Everything else is an emulator: more to set up and possibly slower, but native and future-proof.
 
 ## Which engine, by platform
@@ -38,7 +40,7 @@ new engine").
 | Data ScummVM recognises (SCUMM, SCI, Director, Her's engine…) | ScummVM (module) | — | Nothing |
 | DOS, DOS extenders | DOSBox (module) | DOSBox-X for odd hardware | Nothing |
 | Win32 (Win9x/XP era) | Wine (module) | DOSBox-X/86Box running Windows 9x | A 98 licence for the fallback |
-| Win16 (Windows 3.x) | A 32-bit build of the same program, under Wine | DOSBox-X running Windows 3.1 (new engine) | A Windows 3.1 licence and install media |
+| Win16 (Windows 3.x) | A 32-bit build of the same program, under Wine; else the Win16 one under otvdm in Wine ([below](#win16-under-otvdm)) | DOSBox-X running Windows 3.1 (new engine) | Nothing; the fallback, a Windows 3.1 licence and install media |
 | Flash projector | Ruffle (new engine), the SWF extracted | Wine | Nothing |
 | Classic Mac 68k (System 6–7.6) | Basilisk II (the basilisk module) | Snow (compact Macs), QEMU q800, Mini vMac (System ≤ 7.5.5) | **An Apple ROM** and System software |
 | Very early Mac (≤ System 6) | Advanced Mac Substitute / Executor 2000 (no ROM) | Mini vMac | AMS and Executor need nothing, but run few programs |
@@ -47,6 +49,35 @@ new engine").
 
 A hybrid disc's Windows side under ScummVM or Wine beats its Mac side under
 an emulator almost always: no ROM, no OS to install.
+
+## Win16 under otvdm
+
+[otvdm](https://github.com/otya128/winevdm) (winevdm) runs a Windows 3.x
+program inside Wine by emulating the 16-bit CPU, so it never makes the LDT
+call Rosetta 2 refuses. The Way Things Work (DK, 1995) runs this way, at
+its title, pages, dialogs, sound and animations
+([cookbook.md](cookbook.md#a-16-bit-windows-program-otvdm)). What it took:
+
+- **Wine 11.23 macfixes build 5 or later.** Earlier builds overrun Wine's
+  memory areas with otvdm's DOS area, so every allocation after it fails,
+  and draw palette entries that name a system colour by index
+  (`PC_EXPLICIT`) as reds. Build 6 also keeps a pop-up's picture through a
+  resize that asks for no redraw; before it, about 1 in 8 of TWTW's pop-ups
+  were white ([troubleshooting.md](troubleshooting.md#wine)).
+- **otvdm's 16-bit DLLs native** (`DllOverrides`, every `*.dll16`,
+  `*.drv16`, `*.exe16` and `*.mod16` it ships), or Wine's builtin ones
+  shadow them and `krnl386.exe16` fails to load (`c06d007e`).
+- **Started as `otvdmw.exe`**, not `otvdm.exe`, which opens a console
+  window; the program's path is its argument.
+- **Its Windows folder is otvdm's own** (`C:\otvdm\WINDOWS`): a program's
+  `.INI` goes there.
+- `--wine.graphics=unknown`: otvdm's `.exe` imports neither DirectDraw nor
+  Direct3D.
+
+What otvdm doesn't change is the program itself: a Win 3.x program that
+stops its sound and animations when it loses focus did so on Windows 3.1 too
+(`--wine.focus=keep`, [troubleshooting.md](troubleshooting.md#wine)), and
+one that ignores clicks while it animates does here as well.
 
 ## The modules we have
 

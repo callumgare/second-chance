@@ -47,7 +47,7 @@ one, and `brew install <formula>` what's missing (formulae are fine; since
 | Header | Is | Route |
 | --- | --- | --- |
 | none | DOS | DOSBox. Strings `DOS/4G`, `PMODE/W`, `DOS32A`, `CWSDPMI`, `Phar Lap` mean a DOS extender — still DOSBox |
-| `NE` | 16-bit Windows 3.x (or OS/2 1.x) | **Blocked on Apple Silicon**: Rosetta 2 refuses the LDT call Win16 needs (WineHQ bug 59042). Look for a 32-bit build of the same program first; otherwise DOSBox-X with Windows 3.1 (needs a Windows licence), which is a new engine |
+| `NE` | 16-bit Windows 3.x (or OS/2 1.x) | Wine's own Win16 support is blocked on Apple Silicon (Rosetta 2 refuses its LDT call, WineHQ bug 59042). Look for a 32-bit build of the same program first; otherwise otvdm inside Wine ([engines.md](engines.md#win16-under-otvdm)) |
 | `LE`/`LX` | A DOS extender program (DOS/4GW) or a VxD/OS/2 program | DOSBox for a game |
 | `PE\0\0` | Win32 (machine 0x14c) or Win64 (0x8664) | Wine. The imports say what it draws with: `ddraw` → DirectDraw (cnc-ddraw), `d3d8`/`d3d9` → Direct3D, `d3drm` → Retained Mode, `glide*` → Glide, `opengl32`, neither → GDI |
 
@@ -65,7 +65,7 @@ A PE with almost no imports and `UPX0`/`UPX1` or odd sections is packed:
 
 | Family | Tells | Unpack without running |
 | --- | --- | --- |
-| InstallShield 3 (often 16-bit) | `SETUP.EXE` + `_SETUP.LIB`, `_INST32I.EX_`, `_ISDEL.EXE`, `DATA.Z` | `deark -m is_z DATA.Z`; its 16-bit `SETUP.EXE` won't run under Rosetta, but the program it installs may be 32-bit: check what the `.Z` (or a loose `PRG/` folder beside it) holds before giving up the Wine route (20 Hot Games, 2026-12) |
+| InstallShield 3 (often 16-bit) | `SETUP.EXE` + `_SETUP.LIB`, `_INST32I.EX_`, `_ISDEL.EXE`, `DATA.Z` | `deark -m is_z DATA.Z`; its 16-bit `SETUP.EXE` runs only under otvdm, but the program it installs may be 32-bit: check what the `.Z` (or a loose `PRG/` folder beside it) holds before giving up the Wine route (20 Hot Games, 2026-12) |
 | InstallShield 5–12 | `data1.cab` + `data1.hdr`, `ikernel.ex_`, `_setup.dll`, `layout.bin` | `unshield -d <out> x data1.cab` |
 | InstallShield + MSI | `setup.exe` + `.msi` (+ `ISSetup.dll`) | `msiextract`, `7z x` |
 | Wise | "WiseMain", "Wise Installation" | Run under Wine with `/s` |

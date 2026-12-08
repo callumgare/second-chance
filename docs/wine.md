@@ -14,7 +14,7 @@ fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
-| `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, and gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Kapu Cave |
+| `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface), and the fixes otvdm's 16-bit programs need, [below](#win16-under-otvdm) | Kapu Cave; The Way Things Work (a port in progress) |
 | `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Every program Wine runs |
 | `11.23-macfixes.3` | Build 3 of the same (a preview): view layers, and the fix for [a fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Key Fairy's wrapps built before 2026-12-06, until they're updated |
 | `11.23-macfixes.1` | Build 1 of the same | Wrapps built from 2026-12-03 to 2026-12-06, until they're updated |
@@ -599,6 +599,8 @@ AppKit's takes the title bar off).
 | [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Our 11.23 build (a kept mode, scaled) | Programs run on 11.23 |
 | [Sound and a changed output](#sound-and-a-changed-output) | Every Wine (WineHQ's master too) | 11.23-macfixes.4 | Programs run on build 4 |
 | [A picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Every Wine (a stub that aborts) | 11.23-macfixes.5 | Kapu Cave runs on build 5 |
+| [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | The Way Things Work runs on build 5 |
+| [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | Our next 11.23 build (`win32u-noredraw-keep-surface-bits`) | Not yet published: The Way Things Work's affected pop-ups are white on build 5 |
 
 ### WMI deadlock
 
@@ -870,6 +872,44 @@ Wine gives a program's main thread 5 s to start Cocoa, which a fully loaded
 Mac runs out, leaving the program with no display driver for good. Our
 builds wait as long as it takes (`cocoa-start-wait`); on another Wine, the
 wrapp starts the game afresh once, then says it couldn't start.
+
+### Win16 under otvdm
+
+Wine's own support for 16-bit Windows programs doesn't run under Rosetta 2,
+which refuses the LDT call it makes (WineHQ bug 59042). [otvdm](https://github.com/otya128/winevdm)
+(winevdm) runs them inside Wine all the same, emulating the 16-bit CPU, with
+its own 16-bit DLLs made native (`DllOverrides`) so Wine's builtin ones don't
+shadow them. The Way Things Work (DK, 1995) runs this way. It met three
+faults of Wine's, none of them the Mac's:
+
+- **otvdm's DOS area.** otvdm asks for its DOS memory at address 1, and
+  Wine's DOS area there overran its list of memory areas, so every later
+  allocation failed and the program didn't start. Fixed in build 5
+  (`ntdll-mem-area-end-at-null`, `ntdll-dos-area-size`); before it, a
+  one-byte patch to otvdm's `krnl386.exe16` asked for the memory anywhere.
+- **`PC_EXPLICIT` palette entries.** A palette entry can name one of the
+  system's static colours by its index rather than give its colour; Wine
+  ignored the flag and drew the index as a colour, reds where whites and
+  greys belonged. Fixed in build 5 (`win32u-palette-explicit-entries`);
+  before it, the program's palette was rewritten with the colours
+  themselves.
+- **A no-redraw resize across a surface step.** Wine rounds a top-level
+  window's surface up to a multiple of 128 pixels (`get_surface_rect`). A
+  resize with `SWP_NOREDRAW` that changes that size replaces the surface
+  without copying the picture across (`calc_ncsize` empties the valid rects
+  for it, so `apply_window_pos` skips `move_window_bits_surface`), and asks
+  for no repaint, so the window comes up white. The Way Things Work shrinks
+  its pop-ups by 4 pixels twice for their drop shadow and grows them back
+  that way: one whose width or height is 1–4 over a multiple of 128 was
+  white, about 1 in 8. Fixed in our next 11.23 build
+  (`win32u-noredraw-keep-surface-bits`): the old surface's pixels are
+  copied into the new one. A `+win` trace shows it: `window_surface_create`
+  with no `move_window_bits_surface` after it.
+
+What otvdm doesn't change is how a Windows 3.x program behaves: The Way
+Things Work stops and rewinds its animations and sound when it loses focus,
+as it did on Windows 3.1 (`--wine.focus=keep`, [the window
+host](#a-programs-windows-in-the-wrapps-own)).
 
 ### Sound and a changed output
 

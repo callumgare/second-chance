@@ -858,6 +858,27 @@ A build installs the engines it needs from the store
 ([wrapp-build.md](wrapp-build.md#the-template)); Second Chance itself carries
 none.
 
+### Trying a build before it's published
+
+A version's sources must be `https` URLs, and a build takes only a version
+whose package names its `prepared` hash, so an engine build that isn't
+published yet (a quick build of a fix, say) is tried through a temporary
+version, never committed:
+
+1. Add a version after the module's last (`11.23-macfixes.99`, `preview:
+   true`), its source's `sha256` and `size` the file's, and any `https` URL
+   (`https://example.invalid/<file>`): it won't be fetched.
+2. Put the file in the download cache of the user who builds, named by its
+   hash: `~/Library/Caches/SecondChance/downloads/<sha256>`
+   (`Downloader.standardCache`). In a Screen Slots slot that's the slot's
+   user, not yours.
+3. `sc engine prepare <module> --version <it>` prints its `prepared` hash;
+   add it.
+4. Point the bundle's `FROM --module=<module>@<it>` at it, and build with an
+   app build (`--skip-app-build` keeps the app's modules).
+
+Take it all out afterwards: the version, the cached file, the `FROM`.
+
 ## What lives where
 
 | Module | Data | Read by |

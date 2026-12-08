@@ -10,6 +10,7 @@ with each shape are the working examples; read them first.
 
 - [A bare Windows program, or a zip of one (`freeware/skifree`)](#a-bare-windows-program-or-a-zip-of-one-freewareskifree)
 - [A Windows installer (any `Bundles/nancy-drew/*` disc edition)](#a-windows-installer-any-bundlesnancy-drew-disc-edition)
+- [A 16-bit Windows program (otvdm)](#a-16-bit-windows-program-otvdm)
 - [A disc the program reads at run time](#a-disc-the-program-reads-at-run-time)
 - [DOS (`freeware/tyrian-2000`)](#dos-freewaretyrian-2000)
 - [ScummVM (`freeware/lure-of-the-temptress`)](#scummvm-freewarelure-of-the-temptress)
@@ -77,6 +78,36 @@ Silent switches by family: Inno `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 MSI `msiexec /i x.msi /qn TARGETDIR=…`; Wise `/s`. An installer with no
 silent mode is clicked through with `--automation=<AutoIt script>`
 (`docs/wrappfile.md`, the installer module).
+
+## A 16-bit Windows program (otvdm)
+
+A Win 3.x program, run by otvdm inside Wine
+([engines.md](engines.md#win16-under-otvdm)), as The Way Things Work is.
+Fetch otvdm from its makers' release, pinned by hash, and make its 16-bit
+DLLs native (the list below is otvdm 0.9.0's, all 45; `ls dll/` in the
+release for another version's):
+
+```dockerfile
+FROM --module=wine@11.23-macfixes.5 prefix AS disc
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/the-cd
+COPY --from=${input.disc-1} PROGRAM C:/PROGRAM/
+DO otvdm
+COPY otvdm/PROGRAM.INI C:/otvdm/WINDOWS/PROGRAM.INI
+LAUNCH --wine.graphics=unknown C:/otvdm/otvdmw.exe "C:\PROGRAM\PROGRAM.EXE"
+
+FUNCTION otvdm
+  RUN --mount=type=fetch,url=https://github.com/otya128/winevdm/releases/download/v0.9.0/otvdm-v0.9.0.zip,sha256=842b11aed5fa81f3e1d4272e0ee7d37f1a5a8f936de825309dda672835e16fd4,target=/otvdm.zip \
+      d=SharedSupport/prefix/drive_c/otvdm; mkdir -p "$$d" && unzip -q otvdm.zip -d "$$TMPDIR/o" && \
+      cp -R "$$TMPDIR/o/otvdm-v0.9.0/." "$$d/"
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:krnl386.exe16" native
+  # … one line for each of otvdm's *.dll16, *.drv16, *.exe16 and *.mod16
+END
+```
+
+Its setup's work done by hand (files copied, its `.INI` written into
+otvdm's `WINDOWS` folder) is usually simpler than running a 16-bit setup
+under otvdm. A program made for one screen size wants `--wine.window=fullscreen
+--wine.resize=scale`.
 
 ## A disc the program reads at run time
 

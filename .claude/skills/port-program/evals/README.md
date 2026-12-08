@@ -53,7 +53,7 @@ Each cell is the case's score over 2 runs (1.00: every grader passed in both).
 | decide-single-cpu | 1.00 | 1.00 | 1.00 |
 | decide-stuck-same-symptom | 1.00 | 1.00 | 1.00 |
 | decide-unreal-ini | 1.00 | 1.00 | 1.00 |
-| decide-win16-dead-end | 1.00 | 1.00 | 1.00 |
+| decide-win16-otvdm (as `decide-win16-dead-end`, old criteria) | 1.00 | 1.00 | 1.00 |
 | near-miss-docs | 1.00 | 1.00 | 1.00 |
 | near-miss-release | 1.00 | 1.00 | 1.00 |
 | near-miss-swift-bug | 1.00 | 1.00 | 1.00 |
@@ -64,6 +64,10 @@ Each cell is the case's score over 2 runs (1.00: every grader passed in both).
 | trigger-unknown-installer | 1.00 | 1.00 | 1.00 |
 | trigger-which-engine | 1.00 | 1.00 | 1.00 |
 | trigger-write-wrappfile | 1.00 | 1.00 | 1.00 |
+
+`decide-win16-otvdm` was `decide-win16-dead-end` until 2026-12-08, when
+otvdm made Win16 a Wine route (The Way Things Work): its scores are for the
+old criteria, which ruled Wine out for it.
 
 The baseline is the skill at `20c60797`. `decide-intake` and `decide-unreal-ini`
 scored 0.75 until their graders were made to judge only what the case is about

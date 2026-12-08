@@ -298,12 +298,14 @@ reasons for the order, and the emulators beyond these, are in
    engine](#needs-a-new-engine), but one worth proposing when it plays
    better than Wine would ([reference/engines.md](reference/engines.md#source-ports)).
 3. **DOS → DOSBox** (the dosbox module).
-4. **Windows → Wine** (the wine module), for a 32-bit or 64-bit program.
-   Win16 doesn't run under Rosetta 2 ([reference/engines.md](reference/engines.md)),
-   though a 16-bit setup may install a 32-bit program, which can be copied
-   in without it.
+4. **Windows → Wine** (the wine module), for a 32-bit or 64-bit program,
+   and for a Win16 one through otvdm, which emulates the 16-bit CPU inside
+   Wine, as Wine's own 16-bit support doesn't run under Rosetta 2
+   ([reference/engines.md](reference/engines.md#win16-under-otvdm)). A
+   16-bit setup may install a 32-bit program, which can be copied in
+   without running the setup at all.
 5. **Nothing above runs it** (a classic Mac-only program, a Win16 program
-   our Wine won't run, an OS/2 or Amiga program): it needs **an engine
+   otvdm won't run, an OS/2 or Amiga program): it needs **an engine
    Second Chance has no module for.** Once every route above has failed,
    see [Needs a new engine](#needs-a-new-engine).
 

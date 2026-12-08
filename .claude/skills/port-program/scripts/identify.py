@@ -240,8 +240,9 @@ def mz_info(data: bytes) -> dict:
         except (struct.error, ValueError, IndexError) as e:
             info["pe error"] = str(e)
     elif sig[:2] == b"NE":
-        info["kind"] = ("16-bit Windows (NE): Win 3.x — blocked on Apple Silicon (Rosetta 2 refuses the LDT call Win16 "
-                        "needs, WineHQ bug 59042): look for a 32-bit build, a Mac build, or see engines.md's Win16 row")
+        info["kind"] = ("16-bit Windows (NE): Win 3.x — Wine's own Win16 support is blocked on Apple Silicon (Rosetta 2 "
+                        "refuses its LDT call, WineHQ bug 59042): look for a 32-bit build, else run it under otvdm in Wine "
+                        "(engines.md#win16-under-otvdm)")
         target = data[lfanew + 0x36] if lfanew + 0x36 < len(data) else 0
         info["ne target os"] = {1: "OS/2", 2: "Windows", 3: "European DOS 4", 4: "Windows 386"}.get(target, target)
     elif sig[:2] in (b"LE", b"LX"):
@@ -398,7 +399,7 @@ def windows_side(img: Path) -> dict:
             side["packed"] = (f"{len(packed)} installer archives ({', '.join(packed[:5])}{'…' if len(packed) > 5 else ''}): "
                               "programs inside them aren't listed here; unpack to see (identifying-files.md)")
         if programs and all(k.startswith("16-bit Windows") for k in side["programs"].values()):
-            side["note"] = "every program here is 16-bit Windows: no Wine route on Apple Silicon"
+            side["note"] = "every program here is 16-bit Windows: Wine's route is otvdm (engines.md#win16-under-otvdm)"
         for n in readmes:
             p = tmp / n
             if p.is_file():
