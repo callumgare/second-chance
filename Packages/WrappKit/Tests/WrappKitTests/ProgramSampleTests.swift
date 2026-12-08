@@ -48,9 +48,9 @@ struct ProgramSampleTests {
         defer { Self.remove(disc) }
         // A date before the file was made moves its creation date back with
         // it, so the creation date is seen only when it's apart.
-        let mastered = try #require(ISO8601DateFormatter().date(from: "1999-08-12T14:03:00Z"))
+        let pressed = try #require(ISO8601DateFormatter().date(from: "1999-08-12T14:03:00Z"))
         let later = try #require(ISO8601DateFormatter().date(from: "2099-01-01T00:00:00Z"))
-        try FileManager.default.setAttributes([.modificationDate: mastered], ofItemAtPath: disc.appendingPathComponent("DATA").path)
+        try FileManager.default.setAttributes([.modificationDate: pressed], ofItemAtPath: disc.appendingPathComponent("DATA").path)
         try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: disc.appendingPathComponent("SETUP.EXE").path)
         #expect(chflags(disc.appendingPathComponent("DATA/LEVEL1.DAT").path, UInt32(UF_HIDDEN)) == 0)
         let sample = try ProgramSample.make(of: disc)

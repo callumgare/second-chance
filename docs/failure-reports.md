@@ -490,33 +490,101 @@ sent is what was seen.
 
 The sample (`ProgramSample`, a WrappKit module, tested with `swift test`)
 is made by `ProgramSampleReport` from the disc's top, the folder or the one
-file chosen:
+file chosen, and the disc image it was mounted from when one was chosen
+(`UnrecognisedProgram.image`, which `DiskWrappBuilder` passes):
 
 - `summary.txt`: what recognising it read (`GameDetector.lastUnrecognised`:
   its signals, near miss or tie), the volume name, file count and size, the
-  folder count, the top level, the empty folders, the Windows programs with their version strings, installer
-  makers' marks (InstallShield, Inno Setup, NSIS, Wise…), MSI subjects,
-  `autorun.inf`'s keys, Mac files' types and creators.
+  span of the files' dates, the folder count, a **Disc:** section (below),
+  the top level, the empty folders, installer makers' marks
+  (InstallShield, Inno Setup, NSIS, Wise…), the Windows programs with
+  their version strings, a product name another language's table gives
+  and their languages, MSI subjects, **Installers' own files** (MSIs'
+  properties, InstallShield headers' file groups and components,
+  `setup.ini`'s settings, which `.iss` and `.reg` files there are), **Copy
+  protection signs** (programs wrapped in one, files one leaves by name,
+  files flagged hidden, files that couldn't be read), **Engine signs**
+  (each engine with how many files show it), `autorun.inf`'s keys, and
+  Mac files' types, creators, versions and resource types.
 - `files.json`: every folder by its path from the top, marked `empty`
   when nothing but the Mac's own files is in it, so the whole layout is
   there; and every file by its path from the top (never where it is on
   the Mac), size, the md5 of its first 5000 bytes (as a bundle's
   `file-hash` matcher has it), its SHA-256, its kind by its first bytes
-  and what WrappKit's readers make of it: PE version strings, imports,
-  sections, copy protection, UPX, overlay size; NE module name; MSI
-  subject; a `.lnk`'s target; MacBinary, AppleSingle and BinHex files', and
-  a Mac volume's FinderInfo, type and creator and resource fork size. A
-  link leaving the top is listed as `outside`, its target not followed or
-  named. `.DS_Store`, `.Spotlight-V100` and the like are left out.
-- `heads/<path>.hex`: the first 5000 bytes of programs, installers' files
-  and the text beside them, as hex dumps; never of pictures, documents or
-  media, in case the folder chosen held the person's own files.
+  and what WrappKit's readers make of it (below). Every file and folder
+  has its modification date, its creation date where the file system
+  keeps one apart, and `hidden` when it's flagged hidden from the Finder
+  (`UF_HIDDEN`, which a disc's ISO 9660 hidden flag becomes). A link
+  leaving the top is listed as `outside`, its target not followed or
+  named. `.DS_Store`, `.Spotlight-V100` and the like are left out. `disc`
+  holds what the disc says of itself, and `protectionTraces` the files and
+  folders a copy protection leaves.
+- `heads/<path>.hex`: the first 5000 bytes of programs, installers' files,
+  Director files and the text beside them, as hex dumps; never of
+  pictures, documents or media, in case the folder chosen held the
+  person's own files.
 - `log.txt`: the run's log, its newest megabyte.
+
+What the readers make of a file (`FileAnalysis`):
+
+- A Windows program (PE): its version strings (the US English table's),
+  every table's key and, when there's more than one, every table's
+  strings; VarFileInfo's translations; the languages its resources are
+  in; imports, sections, copy protection (SafeDisc, SecuROM, StarForce, by
+  their sections), UPX, overlay size; installer makers' marks; and engine
+  signs, by the DLLs it imports (`smackw32.dll`, `binkw32.dll`,
+  `mss32.dll`…) and the marks engines leave (a Director projector's
+  movie, Authorware, mTropolis, AGS…) (`EngineSign`). A 16-bit one (NE):
+  its module name, makers' marks and engine signs.
+- An MSI: its summary's subject, and its Property table's ProductName,
+  ProductVersion, Manufacturer, ProductCode, UpgradeCode and
+  ProductLanguage (`MSIProperties`, read through the string pool).
+- An InstallShield header (`data1.hdr`): its version, file groups and
+  components (`InstallShieldHeader`).
+- `setup.ini`, `.iss` answer files and `.reg` files: their text, up to 16K
+  characters.
+- A `.lnk`'s target, `autorun.inf`'s keys.
+- A Mac file (MacBinary, AppleSingle, BinHex, or one on a Mac volume with
+  its FinderInfo): type, creator, resource fork size, the fork's resource
+  types and its 'vers' resources' versions.
+- An engine's data file, by its kind: Director movies, casts and
+  projectors (RIFX, XFIR, and Director 3's RIFF `RMMP`), Shockwave, Flash,
+  Smacker, Bink, MIDI, Ogg, Creative Voice and IFF.
+
+What the disc says of itself (`DiscInfo`), for a mounted disc or a disc
+image, nothing for a folder or a file:
+
+- From a disc image (`DiscInfo.ofImage`): an ISO (2048-byte sectors), a
+  raw image (2352 or 2448-byte sectors: BIN, IMG, MDF), read through each
+  sector's data, or a cue sheet, which names the tracks and the file the
+  data track is in. The ISO 9660 primary volume descriptor and its Joliet
+  twin (system, volume, volume set, publisher, data preparer and
+  application, the copyright, abstract and bibliographic files, the dates
+  with the disc's own time zone, the size), an El Torito boot record, a
+  hybrid disc's Mac side (the HFS header's name and dates, or HFS+'s
+  dates, in the Apple partition map's HFS partition when there is one, and
+  the map's partitions), the files the ISO 9660 tree marks hidden or
+  associated (a Mac file's resource fork on a hybrid disc), and the
+  tracks: a cue sheet's, each with its kind and length, or a lone image's
+  one.
+- From a mounted disc with no image (`DiscInfo.ofVolume`): its file system
+  and device (`statfs`), DiskArbitration's description of the media (its
+  kind, type, content, size, block size), the tracks in the table of
+  contents macOS read from a CD (IOCDMedia's `TOC` property, audio tracks
+  included), and the same headers read from the device when macOS lets it
+  be read: it does for a disc image someone mounted, but a real disc's
+  device only root may read, so its `unreadable` says
+  `device-not-readable` and the TOC and description are all there is.
+  `drutil` isn't used: it knows only drives Apple supports, and says no
+  more than the TOC.
 
 Caps (`ProgramSample.Limits`), each said in the summary when reached: 5000
 files listed (the rest counted), whole-file SHA-256 over at most 2 GiB read
 (programs and installers' files first, then the smallest), first bytes for
-at most 300 files and 1 MiB. Every text is redacted as a detailed report's
+at most 300 files and 1 MiB. The readers have caps of their own: 500
+hidden and 500 associated paths from a disc's tree of at most 50,000
+records, 64 version tables, 500 InstallShield names of each kind, 16K
+characters of an installer's text, resource forks up to 32 MiB. Every text is redacted as a detailed report's
 is. One event, `Recognising the game` / `sample`, fingerprinted by those
 alone so every sample is one Sentry issue, carries `program-sample.zip`
 and the tags `source`, `report_kind: sample` and the near miss's
