@@ -115,6 +115,27 @@ struct ProgramSampleTests {
         #expect(FileAnalysis.MacInfo.version(Data([0x02])) == nil)
     }
 
+    @Test("Files and folders a copy protection leaves are named, with files hidden and unreadable counted")
+    func findsProtectionTraces() throws {
+        let disc = try Self.makeDisc()
+        defer { Self.remove(disc) }
+        let fm = FileManager.default
+        try fm.createDirectory(at: disc.appendingPathComponent("LASERLOK"), withIntermediateDirectories: true)
+        try Data([1]).write(to: disc.appendingPathComponent("LASERLOK/LASERLOK.IN"))
+        try Data([1]).write(to: disc.appendingPathComponent("CLCD32.DLL"))
+        try Data([1]).write(to: disc.appendingPathComponent("GAME.ICD"))
+        try Data([1]).write(to: disc.appendingPathComponent("NOTPROTECTION.DLL"))
+        #expect(chflags(disc.appendingPathComponent("CLCD32.DLL").path, UInt32(UF_HIDDEN)) == 0)
+        let sample = try ProgramSample.make(of: disc)
+        #expect(sample.protectionTraces == [
+            .init(path: "CLCD32.DLL", protection: "safedisc"), .init(path: "GAME.ICD", protection: "safedisc"),
+            .init(path: "LASERLOK", protection: "laserlock"), .init(path: "LASERLOK/LASERLOK.IN", protection: "laserlock"),
+        ])
+        let summary = sample.summary()
+        #expect(summary.contains("Copy protection signs:\n  CLCD32.DLL: left by safedisc\n"))
+        #expect(summary.contains("  Flagged hidden: 1\n"))
+    }
+
     static func remove(_ disc: URL) {
         try? FileManager.default.removeItem(at: disc.deletingLastPathComponent())
     }

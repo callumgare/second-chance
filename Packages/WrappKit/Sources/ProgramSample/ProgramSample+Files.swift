@@ -71,6 +71,7 @@ nonisolated extension ProgramSample {
         let skippedSystemItems: Int
         let foldersNotListed: Int
         let disc: DiscInfo?
+        let protectionTraces: [ProtectionTrace]
         let folders: [Folder]
         let files: [Entry]
 
@@ -88,6 +89,7 @@ nonisolated extension ProgramSample {
             skippedSystemItems = sample.skippedSystemItems
             foldersNotListed = sample.foldersNotListed
             disc = sample.disc
+            protectionTraces = sample.protectionTraces
             folders = sample.folders
             files = sample.entries
         }
@@ -166,6 +168,7 @@ nonisolated extension ProgramSample {
         if !msis.isEmpty { lines += ["", "MSI subjects:"] + msis.map { "  \($0.0): \($0.1)" } }
 
         lines += installerLines()
+        lines += protectionLines()
 
         let autoruns = entries.compactMap { entry in entry.analysis?.autorun.map { (entry.path, $0) } }
         for (path, keys) in autoruns {
@@ -224,6 +227,21 @@ nonisolated extension ProgramSample {
             }
         }
         return lines.isEmpty ? [] : ["", "Installers' own files:"] + lines.prefix(200)
+    }
+
+    /// Signs of a copy protection: programs wrapped in one, files one
+    /// leaves by name, files hidden, and files that couldn't be read.
+    func protectionLines() -> [String] {
+        var lines: [String] = []
+        for entry in entries {
+            if let protection = entry.analysis?.copyProtection { lines.append("  \(entry.path): wrapped in \(protection)") }
+        }
+        lines += protectionTraces.map { "  \($0.path): left by \($0.protection)" }
+        let hidden = entries.filter { $0.hidden == true }.count + folders.filter { $0.hidden == true }.count
+        if hidden > 0 { lines.append("  Flagged hidden: \(hidden)") }
+        let unreadable = entries.filter { $0.unreadable != nil }.count
+        if unreadable > 0 { lines.append("  Couldn't be read: \(unreadable)") }
+        return lines.isEmpty ? [] : ["", "Copy protection signs:"] + lines.prefix(100)
     }
 
     /// The disc's own headers and tracks, a line each.

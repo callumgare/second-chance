@@ -94,6 +94,8 @@ nonisolated public struct ProgramSample: Sendable {
     /// What the disc says of itself (`DiscInfo`): for a mounted disc or a
     /// disc image, nil for a folder or a file.
     public var disc: DiscInfo?
+    /// Files and folders a copy protection leaves by name (`ProtectionTrace`).
+    public var protectionTraces: [ProtectionTrace] = []
     public var limits: Limits
 
     public struct Folder: Codable, Sendable, Equatable {
@@ -120,6 +122,8 @@ nonisolated public struct ProgramSample: Sendable {
                                    entries: [], heads: [:], limits: limits)
         let found = isFolder ? sample.walk(root) : [(path: root.lastPathComponent, url: root)]
         sample.read(found, root: root)
+        sample.protectionTraces = ProtectionTrace.found(in: (sample.folders.map(\.path) + sample.entries.map(\.path))
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         if let image {
             sample.disc = DiscInfo.ofImage(image)
             if kind == .volume { sample.disc?.fileSystem = DiscInfo.mount(of: root)?.fileSystem }
