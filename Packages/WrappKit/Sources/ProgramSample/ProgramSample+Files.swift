@@ -169,6 +169,7 @@ nonisolated extension ProgramSample {
 
         lines += installerLines()
         lines += protectionLines()
+        lines += engineLines()
 
         let autoruns = entries.compactMap { entry in entry.analysis?.autorun.map { (entry.path, $0) } }
         for (path, keys) in autoruns {
@@ -242,6 +243,27 @@ nonisolated extension ProgramSample {
         let unreadable = entries.filter { $0.unreadable != nil }.count
         if unreadable > 0 { lines.append("  Couldn't be read: \(unreadable)") }
         return lines.isEmpty ? [] : ["", "Copy protection signs:"] + lines.prefix(100)
+    }
+
+    /// The engines the files show signs of, each with how many files and
+    /// the first: programs' imports and marks, engines' data files.
+    func engineLines() -> [String] {
+        let mediaKinds: Set<FileKind> = [.bink, .smacker, .flash, .quickTime, .midi, .voc, .iff, .ogg]
+        var found: [String: (count: Int, first: String)] = [:]
+        for entry in entries {
+            var signs = entry.analysis?.engineSigns ?? []
+            if let kind = FileKind(rawValue: entry.kind), mediaKinds.contains(kind), !signs.contains(kind.rawValue) {
+                signs.append(kind.rawValue)
+            }
+            for sign in signs {
+                let seen = found[sign]
+                found[sign] = ((seen?.count ?? 0) + 1, seen?.first ?? entry.path)
+            }
+        }
+        guard !found.isEmpty else { return [] }
+        return ["", "Engine signs:"] + found.sorted { $0.key < $1.key }.map { sign, seen in
+            seen.count == 1 ? "  \(sign): \(seen.first)" : "  \(sign): \(seen.count) files, first \(seen.first)"
+        }
     }
 
     /// The disc's own headers and tracks, a line each.

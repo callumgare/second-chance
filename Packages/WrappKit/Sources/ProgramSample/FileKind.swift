@@ -43,6 +43,16 @@ nonisolated public enum FileKind: String, Codable, Sendable, CaseIterable {
     case riff
     case bink
     case smacker
+    /// A Director movie, cast or projector's data (RIFX, or XFIR little-endian).
+    case director
+    /// A Flash movie (SWF).
+    case flash
+    case midi
+    case ogg
+    /// A Creative Voice file, DOS games' sound.
+    case voc
+    /// An IFF file: AIFF, a Mac or Amiga game's sound or pictures.
+    case iff
     case quickTime = "quicktime"
     case mp3
     case text
@@ -84,6 +94,12 @@ nonisolated public enum FileKind: String, Codable, Sendable, CaseIterable {
         if starts("RIFF") { return .riff }
         if starts("BIK") || starts("KB2") { return .bink }
         if starts("SMK2") || starts("SMK4") { return .smacker }
+        if starts("RIFX") || starts("XFIR") { return .director }
+        if starts("FWS") || starts("CWS") || starts("ZWS") { return .flash }
+        if starts("MThd") { return .midi }
+        if starts("OggS") { return .ogg }
+        if starts("Creative Voice") { return .voc }
+        if starts("FORM") { return .iff }
         if bytes.count >= 8, Array(bytes[4..<8]) == Array("moov".utf8) || Array(bytes[4..<8]) == Array("ftyp".utf8)
             || Array(bytes[4..<8]) == Array("mdat".utf8) { return .quickTime }
         if starts("ID3") || (bytes.count > 1 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 && name.lowercased().hasSuffix(".mp3")) {

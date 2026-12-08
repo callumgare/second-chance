@@ -322,7 +322,7 @@ nonisolated public struct ProgramSample: Sendable {
         let ext = (path as NSString).pathExtension.lowercased()
         if ["inf", "ini", "inx", "ins", "hdr", "id", "lst", "bin", "dat", "cfg", "lng", "url"].contains(ext) { return true }
         switch FileKind(rawValue: kind) ?? .unknown {
-        case .pe, .ne, .mz, .ole, .cab, .installShieldCab, .msCompress, .lnk, .macBinary, .appleSingle, .binHex:
+        case .pe, .ne, .mz, .ole, .cab, .installShieldCab, .msCompress, .lnk, .macBinary, .appleSingle, .binHex, .director:
             return true
         case .text:
             return ["", "txt", "inf", "ini", "1st", "nfo"].contains(ext)

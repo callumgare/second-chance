@@ -136,6 +136,40 @@ struct ProgramSampleTests {
         #expect(summary.contains("  Flagged hidden: 1\n"))
     }
 
+    @Test("Engines are told by programs' imports and marks, and by their data files' headers")
+    func findsEngineSigns() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("program-sample-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var projector = TestPE.image(versionInfo: TestPE.versionInfo(tables: [("040904b0", [("ProductName", "Test")])]))
+        projector.append(Data("XFIR".utf8) + Data(count: 4) + Data("LPPA".utf8))
+        try projector.write(to: folder.appendingPathComponent("PLAY.EXE"))
+        try (Data("XFIR".utf8) + Data(count: 4) + Data("39VM".utf8)).write(to: folder.appendingPathComponent("MAIN.DXR"))
+        try (Data("RIFX".utf8) + Data(count: 4) + Data("MC95".utf8)).write(to: folder.appendingPathComponent("SHARED.CST"))
+        try (Data("RIFF".utf8) + Data(count: 4) + Data("RMMP".utf8)).write(to: folder.appendingPathComponent("OLD.MMM"))
+        try (Data("RIFF".utf8) + Data(count: 4) + Data("WAVE".utf8)).write(to: folder.appendingPathComponent("SOUND.WAV"))
+        for name in ["A.BIK", "B.BIK"] { try Data("BIKi".utf8 + [0, 0, 0, 0]).write(to: folder.appendingPathComponent(name)) }
+        try Data("MThd".utf8 + [0, 0, 0, 6]).write(to: folder.appendingPathComponent("THEME.MID"))
+        try Data("Creative Voice File\u{1A}".utf8).write(to: folder.appendingPathComponent("SPEECH.VOC"))
+
+        let sample = try ProgramSample.make(of: folder)
+        func entry(_ path: String) -> ProgramSample.Entry? { sample.entries.first { $0.path == path } }
+        #expect(entry("PLAY.EXE")?.analysis?.engineSigns == ["director-projector"])
+        #expect(entry("MAIN.DXR")?.kind == "director")
+        #expect(entry("MAIN.DXR")?.analysis?.engineSigns == ["director-movie"])
+        #expect(entry("MAIN.DXR")?.headIncluded == true)
+        #expect(entry("SHARED.CST")?.analysis?.engineSigns == ["director-cast"])
+        #expect(entry("OLD.MMM")?.analysis?.engineSigns == ["director-movie"])
+        #expect(entry("SOUND.WAV")?.analysis == nil)
+        #expect(entry("THEME.MID")?.kind == "midi")
+        #expect(entry("SPEECH.VOC")?.kind == "voc")
+        let summary = sample.summary()
+        #expect(summary.contains("Engine signs:\n  bink: 2 files, first A.BIK\n  director-cast: SHARED.CST\n"
+                                 + "  director-movie: 2 files, first MAIN.DXR\n  director-projector: PLAY.EXE\n"
+                                 + "  midi: THEME.MID\n  voc: SPEECH.VOC\n"))
+        #expect(EngineSign.found(in: [], imports: ["SMACKW32.DLL", "kernel32.dll", "binkw32.dll"]) == ["smacker", "bink"])
+    }
+
     static func remove(_ disc: URL) {
         try? FileManager.default.removeItem(at: disc.deletingLastPathComponent())
     }

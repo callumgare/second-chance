@@ -86,6 +86,10 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
     public var overlaySize: Int?
     /// The installer maker's marks found in it (`InstallerFamily`).
     public var installerFamilies: [String]?
+    /// The engines and libraries it shows signs of (`EngineSign`): for a
+    /// program, `smacker`, `bink`, `director-projector`, `ags`…; for a
+    /// data file, what it is to its engine (`director-movie`).
+    public var engineSigns: [String]?
     // 16-bit Windows programs (NE)
     public var neModuleName: String?
     public var neTargetOS: Int?
@@ -121,9 +125,13 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
                 analysis.neModuleName = ne.moduleName
                 analysis.neTargetOS = ne.targetOS
             }
-            analysis.installerFamilies = InstallerFamily.found(in: url, overlay: nil).nilIfEmpty
+            let regions = MarkerScan.regions(of: url, overlay: nil)
+            analysis.installerFamilies = InstallerFamily.found(in: regions).nilIfEmpty
+            analysis.engineSigns = EngineSign.found(in: regions, imports: []).nilIfEmpty
         case .mz:
-            analysis.installerFamilies = InstallerFamily.found(in: url, overlay: nil).nilIfEmpty
+            analysis.installerFamilies = InstallerFamily.found(in: MarkerScan.regions(of: url, overlay: nil)).nilIfEmpty
+        case .director, .riff:
+            analysis.engineSigns = EngineSign.ofData(head).map { [$0] }
         case .ole:
             analysis.msiSubject = MSISummary(contentsOf: url)?.subject
             if let data = try? Data(contentsOf: url, options: .alwaysMapped),
@@ -187,7 +195,9 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
         upxPacked = exe.isUPXPacked ? true : nil
         copyProtection = CopyProtection(sectionNames: exe.sectionNames)?.rawValue
         if let overlay = exe.overlay, !overlay.isEmpty { overlaySize = overlay.count }
-        installerFamilies = InstallerFamily.found(in: url, overlay: exe.overlay).nilIfEmpty
+        let regions = MarkerScan.regions(of: url, overlay: exe.overlay)
+        installerFamilies = InstallerFamily.found(in: regions).nilIfEmpty
+        engineSigns = EngineSign.found(in: regions, imports: importedDLLs ?? []).nilIfEmpty
     }
 
     /// The MSI properties kept: what the installer installs, by whom, and
@@ -283,17 +293,94 @@ nonisolated public enum InstallerFamily {
         ("clickteam-install", "Clickteam"),
     ]
 
+    /// Each family once, in `markers`' order.
+    public static func found(in url: URL, overlay: Range<Int>?) -> [String] {
+        found(in: MarkerScan.regions(of: url, overlay: overlay))
+    }
+
+    static func found(in regions: [Data]) -> [String] {
+        MarkerScan.found(markers, in: regions)
+    }
+}
+
+/// The engines and libraries a program was made with, by the DLLs it
+/// imports and the marks they leave in it; and a data file's place in its
+/// engine, by its header. Only marks that belong to one engine are used.
+nonisolated public enum EngineSign {
+    static let imports: [String: String] = [
+        "smackw32.dll": "smacker", "smackw16.dll": "smacker", "binkw32.dll": "bink", "mss32.dll": "miles",
+        "mss16.dll": "miles", "qtmlclient.dll": "quicktime", "qtim32.dll": "quicktime", "fmod.dll": "fmod",
+        "bass.dll": "bass", "alleg40.dll": "allegro", "alleg42.dll": "allegro", "sdl.dll": "sdl", "glide2x.dll": "glide",
+        "glide3x.dll": "glide", "msvbvm60.dll": "visual-basic", "msvbvm50.dll": "visual-basic", "vb40032.dll": "visual-basic",
+        "ir50_32.dll": "indeo", "dxmedia.dll": "directx-media", "d3drm.dll": "direct3d-retained",
+    ]
+
+    static let markers: [(family: String, text: String)] = [
+        ("director-projector", "XFIR"),
+        ("director-projector", "RIFX"),
+        ("director", "Macromedia Director"),
+        ("authorware", "Authorware"),
+        ("mtropolis", "mTropolis"),
+        ("ags", "Adventure Game Studio"),
+        ("wintermute", "Wintermute Engine"),
+        ("game-maker", "Game Maker"),
+        ("flash-projector", "Shockwave Flash"),
+        ("multimedia-fusion", "Multimedia Fusion"),
+        ("click-and-create", "Click & Create"),
+        ("smacker", "RAD Game Tools"),
+        ("quicktime", "QuickTime"),
+    ]
+
+    /// Each sign once: imports' first, then marks', in their lists' order.
+    static func found(in regions: [Data], imports dlls: [String]) -> [String] {
+        var signs: [String] = []
+        for dll in dlls {
+            if let sign = imports[dll.lowercased()], !signs.contains(sign) { signs.append(sign) }
+        }
+        for sign in MarkerScan.found(markers, in: regions) where !signs.contains(sign) {
+            signs.append(sign)
+        }
+        return signs
+    }
+
+    /// A data file's sign by its header: a Director file by its codec
+    /// (movie, cast, projector, Shockwave), Director 3's RIFF movie.
+    static func ofData(_ head: Data) -> String? {
+        guard let magic = head.subdata(checked: 0..<4), let codec = head.subdata(checked: 8..<12) else { return nil }
+        let text = String(decoding: magic, as: UTF8.self)
+        // XFIR is RIFX little-endian: its codec is backwards too.
+        let type = String(decoding: text == "XFIR" ? Data(codec.reversed()) : codec, as: UTF8.self)
+        switch (text, type) {
+        case ("RIFF", "RMMP"): return "director-movie"
+        case ("RIFF", _): return nil
+        case (_, "MV93"), (_, "MV85"), (_, "MMMF"): return "director-movie"
+        case (_, "MC95"), (_, "MCxx"): return "director-cast"
+        case (_, "APPL"): return "director-projector"
+        case (_, "FGDM"): return "shockwave-movie"
+        case (_, "FGDC"): return "shockwave-cast"
+        default: return "director"
+        }
+    }
+}
+
+/// Finding makers' and engines' marks in a program: its first megabyte
+/// and its overlay's start, where each puts its own, in ASCII or UTF-16.
+nonisolated enum MarkerScan {
     static let scanBytes = 1 << 20
     static let overlayBytes = 256 << 10
 
-    /// Each family once, in `markers`' order.
-    public static func found(in url: URL, overlay: Range<Int>?) -> [String] {
+    static func regions(of url: URL, overlay: Range<Int>?) -> [Data] {
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return [] }
         var regions = [data.prefix(scanBytes)]
         if let overlay, overlay.lowerBound < data.count {
             let end = min(overlay.lowerBound + overlayBytes, data.count)
             regions.append(data[overlay.lowerBound..<end])
         }
+        return regions
+    }
+
+    /// Each family once, in `markers`' order.
+    static func found(_ markers: [(family: String, text: String)], in regions: [Data]) -> [String] {
         var families: [String] = []
         for (family, text) in markers where !families.contains(family) {
             let ascii = Data(text.utf8)
