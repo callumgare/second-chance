@@ -59,6 +59,27 @@ struct ProgramSampleTests {
         #expect(sample.skippedSystemItems == 2)
     }
 
+    @Test("Every folder is listed, those with nothing in them (or only the Mac's own files) marked empty")
+    func listsFolders() throws {
+        let disc = try Self.makeDisc()
+        defer { Self.remove(disc) }
+        let fm = FileManager.default
+        try fm.createDirectory(at: disc.appendingPathComponent("MOVIES/EXTRA"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: disc.appendingPathComponent("SAVES"), withIntermediateDirectories: true)
+        try Data("junk".utf8).write(to: disc.appendingPathComponent("SAVES/.DS_Store"))
+        let sample = try ProgramSample.make(of: disc)
+        #expect(sample.folders == [
+            .init(path: "DATA", empty: false),
+            .init(path: "MOVIES", empty: false),
+            .init(path: "MOVIES/EXTRA", empty: true),
+            .init(path: "SAVES", empty: true),
+        ])
+        let summary = sample.summary()
+        #expect(summary.contains("Folders: 4, 2 of them empty"))
+        #expect(summary.contains("  SAVES/\n"))
+        #expect(summary.contains("Empty folders:\n  MOVIES/EXTRA/\n  SAVES/"))
+    }
+
     @Test("A link out of the folder isn't followed, and doesn't say where it goes")
     func linkOutside() throws {
         let disc = try Self.makeDisc()

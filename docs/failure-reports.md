@@ -494,10 +494,12 @@ file chosen:
 
 - `summary.txt`: what recognising it read (`GameDetector.lastUnrecognised`:
   its signals, near miss or tie), the volume name, file count and size, the
-  top level, the Windows programs with their version strings, installer
+  folder count, the top level, the empty folders, the Windows programs with their version strings, installer
   makers' marks (InstallShield, Inno Setup, NSIS, Wise…), MSI subjects,
   `autorun.inf`'s keys, Mac files' types and creators.
-- `files.json`: every file by its path from the top (never where it is on
+- `files.json`: every folder by its path from the top, marked `empty`
+  when nothing but the Mac's own files is in it, so the whole layout is
+  there; and every file by its path from the top (never where it is on
   the Mac), size, the md5 of its first 5000 bytes (as a bundle's
   `file-hash` matcher has it), its SHA-256, its kind by its first bytes
   and what WrappKit's readers make of it: PE version strings, imports,

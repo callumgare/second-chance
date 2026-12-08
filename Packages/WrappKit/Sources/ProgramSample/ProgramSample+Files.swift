@@ -4,7 +4,8 @@
 //
 //  A sample written out as the files that are sent, readable by a person
 //  looking over what goes: `summary.txt` (what it is, at a glance),
-//  `files.json` (every file and what was learned of it) and
+//  `files.json` (every folder, empty ones too, and every file and what
+//  was learned of it) and
 //  `heads/<path>.hex` (the first bytes kept, as a hex dump).
 
 import Foundation
@@ -68,6 +69,8 @@ nonisolated extension ProgramSample {
         let filesNotHashed: Int
         let headsLeftOut: Int
         let skippedSystemItems: Int
+        let foldersNotListed: Int
+        let folders: [Folder]
         let files: [Entry]
 
         init(_ sample: ProgramSample) {
@@ -82,6 +85,8 @@ nonisolated extension ProgramSample {
             filesNotHashed = sample.filesNotHashed
             headsLeftOut = sample.headsLeftOut
             skippedSystemItems = sample.skippedSystemItems
+            foldersNotListed = sample.foldersNotListed
+            folders = sample.folders
             files = sample.entries
         }
     }
@@ -98,7 +103,12 @@ nonisolated extension ProgramSample {
         if let volumeName { lines.append("Volume name: \(volumeName)") }
         let listed = entries.filter { $0.kind != "link" }.count
         lines.append("Files: \(listed + filesNotListed), \(Self.byteCount(totalBytes))")
+        if rootKind != .file {
+            let empty = folders.filter(\.empty).count
+            lines.append("Folders: \(folders.count + foldersNotListed), \(empty) of them empty")
+        }
         if filesNotListed > 0 { lines.append("Not listed (more than \(limits.maxFiles) files): \(filesNotListed)") }
+        if foldersNotListed > 0 { lines.append("Folders not listed (more than \(limits.maxFiles)): \(foldersNotListed)") }
         if filesNotHashed > 0 { lines.append("Not hashed whole (past \(Self.byteCount(limits.hashBudget)) read): \(filesNotHashed)") }
         if headsLeftOut > 0 { lines.append("First bytes left out (past \(limits.maxHeads) files or \(Self.byteCount(limits.headBudget))): \(headsLeftOut)") }
 
@@ -106,9 +116,16 @@ nonisolated extension ProgramSample {
             let top = Set(entries.map { entry in
                 entry.path.split(separator: "/").count > 1
                     ? String(entry.path.split(separator: "/")[0]) + "/" : entry.path
-            }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            } + folders.filter { !$0.path.contains("/") }.map { $0.path + "/" })
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             lines += ["", "At the top:"] + top.prefix(60).map { "  \($0)" }
             if top.count > 60 { lines.append("  … and \(top.count - 60) more") }
+
+            let empty = folders.filter(\.empty)
+            if !empty.isEmpty {
+                lines += ["", "Empty folders:"] + empty.prefix(60).map { "  \($0.path)/" }
+                if empty.count > 60 { lines.append("  … and \(empty.count - 60) more") }
+            }
         }
 
         let families = Set(entries.flatMap { $0.analysis?.installerFamilies ?? [] }).sorted()

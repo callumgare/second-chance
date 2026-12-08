@@ -4,7 +4,7 @@
 //
 //  What a disc, folder or download nobody recognises holds, put together so
 //  its program can be identified and added without the files themselves:
-//  every file's path from the top, its size, the md5 of its first 5000
+//  every folder's path, empty ones too, and every file's path from the top, its size, the md5 of its first 5000
 //  bytes (bundles' `file-hash` matcher, as ScummVM's detection tables have
 //  it), its SHA-256 while a byte budget lasts, its kind by its first bytes
 //  and what WrappKit's readers make of it; and the first bytes themselves
@@ -79,7 +79,19 @@ nonisolated public struct ProgramSample: Sendable {
     public var headsLeftOut = 0
     /// Folders and files skipped as the Mac's own (`.DS_Store`, `.Spotlight-V100`…).
     public var skippedSystemItems = 0
+    /// Every folder under the top, sorted by path, so the whole layout is
+    /// there, folders with nothing in them included; past
+    /// `Limits.maxFiles`, counted (`foldersNotListed`).
+    public var folders: [Folder] = []
+    public var foldersNotListed = 0
     public var limits: Limits
+
+    public struct Folder: Codable, Sendable, Equatable {
+        /// From the top, with forward slashes.
+        public var path: String
+        /// Nothing in it but the Mac's own files (`.DS_Store`), if those.
+        public var empty: Bool
+    }
 
     /// Look over `root`, a folder, a mounted volume or one file. Reads every
     /// file's start and up to the hash budget of whole files, so call it off
@@ -116,6 +128,7 @@ nonisolated public struct ProgramSample: Sendable {
                                                           errorHandler: { _, _ in true }) else { return [] }
         let rootPath = root.resolvingSymlinksInPath().path
         var found: [(path: String, url: URL)] = []
+        var folderPaths: [String] = []
         for case let url as URL in walker {
             let values = try? url.resourceValues(forKeys: Set(keys))
             if Self.isSystemItem(url.lastPathComponent) {
@@ -124,11 +137,31 @@ nonisolated public struct ProgramSample: Sendable {
                 if values?.isDirectory == true, values?.isSymbolicLink != true { walker.skipDescendants() }
                 continue
             }
-            if values?.isDirectory == true, values?.isSymbolicLink != true { continue }
             let path = Self.relativePath(of: url, under: rootPath)
+            if values?.isDirectory == true, values?.isSymbolicLink != true {
+                folderPaths.append(path)
+                continue
+            }
             found.append((path, url))
         }
+        folders = Self.folders(folderPaths, files: found.map(\.path))
+        if folders.count > limits.maxFiles {
+            foldersNotListed = folders.count - limits.maxFiles
+            folders = Array(folders.prefix(limits.maxFiles))
+        }
         return found.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    }
+
+    /// `paths`, sorted, each saying whether anything (a file, a link or
+    /// another folder) is in it.
+    static func folders(_ paths: [String], files: [String]) -> [Folder] {
+        var holding: Set<String> = []
+        for path in paths + files {
+            let parts = path.split(separator: "/")
+            if parts.count > 1 { holding.insert(parts.dropLast().joined(separator: "/")) }
+        }
+        return paths.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            .map { Folder(path: $0, empty: !holding.contains($0)) }
     }
 
     static func relativePath(of url: URL, under rootPath: String) -> String {
