@@ -112,9 +112,15 @@ enum ReportPreviewWindow {
         window.identifier = identifier
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 560, height: 400)
-        window.contentViewController = NSHostingController(rootView: ReportPreviewView(model: model, sample: sample) { [weak window] in
+        let hosting = NSHostingController(rootView: ReportPreviewView(model: model, sample: sample) { [weak window] in
             window?.close()
         })
+        // The window's size is its own, `contentMinSize` its floor. Left
+        // to SwiftUI, the first resize took its minimum from the text
+        // wrapped narrow (the footer, a long summary), and the window
+        // jumped far taller and couldn't be made shorter again.
+        hosting.sizingOptions = []
+        window.contentViewController = hosting
         window.setContentSize(NSSize(width: 980, height: 620))
         window.center()
         let delegate = Delegate(model: model, modal: modal, onClose: onClose)

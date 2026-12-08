@@ -111,14 +111,28 @@ class WrappBuildViewModel {
                 /// Loses something (a game that was just installed).
                 case destructive
                 case other
+                /// The button in the question's `invitation` card: the way
+                /// on the page puts first, taking Return.
+                case invitation
             }
             let title: String
             var role: Role = .other
+        }
+        /// A card under the question's text that invites one thing, its
+        /// button (the `invitation` action) the page's prominent one:
+        /// sending a description of a disc nothing recognises.
+        struct Invitation {
+            /// An SF Symbol's name.
+            let symbol: String
+            let title: String
+            let detail: String
         }
         let title: String
         let detail: String
         /// What the list of choices is, for VoiceOver: "Games".
         var choicesLabel = ""
+        /// The card inviting the `invitation` action, if there is one.
+        var invitation: Invitation?
         /// A list to pick from, the first picked to start with; none for a
         /// question its buttons answer alone.
         var choices: [Choice] = []

@@ -447,6 +447,12 @@
     "Getting the discs ready" : {
 
     },
+    "Help get this disc working" : {
+
+    },
+    "Help get this download working" : {
+
+    },
     "Her Interactive made a fix for this game, \"%@\", and Second Chance couldn't add it. The game will still work without it. What it fixes:\n\n%@" : {
       "localizations" : {
         "en" : {
@@ -547,13 +553,7 @@
     "It may be a disc Second Chance doesn't know, such as a special edition or one in another language. You can choose another disc, or try a program on it to install the game, though it may not work." : {
 
     },
-    "It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc, or send a description of this one to Second Chance's maker, so that it can be added." : {
-
-    },
     "It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc." : {
-
-    },
-    "It may be the wrong file, or one Second Chance can't install yet. You can choose another download, or send a description of this one to Second Chance's maker, so that it can be added." : {
 
     },
     "It may be the wrong file, or one Second Chance can't install yet. You can choose another download." : {
@@ -860,6 +860,12 @@
     "Send success reports" : {
 
     },
+    "Sending a description of it helps Second Chance's developer work out what it is and fix the problem, so this disc can be installed. You'll see exactly what's sent first." : {
+
+    },
+    "Sending a description of it helps Second Chance's developer work out what it is and fix the problem, so this download can be installed. You'll see exactly what's sent first." : {
+
+    },
     "Sending a failure report before quitting…" : {
 
     },
@@ -1052,6 +1058,9 @@
     "That file isn't the ROM of a Mac that Second Chance can run. Choose the ROM of a Quadra 650 or 800, or a Centris 650." : {
 
     },
+    "The Game's Settings Files" : {
+
+    },
     "The app for %@ is already up to date" : {
 
     },
@@ -1095,9 +1104,6 @@
 
     },
     "The game's installer stopped responding, so installing was stopped. Try again." : {
-
-    },
-    "The Game's Settings Files" : {
 
     },
     "The game's settings files" : {
@@ -1146,13 +1152,13 @@
     "There, and none of them damaged" : {
 
     },
-    "These are the game's settings files, which it reads by itself as it starts." : {
-
-    },
     "These are the Nancy Drew games your Big Fish Games account has. Second Chance installs the one you pick through Big Fish's Game Manager." : {
 
     },
     "These are the Nancy Drew games your Steam account owns. Second Chance installs the one you pick through Steam." : {
+
+    },
+    "These are the game's settings files, which it reads by itself as it starts." : {
 
     },
     "These games are free: their makers give them away. Second Chance downloads the one you pick." : {

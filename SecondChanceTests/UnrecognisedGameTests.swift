@@ -46,4 +46,19 @@ struct UnrecognisedGameTests {
     func unknownSlugIsUnknownGame() {
         #expect(GameInfoProvider.shared.gameInfo(for: "unknown").id == GameInfo.unknownGame.id)
     }
+
+    @MainActor
+    @Test("Sending a description is the card's button, the page's way on, only where it can be sent")
+    func invitation() {
+        let ask = WrappBuildInput.unrecognisedQuestion(.disk, canSend: true, sent: false)
+        #expect(ask.invitation != nil)
+        #expect(ask.actions.filter { $0.role == .invitation }.map(\.title) == ["Send a Description…"])
+        #expect(ask.actions.contains { $0.role == .primary && $0.title == "Choose Another Disc…" })
+        #expect(!ask.detail.contains("description"))
+
+        let sent = WrappBuildInput.unrecognisedQuestion(.herDownload, canSend: false, sent: true)
+        #expect(sent.invitation == nil)
+        #expect(!sent.actions.contains { $0.role == .invitation })
+        #expect(sent.actions.contains { $0.role == .primary && $0.title == "Choose Another Download…" })
+    }
 }

@@ -19,6 +19,12 @@ struct BuildQuestionView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
 
+            if let invitation = question.invitation,
+               let index = question.actions.firstIndex(where: { $0.role == .invitation }) {
+                InvitationCard(invitation: invitation) { button(index) }
+                    .padding(.top, 4)
+            }
+
             if let waiting = question.waiting {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -74,6 +80,10 @@ struct BuildQuestionView: View {
         .accessibilityLabel(question.choicesLabel)
     }
 
+    private var hasInvitation: Bool {
+        question.invitation != nil && question.actions.contains { $0.role == .invitation }
+    }
+
     /// The indices of the actions with these roles, in order.
     private func actions(_ roles: WrappBuildViewModel.BuildQuestion.Action.Role...) -> [Int] {
         question.actions.indices.filter { roles.contains(question.actions[$0].role) }
@@ -84,11 +94,18 @@ struct BuildQuestionView: View {
         let action = question.actions[index]
         let answer = { viewModel.answerQuestion(.init(action: index, choice: chosen)) }
         switch action.role {
+        case .primary where hasInvitation:
+            // The card's button is the page's prominent one.
+            Button(action.title, action: answer)
         case .primary:
             Button(action.title, action: answer)
                 .keyboardShortcut(.defaultAction)
                 // A list needs something picked to go on with.
                 .disabled(!question.choices.isEmpty && chosen == nil)
+        case .invitation:
+            Button(action.title, action: answer)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         case .cancel:
             Button(action.title, action: answer)
                 .keyboardShortcut(.cancelAction)
@@ -101,5 +118,44 @@ struct BuildQuestionView: View {
         case .other:
             Button(action.title, action: answer)
         }
+    }
+}
+
+/// A question's invitation: a card in the page's content, as the system's
+/// own grouped content is drawn (a quiet fill, a hairline edge, continuous
+/// corners), not glass, which is for the controls above content. Its symbol
+/// in the accent colour, a heading, what it's for, and its one button, the
+/// page's prominent one.
+private struct InvitationCard<Action: View>: View {
+    let invitation: WrappBuildViewModel.BuildQuestion.Invitation
+    @ViewBuilder var action: () -> Action
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: invitation.symbol)
+                .font(.title)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tint)
+                .frame(width: 36)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(invitation.title)
+                    .font(.headline)
+                Text(invitation.detail)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    action()
+                        .controlSize(.large)
+                }
+                .padding(.top, 6)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.separator))
+        .accessibilityElement(children: .contain)
     }
 }

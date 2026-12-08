@@ -297,7 +297,11 @@ window shows as a page of its own (`BuildQuestionView`) in place of the
 build's progress, its sidebar left as it is. `WrappBuildViewModel.ask` shows
 one and waits for the button it was answered with, and the choice picked
 from its list if it has one; `withdrawQuestion` takes it away unanswered, as
-disc 2 going in does. Cancelling the build answers it with nothing. Only the
+disc 2 going in does. A question may carry an `invitation`: a card under
+its text, drawn as the system draws grouped content (a quiet fill and a
+hairline edge, not glass, which is for controls), that holds one of its
+buttons as the page's prominent one, as sending a description of a disc
+nothing recognises is. Cancelling the build answers it with nothing. Only the
 open panels, the Rosetta question before a build starts, and replacing an app
 that's already there stay as panels and alerts.
 

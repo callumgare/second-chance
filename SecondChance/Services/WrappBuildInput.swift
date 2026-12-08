@@ -772,7 +772,7 @@ class WrappBuildInput {
             case .primary:
                 logger.notice("Unrecognised \(source.rawValue): choosing another")
                 return
-            case .other:
+            case .invitation:
                 logger.notice("Unrecognised \(source.rawValue): showing what a description of it would send")
                 sent = await ProgramSampleReport.offer(UnrecognisedProgram(
                     root: root, source: source.rawValue, signals: detected?.signals ?? [],
@@ -793,41 +793,50 @@ class WrappBuildInput {
         return game.id == GameInfo.unknownGame.id ? nil : game.title
     }
 
-    /// The question about a disc or download nothing recognises: Send a
-    /// Description… when it `canSend`, its thanks once `sent`, Cancel, and
-    /// Choose Another… as the way on.
+    /// The question about a disc or download nothing recognises: a card
+    /// inviting the person to send a description of it when it `canSend`,
+    /// Send a Description… its button and the page's prominent one; its
+    /// thanks once `sent`; Cancel, and Choose Another….
     static func unrecognisedQuestion(_ source: WrappSource, canSend: Bool, sent: Bool) -> Question {
         let disc = source == .disk
         // Whole sentences for each case, so each translates whole.
-        let detail: String = switch (disc, canSend, sent) {
-        case (true, true, _):
-            String(localized: """
-                It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc, \
-                or send a description of this one to Second Chance's maker, so that it can be added.
-                """)
-        case (true, false, true):
+        let detail: String = switch (disc, sent) {
+        case (true, true):
             String(localized: "Thank you for sending its description. Until it's added, you can choose another disc.")
-        case (true, false, false):
+        case (true, false):
             String(localized: "It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc.")
-        case (false, true, _):
-            String(localized: """
-                It may be the wrong file, or one Second Chance can't install yet. You can choose another download, \
-                or send a description of this one to Second Chance's maker, so that it can be added.
-                """)
-        case (false, false, true):
+        case (false, true):
             String(localized: "Thank you for sending its description. Until it's added, you can choose another download.")
-        case (false, false, false):
+        case (false, false):
             String(localized: "It may be the wrong file, or one Second Chance can't install yet. You can choose another download.")
         }
         var actions: [Question.Action] = []
-        if canSend { actions.append(.init(title: String(localized: "Send a Description…"))) }
+        var invitation: Question.Invitation?
+        if canSend {
+            actions.append(.init(title: String(localized: "Send a Description…"), role: .invitation))
+            invitation = Question.Invitation(
+                symbol: "paperplane",
+                title: disc ? String(localized: "Help get this disc working")
+                            : String(localized: "Help get this download working"),
+                detail: disc
+                    ? String(localized: """
+                        Sending a description of it helps Second Chance's developer work out what it is \
+                        and fix the problem, so this disc can be installed. You'll see exactly what's sent first.
+                        """)
+                    : String(localized: """
+                        Sending a description of it helps Second Chance's developer work out what it is \
+                        and fix the problem, so this download can be installed. You'll see exactly what's sent first.
+                        """))
+        }
         actions.append(.init(title: String(localized: "Cancel"), role: .cancel))
         actions.append(.init(title: disc ? String(localized: "Choose Another Disc…") : String(localized: "Choose Another Download…"),
                              role: .primary))
-        return Question(
+        var question = Question(
             title: disc ? String(localized: "Second Chance doesn't recognise this disc")
                         : String(localized: "Second Chance doesn't recognise this download"),
             detail: detail, actions: actions)
+        question.invitation = invitation
+        return question
     }
 
     enum UnidentifiedInstallerChoice: Equatable {

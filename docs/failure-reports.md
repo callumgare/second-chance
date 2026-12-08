@@ -477,8 +477,11 @@ A new failure that someone sees should get a report too: build a
 
 A disc or download nothing recognises can't be built (no bundle, so no
 Wrappfile), so the question about it
-([wrapp-build.md](wrapp-build.md)) offers **Send a Description…**: a
-sample of its files for whoever adds it to a bundle. It opens the same
+([wrapp-build.md](wrapp-build.md)) invites the person to send a
+description of it, in a card under its text that says it helps Second
+Chance's developer fix the problem, with **Send a Description…** as the
+page's prominent button (the question's `invitation`): a sample of its
+files for whoever adds it to a bundle. It opens the same
 window in a mode of its own (`ReportPreviewWindow.askToSend`): what goes,
 an optional "Which game or program is it?" note, and Send or Don't Send.
 What it shows is staged once and that folder is what's zipped, so what's
