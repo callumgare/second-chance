@@ -64,6 +64,28 @@ struct ProgramSampleTests {
         #expect(sample.summary().contains("to 2099-01-01\n"))
     }
 
+    @Test("A Windows program's languages are read from every version table, its translations and its resources")
+    func readsLanguages() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("program-sample-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try TestPE.image(versionInfo: TestPE.versionInfo(tables: [
+            ("040c04e4", [("ProductName", "Le Mystère du Disque"), ("CompanyName", "Test Interactive")]),
+            ("040904b0", [("ProductName", "Mystery of the Test Disc"), ("CompanyName", "Test Interactive")]),
+        ])).write(to: folder.appendingPathComponent("GAME.EXE"))
+        let sample = try ProgramSample.make(of: folder)
+        let analysis = try #require(sample.entries.first?.analysis)
+        #expect(analysis.versionStrings?["ProductName"] == "Mystery of the Test Disc")
+        #expect(analysis.versionLanguages == ["040c04e4", "040904b0"])
+        #expect(analysis.versionTables?["040c04e4"]?["ProductName"] == "Le Mystère du Disque")
+        #expect(analysis.translations == ["040904b0"])
+        #expect(analysis.resourceLanguages == ["0409"])
+        #expect(analysis.languageNames == ["fr_FR", "en_US"])
+        let summary = sample.summary()
+        #expect(summary.contains("ProductName[040c04e4]=Le Mystère du Disque"))
+        #expect(summary.contains("languages=fr_FR,en_US"))
+    }
+
     static func remove(_ disc: URL) {
         try? FileManager.default.removeItem(at: disc.deletingLastPathComponent())
     }

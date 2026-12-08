@@ -167,29 +167,62 @@ nonisolated public struct WindowsExecutable: Sendable {
     /// missing one is never mistaken for another. Empty if it has no version
     /// info, or it can't be read.
     public var versionStrings: [String: String] {
+        let tables = versionTables
+        return (tables.first { $0.key.lowercased().hasPrefix("0409") } ?? tables.first)?.strings ?? [:]
+    }
+
+    /// One StringFileInfo table: its key (`040904b0`: the language, then
+    /// the code page, in hex) and its strings.
+    public struct VersionTable: Sendable, Equatable {
+        public let key: String
+        public let strings: [String: String]
+        /// The Windows language code (0x0409, English in the US) and code
+        /// page (0x04B0, 1200, Unicode) the key names, if it's hex.
+        public var language: Int? { key.count == 8 ? Int(key.prefix(4), radix: 16) : nil }
+        public var codePage: Int? { key.count == 8 ? Int(key.suffix(4), radix: 16) : nil }
+    }
+
+    /// Every StringFileInfo table, in order: a program translated into
+    /// several languages carries one for each.
+    public var versionTables: [VersionTable] {
+        guard let (root, base) = versionRoot(),
+              let stringFileInfo = children(of: root, base: base).first(where: { $0.key == "StringFileInfo" })
+        else { return [] }
+        return children(of: stringFileInfo, base: base).prefix(64).map { table in
+            var strings: [String: String] = [:]
+            for string in children(of: table, base: base) {
+                // A text value's length is meant to count UTF-16 units, but some
+                // programs count bytes, so it's read to its NUL instead, within
+                // the string's own bounds.
+                let value = utf16String(from: string.value.lowerBound, before: string.end)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty, strings[string.key] == nil {
+                    strings[string.key] = value
+                }
+            }
+            return VersionTable(key: table.key, strings: strings)
+        }
+    }
+
+    /// The languages and code pages VarFileInfo's Translation says the
+    /// program is in, each a language code and a code page.
+    public var versionTranslations: [(language: Int, codePage: Int)] {
+        guard let (root, base) = versionRoot(),
+              let varFileInfo = children(of: root, base: base).first(where: { $0.key == "VarFileInfo" }),
+              let translation = children(of: varFileInfo, base: base).first(where: { $0.key == "Translation" })
+        else { return [] }
+        return stride(from: translation.value.lowerBound, to: translation.value.upperBound - 3, by: 4).prefix(64)
+            .compactMap { offset in
+                guard let language = bytes.u16(at: offset), let codePage = bytes.u16(at: offset + 2) else { return nil }
+                return (language, codePage)
+            }
+    }
+
+    private func versionRoot() -> (node: VersionNode, base: Int)? {
         guard let resource = versionResource(),
               let root = versionNode(at: resource.lowerBound, within: resource.upperBound, base: resource.lowerBound),
-              root.key == "VS_VERSION_INFO" else { return [:] }
-        let base = resource.lowerBound
-        // StringFileInfo and VarFileInfo may come in either order.
-        guard let stringFileInfo = children(of: root, base: base).first(where: { $0.key == "StringFileInfo" })
-        else { return [:] }
-        let tables = children(of: stringFileInfo, base: base)
-        guard let table = tables.first(where: { $0.key.lowercased().hasPrefix("0409") }) ?? tables.first
-        else { return [:] }
-
-        var strings: [String: String] = [:]
-        for string in children(of: table, base: base) {
-            // A text value's length is meant to count UTF-16 units, but some
-            // programs count bytes, so it's read to its NUL instead, within
-            // the string's own bounds.
-            let value = utf16String(from: string.value.lowerBound, before: string.end)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !value.isEmpty, strings[string.key] == nil {
-                strings[string.key] = value
-            }
-        }
-        return strings
+              root.key == "VS_VERSION_INFO" else { return nil }
+        return (root, resource.lowerBound)
     }
 
     /// Where the version resource's data is: the first name and the first

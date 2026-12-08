@@ -148,6 +148,13 @@ nonisolated extension ProgramSample {
                 for key in ["ProductName", "FileDescription", "CompanyName", "ProductVersion"] {
                     if let value = strings[key], !value.isEmpty { bits.append("\(key)=\(value)") }
                 }
+                // Another language's table naming the product otherwise.
+                for (key, table) in (entry.analysis?.versionTables ?? [:]).sorted(by: { $0.key < $1.key }) {
+                    if let name = table["ProductName"], name != strings["ProductName"] { bits.append("ProductName[\(key)]=\(name)") }
+                }
+                if let languages = entry.analysis?.languageNames, !languages.isEmpty {
+                    bits.append("languages=\(languages.joined(separator: ","))")
+                }
                 if let module = entry.analysis?.neModuleName { bits.append("module=\(module)") }
                 if let protection = entry.analysis?.copyProtection { bits.append("protection=\(protection)") }
                 lines.append("  " + bits.joined(separator: "  "))

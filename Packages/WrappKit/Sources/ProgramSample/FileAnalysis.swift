@@ -29,7 +29,18 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
     }
 
     // Windows programs (PE)
+    /// The US English version strings, or the first table's.
     public var versionStrings: [String: String]?
+    /// Every version string table's key (`040904b0`: language, then code
+    /// page), and when there's more than one, every table's strings.
+    public var versionLanguages: [String]?
+    public var versionTables: [String: [String: String]]?
+    /// The languages and code pages VarFileInfo's Translation names, as
+    /// the tables' keys are written.
+    public var translations: [String]?
+    /// The languages the program's resources (dialogs, menus, strings) are
+    /// in, as hex language codes (`0409`); neutral ones left out.
+    public var resourceLanguages: [String]?
     public var importedDLLs: [String]?
     public var sections: [String]?
     public var isDLL: Bool?
@@ -107,6 +118,14 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
         guard let exe = WindowsExecutable(contentsOf: url) else { return }
         let strings = exe.versionStrings
         versionStrings = strings.isEmpty ? nil : strings
+        let tables = exe.versionTables
+        versionLanguages = tables.map { $0.key.lowercased() }.nilIfEmpty
+        if tables.count > 1 {
+            versionTables = Dictionary(tables.map { ($0.key.lowercased(), $0.strings) }, uniquingKeysWith: { first, _ in first })
+        }
+        translations = exe.versionTranslations.map { String(format: "%04x%04x", $0.language, $0.codePage) }.nilIfEmpty
+        resourceLanguages = Set(exe.resources.prefix(5000).map(\.language)).filter { $0 != 0 }.sorted()
+            .prefix(64).map { String(format: "%04x", $0) }.nilIfEmpty
         importedDLLs = exe.importedDLLs.map { $0.lowercased() }.sorted().nilIfEmpty
         sections = exe.sectionNames.nilIfEmpty
         isDLL = exe.isDLL
@@ -209,4 +228,22 @@ nonisolated public enum InstallerFamily {
 
 nonisolated extension Array {
     var nilIfEmpty: [Element]? { isEmpty ? nil : self }
+}
+
+nonisolated extension FileAnalysis {
+    /// Every language the program says it's in, by name where macOS knows
+    /// the code (`en_US`), else in hex: its tables', its translations' and
+    /// its resources', each once.
+    public var languageNames: [String] {
+        let tables = (versionLanguages ?? []) + (translations ?? [])
+        let codes = tables.compactMap { Int($0.prefix(4), radix: 16) }
+            + (resourceLanguages ?? []).compactMap { Int($0, radix: 16) }
+        var names: [String] = []
+        for code in codes {
+            let name = code == 0 ? "neutral"
+                : Locale.identifier(fromWindowsLocaleCode: code) ?? String(format: "%04x", code)
+            if !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
 }
