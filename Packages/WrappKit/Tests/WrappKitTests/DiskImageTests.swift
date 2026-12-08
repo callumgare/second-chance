@@ -32,4 +32,60 @@ struct DiskImageTests {
         #expect(!DiskImage.timedOutItself(ProcessOutput(status: 1, output: "", errorOutput: "hdiutil: attach failed - image not recognized")))
         #expect(!DiskImage.timedOutItself(ProcessOutput(status: 0, output: "/dev/disk4\t/Volumes/X", errorOutput: "")))
     }
+    @Test("A mounted image whose helper is gone, and a disk the disk service never took in, are stuck; nothing else is")
+    func stuckImages() throws {
+        let plist = try Self.info([
+            ["image-path": "/tmp/orphan.iso", "owner-uid": 506, "hdid-pid": 20,         // helper gone, still mounted
+             "system-entities": [["dev-entry": "/dev/disk11", "mount-point": "/tmp/orphan"]]],
+            ["image-path": "/tmp/lost.dmg", "owner-uid": 501, "hdid-pid": 21,           // old, unmounted, unknown
+             "system-entities": [["dev-entry": "/dev/disk16"], ["dev-entry": "/dev/disk16s2"]]],
+            ["image-path": "/tmp/arriving.dmg", "owner-uid": 501, "hdid-pid": 22,       // unknown, but just started
+             "system-entities": [["dev-entry": "/dev/disk17"]]],
+            ["image-path": "/tmp/nomount.iso", "owner-uid": 501, "hdid-pid": 23,        // -nomount, known
+             "system-entities": [["dev-entry": "/dev/disk18"]]],
+            ["image-path": "/tmp/fine.iso", "owner-uid": 501, "hdid-pid": 24,           // mounted, helper running
+             "system-entities": [["dev-entry": "/dev/disk19", "mount-point": "/tmp/fine"]]],
+            ["image-path": "/System/kernel.dmg",                                         // served by the kernel
+             "system-entities": [["dev-entry": "/dev/disk4", "mount-point": "/tmp/k"]]],
+        ])
+        let attachments = DiskImage.attachments(infoPlist: plist)
+        #expect(attachments.count == 6)
+        #expect(attachments[1].devices == ["/dev/disk16", "/dev/disk16s2"] && attachments[1].mountPoints.isEmpty)
+        let helpers: [pid_t: DiskImage.Helper] = [21: .init(owner: 501, age: .seconds(600)), 22: .init(owner: 501, age: .seconds(5)),
+                                                  23: .init(owner: 501, age: .seconds(600)), 24: .init(owner: 501, age: .seconds(600))]
+        let stuck = DiskImage.stuck(attachments, helper: { helpers[$0] }, known: { $0.hasPrefix("/dev/disk18") || $0 == "/dev/disk19" })
+        #expect(stuck == [.orphanedMount(attachments[0]), .lostDisk(attachments[1])])
+        #expect(DiskImage.attachments(infoPlist: Data("not a plist".utf8)).isEmpty)
+    }
+
+    @Test("The disk service has no description of a disk it doesn't know")
+    func unknownDisk() {
+        #expect(!DiskImage.knownToDiskService("/dev/disk999"))
+        #expect(DiskImage.knownToDiskService("/dev/disk0"))
+    }
+
+    @Test("Two attaches at once take a slot each, a third waits, and a slot frees when released")
+    func attachSlots() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("slots-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let slots = AttachSlots(directory: directory, count: 2, pollInterval: .milliseconds(10))
+        let first = try #require(slots.tryAcquire())
+        let second = try #require(slots.tryAcquire())
+        #expect(first.index != second.index)
+        #expect(slots.tryAcquire() == nil)
+
+        let waiting = Task { try await slots.acquire(for: URL(fileURLWithPath: "/tmp/third.iso")) }
+        first.release()
+        let third = try #require(try await waiting.value)
+        #expect(third.index == first.index)
+        second.release()
+        third.release()
+    }
+
+    @Test("Attaching goes ahead without a slot where no lock can be made")
+    func noSlotFolder() async throws {
+        let slots = AttachSlots(directory: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)"), pollInterval: .milliseconds(10))
+        #expect(try await slots.acquire(for: URL(fileURLWithPath: "/tmp/x.iso")) == nil)
+    }
 }

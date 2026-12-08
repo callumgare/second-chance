@@ -174,9 +174,29 @@ alone), and fails with `DiskImage.HungError`, leaving the Mac as it was. An
 attach `hdiutil` gives up on itself ("attach failed - Operation timed out",
 a couple of minutes in on a Mac whose disk service is slow) leaves its image
 attached with nothing mounted, so it is released and fails the same way,
-rather than being taken for an image that won't open. If
-attaches keep hanging, the Mac's disk service is stuck itself, and a restart
-clears it.
+rather than being taken for an image that won't open.
+
+**Two things slow every attach on a Mac, and are cleared where they can
+be.** A healthy Mac attaches a disc image in under a second.
+
+- **A mounted image whose `diskimages-helper` was killed** (by whatever
+  stopped every process of a login, say) can't be removed by the kernel.
+  The Mac's device tree is then never quiet, and every attach waits out a
+  5 s timeout for it. Unmounting the volume lets the removal finish.
+- **A disk the disk service lost on arrival** sits attached with nothing
+  mounted, and the service has no record of it. The service then never
+  reports itself idle, and every attach waits 120 s for that. Killing the
+  disk's helper removes it. Three attaches started at the same moment
+  are what lose one, and two at once never have.
+
+So attaches take one of two Mac-wide slots, file locks in `/tmp` that every
+account shares (`AttachSlots`). A process looks for both kinds of stuck
+image before its first attach and after any attach that hangs or takes
+over 20 s (`DiskImage.clearStuck`). It unmounts an orphaned volume of its
+own account, and kills a lost disk's helper that it runs. Another
+account's, or one the system serves, needs an administrator, so it's
+logged with the command that clears it. If attaches still keep hanging, a
+restart clears the disk service.
 
 **Each build mounts a disc image as a copy of its own.** A plain `hdiutil
 attach` of an image that's already attached hands back that attachment,

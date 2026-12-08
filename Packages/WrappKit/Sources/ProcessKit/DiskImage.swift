@@ -5,6 +5,10 @@
 //  Attaching a disk image, and getting out of an attach that hangs.
 
 import Foundation
+import Logging
+import Synchronization
+
+private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Shared.DiskImage")
 
 /// `hdiutil attach`, bounded in time.
 ///
@@ -20,10 +24,22 @@ import Foundation
 /// itself ("attach failed - Operation timed out", a couple of minutes in on
 /// a Mac whose disk service is slow) leaves its image attached with nothing
 /// mounted, so it is released and reported in the same way.
+///
+/// Two things make every attach on a Mac slow until they're cleared, and
+/// both are looked for before a process's first attach and after any slow
+/// one (`clearStuck()`): a mounted image whose helper was killed (5 s each)
+/// and a disk the disk service lost on arrival (120 s each). Attaches take
+/// one of two Mac-wide slots (`AttachSlots`), as three at once is what
+/// loses a disk.
 nonisolated public enum DiskImage {
     /// How long an attach may take. A disc image attaches in seconds, and
     /// under load in under a minute; nothing signals a hang, so it is timed.
     public static let attachTimeout: Duration = .seconds(180)
+    /// An attach takes under a second on a healthy Mac; one this slow
+    /// means something is stuck.
+    static let slowAttach: Duration = .seconds(20)
+    /// Whether this process has looked for stuck disk images yet.
+    private static let swept = Mutex(false)
 
     /// An attach that hung, and was cleared up after.
     public struct HungError: LocalizedError, Sendable {
@@ -36,7 +52,7 @@ nonisolated public enum DiskImage {
                 ? "hdiutil attach of \(image.lastPathComponent) timed out by itself"
                 : "hdiutil attach of \(image.lastPathComponent) hung (no answer in \(timeout))"
             return what + "; it was stopped, and its disk image released. "
-                + "If attaches keep hanging, the Mac's disk service is stuck: restarting it clears it."
+                + "If attaches keep hanging, the Mac's disk service is stuck: the log names any stuck disk image it found, and restarting clears it."
         }
     }
 
@@ -45,6 +61,10 @@ nonisolated public enum DiskImage {
     /// `Process.output` gives it.
     public static func attach(_ image: URL, options: [String], timeout: Duration = attachTimeout) async throws -> ProcessOutput {
         try Task.checkCancellation()
+        if swept.withLock({ swept in defer { swept = true }; return !swept }) { await clearStuck() }
+        let slot = try await AttachSlots().acquire(for: image)
+        defer { slot?.release() }
+        let started = ContinuousClock.now
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
         process.arguments = ["attach", image.path] + options
@@ -60,6 +80,7 @@ nonisolated public enum DiskImage {
         guard await finished.wait(timeout: timeout) else {
             kill(process.processIdentifier, SIGKILL)
             await release(image)
+            await clearStuck()
             throw HungError(image: image, timeout: timeout)
         }
         let output = ProcessOutput(
@@ -69,7 +90,12 @@ nonisolated public enum DiskImage {
         )
         if timedOutItself(output) {
             await release(image)
+            await clearStuck()
             throw HungError(image: image, timeout: timeout, timedOutItself: true)
+        }
+        if ContinuousClock.now - started > slowAttach {
+            logger.warning("Attaching \(image.lastPathComponent) took \(ContinuousClock.now - started); looking for stuck disk images")
+            await clearStuck()
         }
         return output
     }
