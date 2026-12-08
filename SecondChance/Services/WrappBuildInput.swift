@@ -795,38 +795,35 @@ class WrappBuildInput {
 
     /// The question about a disc or download nothing recognises: a card
     /// inviting the person to send a description of it when it `canSend`,
-    /// Send a Description… its button and the page's prominent one; its
+    /// Send Installer Info… its button and the page's prominent one; its
     /// thanks once `sent`; Cancel, and Choose Another….
     static func unrecognisedQuestion(_ source: WrappSource, canSend: Bool, sent: Bool) -> Question {
         let disc = source == .disk
         // Whole sentences for each case, so each translates whole.
         let detail: String = switch (disc, sent) {
         case (true, true):
-            String(localized: "Thank you for sending its description. Until it's added, you can choose another disc.")
+            String(localized: "Thank you for sending its installer info. Until it's added, you can choose another disc.")
         case (true, false):
             String(localized: "It may be the wrong disc, or one Second Chance can't install yet. You can choose another disc.")
         case (false, true):
-            String(localized: "Thank you for sending its description. Until it's added, you can choose another download.")
+            String(localized: "Thank you for sending its installer info. Until it's added, you can choose another download.")
         case (false, false):
             String(localized: "It may be the wrong file, or one Second Chance can't install yet. You can choose another download.")
         }
         var actions: [Question.Action] = []
         var invitation: Question.Invitation?
         if canSend {
-            actions.append(.init(title: String(localized: "Send a Description…"), role: .invitation))
+            actions.append(.init(title: String(localized: "Send Installer Info…"), role: .invitation))
             invitation = Question.Invitation(
                 symbol: "paperplane",
                 title: disc ? String(localized: "Help get this disc working")
                             : String(localized: "Help get this download working"),
-                detail: disc
-                    ? String(localized: """
-                        Sending a description of it helps Second Chance's developer work out what it is \
-                        and fix the problem, so this disc can be installed. You'll see exactly what's sent first.
-                        """)
-                    : String(localized: """
-                        Sending a description of it helps Second Chance's developer work out what it is \
-                        and fix the problem, so this download can be installed. You'll see exactly what's sent first.
-                        """))
+                detail: String(localized: """
+                    Sending information about the installer and a summary of its contents helps Second Chance's \
+                    developer update Second Chance to recognise and install it.
+
+                    You'll be shown exactly what info is sent before it's sent.
+                    """))
         }
         actions.append(.init(title: String(localized: "Cancel"), role: .cancel))
         actions.append(.init(title: disc ? String(localized: "Choose Another Disc…") : String(localized: "Choose Another Download…"),

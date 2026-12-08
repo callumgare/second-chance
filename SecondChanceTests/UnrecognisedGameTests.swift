@@ -52,7 +52,7 @@ struct UnrecognisedGameTests {
     func invitation() {
         let ask = WrappBuildInput.unrecognisedQuestion(.disk, canSend: true, sent: false)
         #expect(ask.invitation != nil)
-        #expect(ask.actions.filter { $0.role == .invitation }.map(\.title) == ["Send a Description…"])
+        #expect(ask.actions.filter { $0.role == .invitation }.map(\.title) == ["Send Installer Info…"])
         #expect(ask.actions.contains { $0.role == .primary && $0.title == "Choose Another Disc…" })
         #expect(!ask.detail.contains("description"))
 

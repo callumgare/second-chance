@@ -78,7 +78,7 @@ enum ReportPreviewWindow {
                 },
                 dontSend: { finish(nil) })
             let made = self.window(model: model, modal: false, sample: actions) { finish(nil) }
-            made.title = String(localized: "Send a Description of the Files")
+            made.title = String(localized: "Send Installer Info")
             window = made
             made.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)

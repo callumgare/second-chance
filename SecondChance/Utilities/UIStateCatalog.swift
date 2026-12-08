@@ -128,11 +128,11 @@ enum UIStateCatalog {
                 $0.currentState = .detectingGame(substep: nil)
                 $0.question = WrappBuildInput.unrecognisedQuestion(.disk, canSend: false, sent: true)
             },
-            UIStateShot("program-sample-preview", title: "Send a Description of the Files",
+            UIStateShot("program-sample-preview", title: "Send Installer Info",
                         width: ReportPreviewSample.size.width, height: ReportPreviewSample.size.height) {
                 ReportPreviewSample.sampleView()
             },
-            UIStateShot("program-sample-summary", title: "Send a Description of the Files",
+            UIStateShot("program-sample-summary", title: "Send Installer Info",
                         width: ReportPreviewSample.size.width, height: ReportPreviewSample.size.height) {
                 ReportPreviewSample.sampleView(file: "summary.txt")
             },

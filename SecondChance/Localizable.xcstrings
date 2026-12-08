@@ -842,10 +842,10 @@
     "Send Detailed Report" : {
 
     },
-    "Send a Description of the Files" : {
+    "Send Installer Info" : {
 
     },
-    "Send a Description…" : {
+    "Send Installer Info…" : {
 
     },
     "Send a basic report" : {
@@ -860,16 +860,13 @@
     "Send success reports" : {
 
     },
-    "Sending a description of it helps Second Chance's developer work out what it is and fix the problem, so this disc can be installed. You'll see exactly what's sent first." : {
-
-    },
-    "Sending a description of it helps Second Chance's developer work out what it is and fix the problem, so this download can be installed. You'll see exactly what's sent first." : {
-
-    },
     "Sending a failure report before quitting…" : {
 
     },
     "Sending a failure report…" : {
+
+    },
+    "Sending information about the installer and a summary of its contents helps Second Chance's developer update Second Chance to recognise and install it.\n\nYou'll be shown exactly what info is sent before it's sent." : {
 
     },
     "Setting up Windows for the game" : {
@@ -1034,10 +1031,10 @@
     "Summary of the failure" : {
 
     },
-    "Thank you for sending its description. Until it's added, you can choose another disc." : {
+    "Thank you for sending its installer info. Until it's added, you can choose another disc." : {
 
     },
-    "Thank you for sending its description. Until it's added, you can choose another download." : {
+    "Thank you for sending its installer info. Until it's added, you can choose another download." : {
 
     },
     "Thanks — your comment was sent with it." : {
