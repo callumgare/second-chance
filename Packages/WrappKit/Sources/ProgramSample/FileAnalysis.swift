@@ -20,6 +20,12 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
         public var workingDirectory: String?
     }
 
+    public struct InstallShieldInfo: Codable, Sendable, Equatable {
+        public var version: Int
+        public var fileGroups: [String]?
+        public var components: [String]?
+    }
+
     public struct MacInfo: Codable, Sendable, Equatable {
         public var type: String?
         public var creator: String?
@@ -58,6 +64,14 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
     public var neTargetOS: Int?
     // MSIs
     public var msiSubject: String?
+    /// The Property table's rows that say what's installed (`msiPropertyKeys`).
+    public var msiProperties: [String: String]?
+    // InstallShield cabinets' headers (`data1.hdr`)
+    public var installShield: InstallShieldInfo?
+    /// An installer's own text: `setup.ini`, an `.iss` answer file, a `.reg`
+    /// file, up to `textLimit` characters.
+    public var text: String?
+    public var textTruncated: Bool?
     // Shortcuts
     public var shortcut: Shortcut?
     // autorun.inf
@@ -85,6 +99,15 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
             analysis.installerFamilies = InstallerFamily.found(in: url, overlay: nil).nilIfEmpty
         case .ole:
             analysis.msiSubject = MSISummary(contentsOf: url)?.subject
+            if let data = try? Data(contentsOf: url, options: .alwaysMapped),
+               let properties = MSIProperties.read(data: data)?.filter({ msiPropertyKeys.contains($0.key) }), !properties.isEmpty {
+                analysis.msiProperties = properties
+            }
+        case .installShieldCab:
+            if let data = try? Data(contentsOf: url, options: .alwaysMapped), let header = InstallShieldHeader(data: data) {
+                analysis.installShield = InstallShieldInfo(version: header.majorVersion, fileGroups: header.fileGroups.nilIfEmpty,
+                                                           components: header.components.nilIfEmpty)
+            }
         case .lnk:
             if let data = try? Data(contentsOf: url), let link = ShellLink(data: data) {
                 analysis.shortcut = Shortcut(target: link.target ?? link.relativePath, arguments: link.arguments,
@@ -107,6 +130,10 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
             analysis.autorun = TextFile.text(of: url).flatMap(Self.autorunKeys)
         default:
             break
+        }
+        if Self.wantsText(url.lastPathComponent), let text = TextFile.text(of: url) {
+            analysis.text = String(text.prefix(textLimit))
+            analysis.textTruncated = text.count > textLimit ? true : nil
         }
         if analysis.mac == nil {
             analysis.mac = MacInfo(finderInfoOf: url)
@@ -134,6 +161,21 @@ nonisolated public struct FileAnalysis: Codable, Sendable, Equatable {
         copyProtection = CopyProtection(sectionNames: exe.sectionNames)?.rawValue
         if let overlay = exe.overlay, !overlay.isEmpty { overlaySize = overlay.count }
         installerFamilies = InstallerFamily.found(in: url, overlay: exe.overlay).nilIfEmpty
+    }
+
+    /// The MSI properties kept: what the installer installs, by whom, and
+    /// the codes Windows knows it by.
+    static let msiPropertyKeys: Set<String> = [
+        "ProductName", "ProductVersion", "Manufacturer", "ProductCode", "UpgradeCode", "ProductLanguage",
+    ]
+
+    static let textLimit = 16 * 1024
+
+    /// An installer's own text worth sending whole: InstallShield's
+    /// `setup.ini`, answer files (`.iss`) and registry files (`.reg`).
+    static func wantsText(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return lower == "setup.ini" || lower.hasSuffix(".iss") || lower.hasSuffix(".reg")
     }
 
     /// `[autorun]`'s keys, lower-cased: `open`, `icon`, `label`, `shellexecute`…

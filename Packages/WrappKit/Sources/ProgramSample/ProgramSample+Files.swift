@@ -165,6 +165,8 @@ nonisolated extension ProgramSample {
         let msis = entries.compactMap { entry in entry.analysis?.msiSubject.map { (entry.path, $0) } }
         if !msis.isEmpty { lines += ["", "MSI subjects:"] + msis.map { "  \($0.0): \($0.1)" } }
 
+        lines += installerLines()
+
         let autoruns = entries.compactMap { entry in entry.analysis?.autorun.map { (entry.path, $0) } }
         for (path, keys) in autoruns {
             lines += ["", "\(path):"] + keys.sorted { $0.key < $1.key }.map { "  \($0.key)=\($0.value)" }
@@ -179,6 +181,47 @@ nonisolated extension ProgramSample {
             }
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// What installers' own files say: MSIs' properties, InstallShield
+    /// headers' file groups and components, `setup.ini`'s settings, and
+    /// which answer and registry files there are (their text is in
+    /// `files.json`).
+    func installerLines() -> [String] {
+        var lines: [String] = []
+        for entry in entries {
+            guard let analysis = entry.analysis else { continue }
+            if let properties = analysis.msiProperties {
+                lines.append("  \(entry.path): " + properties.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+                    .joined(separator: "  "))
+            }
+            if let header = analysis.installShield {
+                lines.append("  \(entry.path): InstallShield \(header.version)")
+                let groups = header.fileGroups ?? [], components = header.components ?? []
+                if !groups.isEmpty {
+                    lines.append("    file groups: " + groups.prefix(30).joined(separator: ", ")
+                                 + (groups.count > 30 ? " … and \(groups.count - 30) more" : ""))
+                }
+                if !components.isEmpty {
+                    lines.append("    components: " + components.prefix(30).joined(separator: ", ")
+                                 + (components.count > 30 ? " … and \(components.count - 30) more" : ""))
+                }
+            }
+            if let text = analysis.text {
+                let name = entry.path.lowercased()
+                if name.hasSuffix("setup.ini") {
+                    let settings = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                        .filter { $0.contains("=") && !$0.hasPrefix(";") }
+                    lines.append("  \(entry.path):")
+                    lines += settings.prefix(20).map { "    \($0)" }
+                    if settings.count > 20 { lines.append("    … and \(settings.count - 20) more") }
+                } else {
+                    let what = name.hasSuffix(".iss") ? "an answer file" : "a registry file"
+                    lines.append("  \(entry.path): \(what), \(text.count) characters in files.json")
+                }
+            }
+        }
+        return lines.isEmpty ? [] : ["", "Installers' own files:"] + lines.prefix(200)
     }
 
     /// The disc's own headers and tracks, a line each.
