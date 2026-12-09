@@ -99,6 +99,15 @@ nonisolated extension GameInfoProvider {
             displayName: "Key Fairy Demo"
         ),
         GameInfo(
+            id: "lemmings",
+            title: "Lemmings",
+            diskCount: 1,
+            gameEngine: .dosbox,
+            internalGameExePath: "/LEMMINGS/START.BAT",
+            program: "psygnosis/lemmings",
+            displayName: "Lemmings"
+        ),
+        GameInfo(
             id: "lost-mind-of-dr-brain",
             title: "The Lost Mind of Dr. Brain",
             diskCount: 1,
