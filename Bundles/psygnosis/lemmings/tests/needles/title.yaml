@@ -1,0 +1,9 @@
+# Lemmings' title screen once it runs: its "1 PLAYER", "NEW LEVEL", music and
+# "FUN" signs, which nothing before it (DOSBox's prompt, the two start-up
+# questions START.BAT answers) shows. Not text: OCR reads its lettering
+# poorly.
+kind: "region"
+tags: ["running"]
+region:
+  search: { x: 0.1188, y: 0.2958, width: 0.5438, height: 0.3181 }
+  height-fraction: 0.1181

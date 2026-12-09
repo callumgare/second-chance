@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "psygnosis/lemmings"
+version: 1
+title: "Lemmings"
+display-name: "Lemmings"
+allow-paths: ["assets/"]   # START.BAT, which starts it
+
+editions:
+  - id: "floppy"
+    source: "disc"
+    build:
+      target: "floppy"
+      inputs:
+        disc-1: { type: "disc" }   # the game's folder: its floppies' files, or a copy its INSTALL made
+    detect:
+      matchers:
+        - { file-exists: "VGALEMMI.EXE" }
+        - { file-exists: "MAIN.DAT" }
+        - { file-exists: "LEVEL000.DAT" }
+
+# Its install only copies the floppies' files into a folder, and the build
+# takes that folder as it takes the floppies' files.
+installed: []
+
+tests:
+  scenario: "dosbox/starts-and-quits"
+  window: "fullscreen"
+  layouts:
+    - disc: "floppy/disc-1"   # a copy as abandonware sites carry it (THG's 1991 crack, VGA, EGA, CGA and Tandy), its files as they are
+      files: ["adlib.dat", "autodet.exe", "cgagr0.dat", "cgagr1.dat", "cgagr2.dat", "cgagr3.dat", "cgagr4.dat", "cgalemmi.exe", "cgamain.dat", "cgaspec0.dat", "cgaspec1.dat", "cgaspec2.dat", "cgaspec3.dat", "crue.inf", "dosbox.bat", "flr.exe", "ground0o.dat", "ground1o.dat", "ground2o.dat", "ground3o.dat", "ground4o.dat", "help.bat", "install.exe", "lem1.doc", "lem2.doc", "lem3.doc", "lem4.doc", "lemcga.com", "lemcrue.com", "lemmi.bat", "lemming.cod", "lemming.doc", "lemmings.bat", "lemmings.cod", "lemmings.pif", "lemmthg!.doc", "lempass.txt", "lemtga.com", "lemvga.com", "level000.dat", "level001.dat", "level002.dat", "level003.dat", "level004.dat", "level005.dat", "level006.dat", "level007.dat", "level008.dat", "level009.dat", "main.dat", "oddtable.dat", "readme.txt", "Recalbox Ready.txt", "runme.bat", "russell.dat", "russell.var", "tandysnd.dat", "tgalemmi.exe", "tgamain.dat", "vgagr0.dat", "vgagr1.dat", "vgagr2.dat", "vgagr3.dat", "vgagr4.dat", "vgalemmi.exe", "vgaspec0.dat", "vgaspec1.dat", "vgaspec2.dat", "vgaspec3.dat"]
+
+notes:
+  engine-family: "own"
+  graphics-api: "vga"
+  about: "DMA Design's 1991 puzzle game, published by Psygnosis, in its DOS version: a real-mode program drawing in VGA, with AdLib music, run by DOSBox Staging on its default machine (no vgaonly needed). Its exe asks two questions at every start (VGA or EGA; which PC), which START.BAT answers with DOSBox's AUTOTYPE."
+  protection: "RUSSELL.DAT, which its INSTALL makes, counts every start in its first byte, and after about ten the game asks for its key disk (disk 1), which DOSBox can't give it. START.BAT copies RUSSELL.VAR over it before each start, as the copy abandonware sites carry does in its own LEMMI.BAT; a copy without RUSSELL.VAR keeps counting."
+  saves: "None: a level's access code, shown when it's won and typed at NEW LEVEL (F2), is how a player carries on. The only file it writes is RUSSELL.DAT, which DOSBox's overlay keeps outside the app."
+  pointer: "DOSBox Staging holds the Mac's pointer in fullscreen on a Mac with one display (its seamless mode works there only with more than one), so the game reads the mouse's movement, not where it is."
+  checked: "2026-12-09: built from myabandonware's DOS copy (Lemmings_DOS_EN.zip, sha256 b79610a6…ffba); played level 1 to a win with sound, typed its code after a relaunch to start level 2, and quit from the game's EXIT DOS and with the app's Quit, on DOSBox Staging 0.83.0."

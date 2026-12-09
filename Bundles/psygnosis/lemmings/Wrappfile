@@ -1,0 +1,12 @@
+# Lemmings (DMA Design / Psygnosis, 1991), DOS: its files, as its floppies or
+# an installed copy have them, for DOSBox to run.
+INPUT disc-1
+
+FROM scratch AS floppy
+USE dosbox
+COPY --from=${input.disc-1} . C:/LEMMINGS/
+# Starts the game past its two questions (VGA, then a fast PC), which DOSBox's
+# AUTOTYPE answers, after putting back the key-disk counter it counts each
+# start in (RUSSELL.DAT, from RUSSELL.VAR), and quits DOSBox when the game ends.
+COPY bundle:assets/START.BAT C:/LEMMINGS/START.BAT
+LAUNCH C:/LEMMINGS/START.BAT
