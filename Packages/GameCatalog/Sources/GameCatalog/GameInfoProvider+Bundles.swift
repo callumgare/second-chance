@@ -125,6 +125,14 @@ nonisolated extension GameInfoProvider {
             displayName: "Lemmings"
         ),
         GameInfo(
+            id: "i-spy-treasure-hunt",
+            title: "I SPY Treasure Hunt",
+            diskCount: 1,
+            internalGameExePath: "/Program Files (x86)/Scholastic/I SPY Treasure Hunt/ISPY_Treasure.exe",
+            program: "scholastic/i-spy-treasure-hunt",
+            displayName: "I SPY Treasure Hunt"
+        ),
+        GameInfo(
             id: "lost-mind-of-dr-brain",
             title: "The Lost Mind of Dr. Brain",
             diskCount: 1,
