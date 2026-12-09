@@ -998,7 +998,12 @@ keys again), `*N` pressed that many times so, and a `:hold=<duration>` held
 down that long, repeating as a held Mac key does (the first repeat after 0.25 s, then
 every 0.05 s): a posted key down doesn't repeat by itself, and a game that
 reads key presses rather than key state would see one press. Modifiers go
-down before their key and up after it, as flag changes.
+down before their key and up after it, as flag changes. Each press goes to
+the game's window as it is then (its largest visible one): a key that
+closes the window it was pressed in leaves the next for the window under
+it, as Encarta 97's Alt+F4 closes Media Features over its home screen and
+the next Alt+F4 quits from there. Posted to the closed window's number, the
+rest would be lost.
 
 A game whose quit key asks the player first takes a second set,
 `--wine.quit-confirm-key` (`QUIT_CONFIRM_KEY`). The first Quit then presses

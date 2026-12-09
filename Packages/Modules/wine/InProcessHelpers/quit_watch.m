@@ -200,6 +200,21 @@ static void postQuitModifiers(HelperKeyStep step, BOOL down, NSInteger windowNum
     }
 }
 
+/// The window the next quit key goes to: the game's window as it is now. A
+/// key that closes the window it was pressed in (Alt+F4 on one of several
+/// top-level windows, as Encarta's Media Features is over its home screen)
+/// leaves the next in another, and an event posted to a closed window's
+/// number is lost. The same window as before when it's still the game's.
+static NSInteger nextQuitWindow(NSInteger previous) {
+    NSWindow *window = gameWindowForKeys();
+    if (!window) return previous;
+    if (window.windowNumber != previous) {
+        [window makeKeyAndOrderFront:nil];
+        helperReport("QuitWatch", "notice", "the quit keys go on in the game's window now (%ld)", (long)window.windowNumber);
+    }
+    return window.windowNumber;
+}
+
 /// Do the steps from `index` on: each down now, its up later, and the next
 /// press its `wait=` after the up,
 /// each from a timer on the main queue, so the run loop goes on delivering
@@ -226,7 +241,7 @@ static void runQuitSteps(NSData *steps, NSUInteger index, NSInteger windowNumber
         postQuitModifiers(step, NO, windowNumber);
         if (index + 1 >= count) return;
         HelperKeyStep next = ((const HelperKeyStep *)steps.bytes)[index + 1];
-        afterSeconds(next.waitMilliseconds / 1000.0, ^{ runQuitSteps(steps, index + 1, windowNumber); });
+        afterSeconds(next.waitMilliseconds / 1000.0, ^{ runQuitSteps(steps, index + 1, nextQuitWindow(windowNumber)); });
     });
 }
 

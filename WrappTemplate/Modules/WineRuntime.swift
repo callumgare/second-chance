@@ -369,11 +369,20 @@ final class WineRuntime: GameStarting {
 
     /// Presses `keys` into `window` as keycodes, each held 60 ms or as long
     /// as it says, with the sequence's waits between.
-    private func press(_ keys: KeySequence, in window: NSWindow, host: WineWindowHost) {
+    /// Each press goes to the game's window as it is then, its largest: a key
+    /// that closes the window it was pressed in (Alt+F4 on one of several,
+    /// as Encarta 97's Media Features over its home screen) leaves the next
+    /// for the window under it, and a key posted to a closed window is lost.
+    private func press(_ keys: KeySequence, in first: NSWindow, host: WineWindowHost) {
         let presses = keys.presses(defaultGapMilliseconds: RecordedLaunch.quitKeyGapMilliseconds)
         Task { @MainActor in
+            var window = first
             for press in presses {
                 if let gap = press.gapMilliseconds { try? await Task.sleep(for: .milliseconds(gap)) }
+                if let now = host.windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }), now !== window {
+                    logger.notice("[Wine] The keys go on in the game's window now: \(now.title)")
+                    window = now
+                }
                 guard let key = KeySequence.macKeyCode(for: press.step.key) else {
                     logger.error("[Wine] No keycode for \(press.step.key), so it isn't pressed")
                     continue

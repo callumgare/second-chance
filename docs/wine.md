@@ -386,7 +386,11 @@ wrapp presses the launch's quit keys into its window (`--wine.quit-key`,
 and `--wine.quit-confirm-key` for a second Quit within 10 s), as the quit
 watch does for Wine's own windows, through `KeySequence.macKeyCode`'s
 table, a copy of the helpers' `key_names.m`; without them it sends Wine's
-quit request, which the game answers as a program on Windows would. The
+quit request, which the game answers as a program on Windows would. Each
+key goes to the game's largest window as it is when it's pressed, so keys
+that close one screen after another (Encarta 97's Alt+F4s, Media Features,
+then its home screen) each reach the one left; the close keys are pressed
+the same way. The
 wrapp then waits for the game to go, and a second Quit within 10 s that
 the game hasn't acted on ends the session as before.
 
