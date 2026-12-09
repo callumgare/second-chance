@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "maxis/simant"
+version: 1
+title: "SimAnt: The Electronic Ant Colony"
+display-name: "SimAnt"
+
+volumes:
+  dosbox-saves:
+    display-name: "saved games"   # saved colonies and SIMANT.CFG, which the game writes beside its exe
+
+# The DOS build, from the folder its install leaves (SIMANT.EXE, SOUND.DAT,
+# HCEGANT.DAT…). The Windows 3.x build isn't an edition: under otvdm it
+# GP-faults in its sound path (notes/windows/README.md).
+editions:
+  - id: "dos"
+    source: "disc"
+    build:
+      target: "dos"
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      matchers:
+        - { file-exists: "SIMANT.EXE" }
+        - { file-exists: "SOUND.DAT" }
+
+# The build copies a folder holding the game as it copies a disc, so an
+# installed copy isn't turned down.
+installed: []
+
+tests:
+  scenario: "dosbox/starts-and-quits"
+  window: "fullscreen"
+  layouts:
+    - disc: "dos/disc-1"   # the game's folder as its install left it, VGA and Sound Blaster chosen
+      files: ["FONT1", "FONT2", "FONT3", "FONT4", "HCEGANT.DAT", "HCEGANT.NDX", "INFO.EXE", "INSTALL.EXE", "RALLOC.DMP", "READ.ME", "SHARED.DAT", "SHARED.NDX", "SIMANT.CFG", "SIMANT.EXE", "SOUND.DAT", "SOUND.NDX"]
+
+notes:
+  engine-family: "own"
+  graphics-api: "vga"
+  about: "SimAnt: The Electronic Ant Colony (Maxis, 1991): raise a black ant colony in a back yard against the red ants, the spider and the people of the house. Real-mode DOS, 640x480 16-colour VGA (or EGA), Sound Blaster, AdLib or PC-speaker sound; made for a mouse. Runs in DOSBox from the folder its install leaves. Sold, so only an owned copy builds it."
+  saves: "Saved colonies (*.ANT) and SIMANT.CFG (display and sound modes), written beside the exe in C:/SIMANT. The saved games store is laid over DOSBox's C:, so they land there and a rebuilt or updated app finds them again."
+  sound: "SIMANT.CFG's `Sound Mode: 6` (the copy it was built from) drives DOSBox's Sound Blaster: its log shows `SB16: Resetting DSP` at the title. INSTALL.EXE in the folder changes the modes."
+  how-to-play: "Return goes past the Maxis logo and the title to Select a Game (Tutorial, Quick Game, Full Game, Experimental, Load Game), which takes only the mouse: DOSBox takes the mouse on the first click. Esc there quits to DOS, which ends the app."
+  windows: "The Windows 3.x build (SIMANTW.EXE, 256 colours, MIDI music) runs under otvdm in Wine to its play screens, but shows otvdm's 'Interrupt 0D #GP (FFFF:0FA2)' a few seconds into a game and on turning its music off: its sound path, which its README says GP-faults with bad sound drivers. Continue carries on. notes/windows/ has its Wrappfile and the script that expands and stamps its setup disk."
+  checked: "2026-12-10: built from the installed DOS folder on DOSBox Staging 0.83.0 in a background login: Maxis logo, title, Select a Game by Return, fullscreen; Esc quit cleanly (exit 0). Play past Select a Game wasn't tried: in a background login DOSBox's mouse can't be driven (the pointer stays pinned), as for Supaplex."

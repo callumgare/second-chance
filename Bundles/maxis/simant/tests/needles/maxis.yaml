@@ -1,0 +1,5 @@
+# The Maxis logo, then the title screen ("© 1991 MAXIS"), both before any
+# input: the game has started.
+kind: "text"
+tags: ["running"]
+text: { strings: ["MAXIS"] }

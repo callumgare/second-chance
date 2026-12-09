@@ -1,0 +1,14 @@
+# SimAnt for DOS: the game's folder, as its install left it, for DOSBox to
+# run. DOSBox's C: is the C: the game sees, so the folder keeps its DOS name.
+# The Windows 3.x build runs under otvdm but GP-faults in its sound path, so
+# it isn't offered (notes/windows/).
+
+INPUT disc-1
+STORE dosbox-saves
+
+FROM scratch AS dos
+USE dosbox
+COPY --from=${input.disc-1} . C:/SIMANT/ # the folder holding SIMANT.EXE: the whole game
+# What the game writes (saved colonies, SIMANT.CFG), laid over its C:
+LAUNCH --mount=type=store,source=dosbox-saves,target=C:/,dosbox.overlay
+LAUNCH C:/SIMANT/SIMANT.EXE
