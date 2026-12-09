@@ -10,6 +10,15 @@ nonisolated extension GameInfoProvider {
     /// Every game a bundle describes, in the order lists show them.
     static let bundledGames: [GameInfo] = [
         GameInfo(
+            id: "supaplex",
+            title: "Supaplex",
+            diskCount: 1,
+            gameEngine: .dosbox,
+            internalGameExePath: "/SUPAPLEX/PLAY.BAT",
+            program: "digital-integration/supaplex",
+            displayName: "Supaplex"
+        ),
+        GameInfo(
             id: "icy-tower",
             title: "Icy Tower",
             diskCount: 1,
