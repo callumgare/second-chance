@@ -295,6 +295,9 @@ def iso_info(f, size: int) -> dict:
                 info["joliet"] = True
     if b"NSR02" in vd or b"NSR03" in vd or b"BEA01" in vd:
         info["udf"] = True
+    short = truncation(f, size, info)
+    if short:
+        info["truncated"] = short
     if "hfs volumes" in info and "iso9660 volume" in info:
         info["note"] = "hybrid disc: a Windows (ISO 9660) side and a classic Mac (HFS) side — each may hold a different program"
     if "hfs volumes" in info:
@@ -390,22 +393,50 @@ def iso_walk(img: Path) -> dict[str, tuple[int, int]]:
     return files
 
 
+def truncation(f, size: int, info: dict) -> str | None:
+    """Whether the image stops short of what its file systems hold: files of its ISO 9660 side, or
+    partitions of its map, past its end. A ripper that copies only an ISO 9660 side's declared size
+    (its descriptor's volume space) loses what a hybrid disc keeps beyond it: archive.org's The Time
+    Warp of Dr. Brain lost 22 MB, its game's exe among them, and bsdtar said only "Invalid location
+    of extent of file"."""
+    past = [p for p in info.get("partitions", []) if p["start"] + p["bytes"] > size + 512]
+    ends: dict[str, int] = {}
+    if "iso9660 volume" in info:
+        try:
+            ends = {n: off + n_bytes for n, (off, n_bytes) in iso_walk(Path(f.name)).items()}
+        except (OSError, struct.error):
+            ends = {}
+    beyond = sorted(n for n, end in ends.items() if end > size)
+    if not beyond and not past:
+        return None
+    need = max([end for end in ends.values()] + [p["start"] + p["bytes"] for p in past]) - size
+    parts = []
+    if beyond:
+        parts.append(f"{len(beyond)} files end past it ({', '.join(beyond[:6])}{'…' if len(beyond) > 6 else ''})")
+    if past:
+        parts.append("partition " + ", ".join(f"{p['n']} ({p['name']})" for p in past) + " runs past it")
+    return (f"TRUNCATED: the image is {size} bytes, about {need / 1e6:.1f} MB short: " + "; ".join(parts) +
+            ". Those files can't be read from it on any side: get a complete image (a ripper that copies "
+            "the whole disc, not the ISO 9660 side's declared size)")
+
+
 def windows_side(img: Path) -> dict:
     """List a disc's ISO 9660 side with bsdtar and identify its programs, without mounting it."""
     if not shutil.which("bsdtar"):
         return {"error": "bsdtar not found (it comes with macOS); list it with `7z l <img>`"}
     listing = run(["bsdtar", "-tf", str(img)])
-    if not listing or listing.returncode != 0:
-        return {"error": "bsdtar couldn't list it: " + (listing.stderr.decode(errors="replace").strip() if listing else "timed out")}
-    entries = [n.rstrip("/") for n in listing.stdout.decode("utf-8", "replace").splitlines() if n.strip("./")]
+    failed = not listing or listing.returncode != 0
+    entries = [] if failed else [n.rstrip("/") for n in listing.stdout.decode("utf-8", "replace").splitlines() if n.strip("./")]
     walked: dict[str, tuple[int, int]] = {}
     if not entries:
         walked = iso_walk(img)
         entries = sorted(walked)
+    if not entries and failed:
+        return {"error": "bsdtar couldn't list it: " + (listing.stderr.decode(errors="replace").strip() if listing else "timed out")}
     folders = {n.rsplit("/", 1)[0] for n in entries if "/" in n}
     folders |= {f.rsplit("/", 1)[0] for f in list(folders) if "/" in f}
     names = [n for n in entries if n not in folders]
-    side: dict = {"files": len(names)} | ({"listed by": "identify.py's own ISO 9660 reader (bsdtar listed nothing): "
+    side: dict = {"files": len(names)} | ({"listed by": f"identify.py's own ISO 9660 reader (bsdtar {'failed' if failed else 'listed nothing'}): "
                                                  "mount it (hdiutil attach -readonly) to copy it out"} if walked else {})
     side |= {
                   "top level": sorted({n.split("/")[0] + ("/" if "/" in n else "") for n in names})[:40]}
@@ -425,7 +456,7 @@ def windows_side(img: Path) -> dict:
             with open(img, "rb") as f:
                 for n in wanted:
                     off, size = walked[n]
-                    if size > DISC_PICK_BYTES:
+                    if size > DISC_PICK_BYTES or off + size > img.stat().st_size:
                         continue
                     (tmp / n).parent.mkdir(parents=True, exist_ok=True)
                     f.seek(off)
@@ -683,7 +714,10 @@ def identify_dir(root: Path) -> dict:
     picks.sort(key=lambda p: (len(p.relative_to(root).parts), -p.stat().st_size))
     rep["identified"] = []
     for p in picks[:25]:
-        r = identify_file(p)
+        try:
+            r = identify_file(p)
+        except OSError as e:  # a file a truncated disc image lacks reads as an I/O error once mounted
+            r = {"error": f"unreadable: {e.strerror or e}"}
         r["path"] = str(p.relative_to(root))
         rep["identified"].append({k: v for k, v in r.items() if k != "sha256"})
     return rep

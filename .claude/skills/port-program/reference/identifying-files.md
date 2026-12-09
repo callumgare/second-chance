@@ -101,6 +101,13 @@ registers), unless the program is known to need none of that.
   listed as `:` (`hls: ":": bad thread record`): list it by the volume's
   name instead, `hls -lR "Word Wizard:"` (`hvol` prints the name), which
   identify.py does (Word Wizard, 2026-12).
+- **A disc image can be short.** A ripper that stops at the ISO 9660
+  side's declared volume size loses whatever a hybrid disc keeps past it
+  (the Mac side's partition, and files both sides share). identify.py
+  compares every file's extent and partition with the image's size and
+  says `TRUNCATED`; the files past the end are gone on both sides. A
+  hybrid disc's ISO side also often defeats bsdtar ("Invalid location of
+  extent of file") when it's complete: identify.py's own reader lists it.
 - **A hybrid disc** has an ISO 9660 side (`7z x` gets it; macOS mounts it)
   and an HFS side behind an Apple partition map. They're often the same
   program for Windows and Mac, sharing data files — each a route.
