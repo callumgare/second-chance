@@ -90,6 +90,16 @@ nonisolated extension GameInfoProvider {
             displayName: "Key Fairy Demo"
         ),
         GameInfo(
+            id: "time-warp-of-dr-brain",
+            title: "The Time Warp of Dr. Brain",
+            diskCount: 1,
+            graphics: .directDraw,
+            internalGameExePath: "/SIERRA/DRBRAIN4/DRBRAIN4.EXE",
+            detectionAliases: ["DRBRAIN4", "DB4_1022"],
+            program: "sierra/time-warp-of-dr-brain",
+            displayName: "The Time Warp of Dr. Brain"
+        ),
+        GameInfo(
             id: "bioscopia",
             title: "Bioscopia",
             diskCount: 2,
