@@ -88,6 +88,15 @@ nonisolated extension GameInfoProvider {
             displayName: "Ingenious"
         ),
         GameInfo(
+            id: "simant",
+            title: "SimAnt: The Electronic Ant Colony",
+            diskCount: 1,
+            gameEngine: .dosbox,
+            internalGameExePath: "/SIMANT/SIMANT.EXE",
+            program: "maxis/simant",
+            displayName: "SimAnt"
+        ),
+        GameInfo(
             id: "mindmaze",
             title: "MindMaze",
             diskCount: 1,
