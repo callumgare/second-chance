@@ -134,3 +134,7 @@ Screen Slots' `run` (`screen-slots run <slot> --detach -- <command>`, then
 inputs there with Screen Slots' `put` (`~/tmp/porting/<name>/` in the
 slot's home) and results back with `get`. Releasing the slot stops what
 its runs left; never trust a stop you haven't checked.
+
+For `sc puppet` in a slot you hold, `./run-in puppet --slot <slot> <verb> …` takes
+seconds; `./run-in slot <slot> -- puppet <verb> …` sends a runtime copy (about
+160 MB) and builds first, about 20 s a call (2026-12).

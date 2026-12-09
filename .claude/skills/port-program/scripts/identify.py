@@ -125,6 +125,24 @@ DIRECTOR_XTRAS = {
 def _ext(names, *exts): return any(n.endswith(exts) for n in names)
 def _has(names, *parts): return any(part in n for n in names for part in parts)
 
+def version_info_kind(v):
+    """What an exe's version resource says it is, when that's a known
+    runtime or launcher rather than the program's own code (I SPY Treasure
+    Hunt, 2026-12: ISPY_Treasure.exe is a renamed Director Player, and its
+    shortcut's Run_Treasure.exe is AniRez)."""
+    desc = (v.get("FileDescription", "") + " " + v.get("ProductName", "")).lower()
+    if "director player" in desc or "macromedia director" in desc:
+        ver = v.get("ProductVersion") or v.get("FileVersion", "?")
+        return (f"a Macromedia Director {ver} projector (the program itself; its movies .dxr/.cxt are beside it or on "
+                "the disc): ScummVM's director engine if detection_tables.h lists the game, else Wine "
+                "(troubleshooting.md, Director)")
+    if "anirez" in desc:
+        return ("AniRez, a launcher that switches the screen mode then starts the real program (named in its "
+                "binary AniRez.ini; often a projector beside it): launch that program with --wine.display-mode "
+                "(and a ColorDepth AppDefaults for 8/16 bits) instead")
+    return None
+
+
 ENGINE_FAMILIES = [
     ("Build (Ken Silverman's)", lambda n: _ext(n, ".grp") or _has(n, "game.con", "defs.con"),
      "source ports: Raze, EDuke32 (engines.md, Source ports)"),
@@ -710,6 +728,9 @@ def identify_file(path: Path, look_inside: bool = True) -> dict:
         v = utf16_strings(scan, ["ProductName", "CompanyName", "FileDescription", "FileVersion", "ProductVersion", "OriginalFilename", "LegalCopyright"])
         if v:
             rep["version info"] = v
+            kind = version_info_kind(v)
+            if kind:
+                rep["is"] = kind
         if b"PK\x03\x04" in data[0x400:] and "installer" not in rep:
             rep["note"] = "contains a zip: maybe a self-extracting archive (7z x / unzip)"
     mac = mac_info(path, data)
