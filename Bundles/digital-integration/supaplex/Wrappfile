@@ -1,0 +1,17 @@
+# Supaplex: its DOS files, for DOSBox to run, in C:/SUPAPLEX. What the game
+# writes beside its exe (its players, hall of fame, controls and SpeedFix's
+# saved games) is laid over C: from the saves store.
+
+INPUT disc-1
+STORE dosbox-saves
+
+# The game's folder (with SpeedFix, or as its floppies installed it) or the
+# Action 16 CD: assets/arrange.sh lays out whichever it is and writes
+# PLAY.BAT, which runs the right exe and ends DOSBox when the game quits (a
+# batch file run as DOSBox's last command would leave it at its prompt).
+FROM scratch AS dos
+USE dosbox
+COPY --from=${input.disc-1} . C:/GIVEN/
+RUN --mount=type=bind,source=assets/arrange.sh,target=/arrange.sh sh arrange.sh
+LAUNCH --mount=type=store,source=dosbox-saves,target=C:/,dosbox.overlay
+LAUNCH C:/SUPAPLEX/PLAY.BAT

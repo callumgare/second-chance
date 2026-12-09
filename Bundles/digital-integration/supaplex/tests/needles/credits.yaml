@@ -1,0 +1,7 @@
+# The author screen, which every layout reaches first: SpeedFix's credits (the
+# free folder) or the game's own (a floppy install or the CD), before the code
+# sheet's question. The menu itself only shows with SpeedFix, the original
+# asks a code first.
+kind: "text"
+tags: ["running"]
+text: { strings: ["Philip Jespersen"] }

@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "digital-integration/supaplex"
+version: 1
+title: "Supaplex"
+display-name: "Supaplex"
+allow-paths: ["assets/"]   # arrange.sh, which lays the game out
+
+volumes:
+  dosbox-saves:
+    display-name: "saved games"   # the players, the hall of fame, the controls and SpeedFix's saved games, which the game writes beside its exe
+
+# One edition takes whichever way the person has the game (the free folder, a
+# floppy install or the Action 16 CD): a disc source builds from the bundle's
+# one disc edition, and assets/arrange.sh tells the three apart by their files.
+editions:
+  - id: "dos"
+    source: "disc"
+    build:
+      target: "dos"
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      matchers:   # the title is in the CD's volume name; these tell a folder
+        - { file-exists: "spfix63.exe" }
+        - { file-exists: "SUPAPLEX.EXE" }
+        - { file-exists: "ACTION16/SUPAPLEX/SUPAPLEX.EXE" }
+
+# The build copies a folder holding the game as it copies a disc, so an
+# installed copy isn't turned down.
+installed: []
+
+tests:
+  scenario: "dosbox/starts-and-quits"
+  window: "fullscreen"
+  layouts:
+    - disc: "dos/disc-1"   # the game's folder as it's given away, with SpeedFix
+      files: ["ADLIB.SND", "BACK.DAT", "BEEP.SND", "BLASTER.SND", "CHARS6.DAT", "CHARS8.DAT", "CONTROLS.DAT", "DEMO0.BIN", "DEMO1.BIN", "DEMO2.BIN", "DEMO3.BIN", "DEMO4.BIN", "DEMO5.BIN", "DEMO6.BIN", "DEMO7.BIN", "DEMO8.BIN", "DEMO9.BIN", "FIXED.DAT", "GFX.DAT", "LEVEL.LST", "LEVELS.DAT", "MENU.DAT", "MOVING.DAT", "myspsig.txt", "PALETTES.DAT", "PANEL.DAT", "README.TXT", "ROLAND.SND", "SAMPLE.SND", "spfix63.doc", "spfix63.exe", "SUPAPLEX.CFG", "testsig.exe", "TITLE.DAT", "TITLE1.DAT", "TITLE2.DAT"]
+    - disc: "dos/disc-1"   # the game's folder as its floppies installed it
+      files: ["ADLIB.SND", "BACK.DAT", "BEEP.SND", "BLASTER.SND", "CHARS6.DAT", "CHARS8.DAT", "CONTROLS.DAT", "DEMO0.BIN", "DEMO1.BIN", "DEMO2.BIN", "DEMO3.BIN", "DEMO4.BIN", "DEMO5.BIN", "DEMO6.BIN", "DEMO7.BIN", "DEMO8.BIN", "DEMO9.BIN", "FIXED.DAT", "GFX.DAT", "HALLFAME.LST", "LEVEL.LST", "LEVELS.DAT", "MENU.DAT", "MOVING.DAT", "PALETTES.DAT", "PANEL.DAT", "PLAYER.LST", "ROLAND.SND", "SAMPLE.SND", "SUPAPLEX.CFG", "SUPAPLEX.EXE", "TITLE.DAT", "TITLE1.DAT", "TITLE2.DAT"]
+    - disc: "dos/disc-1"   # the Action 16 compilation CD, the game in ACTION16/SUPAPLEX
+      files: ["ACROBAT/", "ACTION16/", "GO.BAT", "HDINSTAL.BAT", "MANUAL/"]
+
+notes:
+  engine-family: "own"
+  graphics-api: "vga"
+  about: "Supaplex (Think!Ware Development for Digital Integration, 1991 on the Amiga, 1992 on DOS): a Boulder Dash-like puzzle game, Murphy eating circuit boards and dodging falling chips, in real-mode DOS with 320x200 VGA and AdLib, Sound Blaster, Roland or PC-speaker sound. Runs in DOSBox from the game's folder (with Elmer Productions' SpeedFix, spfix63.exe, as it is given away, or as its floppies installed it) or from the Action 16 compilation CD. Sold, so only an owned copy builds it."
+  saves: "PLAYER.LST (the players and how far each got), HALLFAME.LST (the best times), SUPAPLEX.CFG (written on leaving its Controls screen) and, with SpeedFix, SAVEGAME.S?? (saved games), all beside the exe in C:/SUPAPLEX. The saved games store is laid over DOSBox's C:, so those files land there and a rebuilt or updated app finds them again. The build starts SUPAPLEX.CFG as `bkmx` and the person's own copy, once written, replaces it."
+  sound: "SUPAPLEX.CFG's four letters pick the sound: every copy ships `ikny`, the PC speaker with no music, which is near silence. The build writes `bkmx` (Sound Blaster, music and effects, keyboard). Its Controls screen changes them and the store keeps what it writes."
+  speed: "On anything quicker than a PC of its day the original exe runs twice as fast as meant (DOSBox Staging gives it 3000 cycles a millisecond). With SpeedFix it adapts, so the folder with spfix63.exe runs spfix63.exe; a copy with only SUPAPLEX.EXE runs at 1000 cycles (DOSBox's wiki has it at its speed at 800 to 1400), not tuned by eye."
+  code-sheet: "The original exe (a floppy install, the CD) asks for a three-digit reply to a code from its code sheet (a table of codes and their replies, which SpeedFix's documentation also gives) after its credits. Code 171 is answered by 219. SpeedFix asks nothing, so the folder with it goes straight to the menu."
+  how-to-play: "The menu is made for a mouse: the yellow box asks a name (type it, Enter), Space is OK, and the arrow keys and Enter pick a line when no mouse driver is loaded. In a level the arrows move Murphy (Space plus an arrow takes a tile without moving), Esc gives the level up, and Esc in the menu quits to DOS, which ends the app. The game polls the keyboard's scancodes, so a key must be held (a test holds one for 300 ms) or it's missed."
+  checked: "2026-12-10: built from the free folder, a floppy-style folder (the CD's game files) and the Action 16 CD's image, on DOSBox Staging 0.83.0 in a background login. The free folder reached the SpeedFix credits and menu, a player was made, level 001 started, Murphy moved, Esc gave up and quit, and the saved player list survived a relaunch. The other two reached the code question at 1000 cycles. The menu's mouse was not tried: no synthetic mouse input reaches DOSBox there."
