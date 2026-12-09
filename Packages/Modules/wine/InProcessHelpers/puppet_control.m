@@ -564,6 +564,24 @@ static NSEvent *mouseEvent(NSEventType type, NSPoint point, NSWindow *window, NS
     return [NSEvent eventWithCGEvent:cgEvent] ?: event;
 }
 
+/// Where the last mouse event posted pointed, in the window's points from its
+/// top left, for the next move's distance. Main thread.
+static NSPoint gLastPosted;
+static BOOL gHasLastPosted;
+
+/// Whether moves carry the distance from the last one, as a mouse's do: in an
+/// SDL program (ScummVM, DOSBox), not in Wine, whose Mac driver takes a move's
+/// distance in place of its position while it holds the cursor. DOSBox
+/// Staging holds the pointer in fullscreen on a Mac with one display, which
+/// makes SDL read only a move's distance: a move without one moved nothing
+/// (Lemmings' pointer, 2026-12-09).
+static BOOL movesCarryDistance(void) {
+    static BOOL carry;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ carry = loadedImageNamed("winemac.so", NULL, NULL) == NULL; });
+    return carry;
+}
+
 /// Post a mouse event of `type` at a window point given with a top-left
 /// origin. Wine ignores mouse events not tied to one of its windows, so each
 /// must come out on the game window (as in cursor_lock.m). nil when posted.
@@ -575,6 +593,16 @@ static NSString *postMouseEvent(NSEventType type, double x, double y, NSInteger 
         if (!window) return NO;
         NSPoint point = NSMakePoint(x, window.frame.size.height - y);  // window coordinates are bottom-left
         NSEvent *event = mouseEvent(type, point, window, clickCount);
+        BOOL moves = type == NSEventTypeMouseMoved || type == NSEventTypeLeftMouseDragged;
+        if (moves && gHasLastPosted && movesCarryDistance() && event.CGEvent) {
+            CGEventRef cgEvent = CGEventCreateCopy(event.CGEvent);
+            CGEventSetIntegerValueField(cgEvent, kCGMouseEventDeltaX, (int64_t)llround(x - gLastPosted.x));
+            CGEventSetIntegerValueField(cgEvent, kCGMouseEventDeltaY, (int64_t)llround(y - gLastPosted.y));
+            event = [NSEvent eventWithCGEvent:cgEvent] ?: event;
+            CFRelease(cgEvent);
+        }
+        gLastPosted = NSMakePoint(x, y);
+        gHasLastPosted = YES;
         if (event.window != window) {
             error = @"error the event would not land on the game window";
             return NO;

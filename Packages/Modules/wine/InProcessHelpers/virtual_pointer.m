@@ -2,8 +2,8 @@
 //  virtual_pointer.m
 //  Shows a game a pointer that goes where it's put, in a login where the
 //  Mac's pointer can't be moved: so a test's clicks land in a background login.
-//  Wine's Mac driver reads the pointer; so does SDL in ScummVM 2026.4 after a
-//  warp (see armInScummVM below).
+//  Wine's Mac driver reads the pointer; so does SDL in ScummVM 2026.4 and
+//  DOSBox Staging after a warp (see armInSDLEngine below).
 //
 //  A background login (a Screen Slots slot, docs/dev-cli.md#run-in) is a
 //  user's login running in the background, watched only through a viewer.
@@ -197,7 +197,7 @@ static CGError virtualDisplayMoveCursorToPoint(CGDirectDisplayID display, CGPoin
 }
 
 // The image whose reads and warps are redirected: winemac.so in a Wine
-// process, scummvm itself in ScummVM's.
+// process, scummvm or dosbox itself in ScummVM's or DOSBox's.
 static const struct mach_header_64 *gTarget;
 static BOOL gArmed;
 static IMP gMouseLocation;
@@ -281,27 +281,31 @@ int rebindMainImport(const char *symbol, void *replacement) {
     return replaced;
 }
 
-/// ScummVM, which loads this dylib through DYLD_INSERT_LIBRARIES with puppet
-/// control alone. SDL takes a click's position from its event, but after a
-/// warp of its own reads the pointer (+[NSEvent mouseLocation]); ScummVM
-/// 2026.4 warps where 2026.3 didn't, and its clicks then landed where the
-/// stuck pointer was. Its warps and reads are redirected in its own image,
+/// ScummVM and DOSBox, SDL programs with SDL linked into them, which load
+/// this dylib through DYLD_INSERT_LIBRARIES with puppet control alone. SDL
+/// takes a click's position from its event, but after a warp of its own reads
+/// the pointer (+[NSEvent mouseLocation]); ScummVM 2026.4 warps where 2026.3
+/// didn't, and its clicks then landed where the stuck pointer was, and a DOS
+/// game's pointer in DOSBox Staging (Lemmings', which it draws itself) never
+/// moved at all. Their warps and reads are redirected in their own image,
 /// and puppet control tells this where it aims (virtualPointerNotePuppetMove),
 /// since SDL never asks CGEventGetLocation.
-static void armInScummVM(void) {
+static void armInSDLEngine(void) {
     const struct mach_header_64 *main = (const struct mach_header_64 *)_dyld_get_image_header(0);
-    if (!main || strcmp(processIdentityBasename(_dyld_get_image_name(0)), "scummvm") != 0) return;
+    if (!main) return;
+    const char *name = processIdentityBasename(_dyld_get_image_name(0));
+    if (strcmp(name, "scummvm") != 0 && strcmp(name, "dosbox") != 0) return;
     gTarget = main;
     gGetLocation = CGEventGetLocation;
     gWarp = CGWarpMouseCursorPosition;
     gDisplayMove = CGDisplayMoveCursorToPoint;
-    // Each is optional here: an import scummvm doesn't have needs no wrapper.
+    // Each is optional here: an import the program doesn't have needs no wrapper.
     int warps = rebindMainImport("_CGWarpMouseCursorPosition", (void *)virtualWarpMouseCursorPosition);
     int moves = rebindMainImport("_CGDisplayMoveCursorToPoint", (void *)virtualDisplayMoveCursorToPoint);
-    os_log(gLog, "[VirtualPointer] scummvm: %d warp and %d move imports redirected", warps, moves);
+    os_log(gLog, "[VirtualPointer] %{public}s: %d warp and %d move imports redirected", name, warps, moves);
     gMouseLocation = method_setImplementation(class_getClassMethod([NSEvent class], @selector(mouseLocation)), (IMP)virtualMouseLocation);
     gArmed = YES;
-    os_log(gLog, "[VirtualPointer] wrapping scummvm's pointer");
+    os_log(gLog, "[VirtualPointer] wrapping %{public}s's pointer", name);
 }
 
 __attribute__((constructor))
@@ -316,7 +320,7 @@ static void virtualPointerInit(void) {
 
     const struct mach_header_64 *winemac = loadedImageNamed("winemac.so", NULL, NULL);
     if (!winemac) {
-        armInScummVM();
+        armInSDLEngine();
         return;
     }
     gTarget = winemac;

@@ -1202,6 +1202,16 @@ meanwhile, by a person or another wrapp in the same login, would have passed
 for it. A game whose process is running but never serves a socket fails the
 run with "puppet control never armed".
 
+Outside Wine (ScummVM, DOSBox) each move it posts also carries its
+distance from the last one, as a mouse's moves do. SDL reads only that
+distance while it holds the pointer, as DOSBox Staging does in fullscreen on a
+Mac with one display: Lemmings' pointer didn't move for positions alone
+(2026-12-09). The game turns a distance into its own pointer's movement with
+its own scale, so a move lands near the point asked for, not on it: aim by
+looking (`shot`), or push the pointer into a corner first with a long move.
+Not in Wine, whose Mac driver takes a move's distance in place of its
+position while it holds the cursor.
+
 ScummVM games use it too, though nothing else here applies to them.
 `scummvm` is an ordinary binary — ad-hoc signed, without hardened runtime — so
 when the directory is set, `GameLauncher` starts it with
@@ -1499,12 +1509,15 @@ real pointer as before. In a Wine process:
   lock's middle clicks, which aim at the real pointer. Any of them would
   otherwise drag the game's cursor back to the corner.
 
-In ScummVM, which loads the dylib through `DYLD_INSERT_LIBRARIES`
-([above](#puppet-control)), it redirects scummvm's own imports of
+In ScummVM and DOSBox, which load the dylib through `DYLD_INSERT_LIBRARIES`
+([above](#puppet-control)) and have SDL linked into them, it redirects the
+program's own imports of
 `CGWarpMouseCursorPosition` and `CGDisplayMoveCursorToPoint` — found by name
-through its indirect symbol table, as scummvm binds the old way, through lazy
+through its indirect symbol table, as both bind the old way, through lazy
 pointers that hold a stub until the first call — and `+[NSEvent
-mouseLocation]` for calls from scummvm. SDL reads no event's location
+mouseLocation]` for calls from it. Without it, Lemmings' pointer in DOSBox
+Staging never moved for puppet control's moves in a slot (2026-12-09). SDL
+reads no event's location
 through `CGEventGetLocation`, so puppet control tells it where each event it
 posts points instead (`virtualPointerNotePuppetMove`).
 
