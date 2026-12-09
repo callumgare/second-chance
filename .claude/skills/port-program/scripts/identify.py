@@ -345,6 +345,51 @@ def requirements(text: str) -> list[str] | None:
     return best[1] if best[0] >= 2 else None
 
 
+def iso_walk(img: Path) -> dict[str, tuple[int, int]]:
+    """The files of an ISO 9660 side by its primary volume descriptor: path -> (byte offset, size).
+
+    bsdtar lists nothing, and says nothing, for some discs that mount fine: The Lost Mind of
+    Dr. Brain's (Sierra, 1996), which has two primary descriptors in a row and dates of zero in
+    its root's records. This reader is the fallback. Plain ISO 9660 names, ';1' dropped."""
+    files: dict[str, tuple[int, int]] = {}
+    with open(img, "rb") as f:
+        f.seek(16 * 2048)
+        pvd = f.read(2048)
+        if pvd[0] != 1 or pvd[1:6] != b"CD001":
+            return files
+        block = struct.unpack_from("<H", pvd, 128)[0] or 2048
+        todo = [("", struct.unpack_from("<I", pvd, 158)[0], struct.unpack_from("<I", pvd, 166)[0])]
+        seen: set[int] = set()
+        while todo and len(files) < 100000:
+            prefix, extent, length = todo.pop()
+            if extent in seen or length > 64 * 1024 * 1024:
+                continue
+            seen.add(extent)
+            f.seek(extent * block)
+            data = f.read(length)
+            o = 0
+            while o < len(data):
+                n = data[o]
+                if n == 0:  # records don't cross a sector: on to the next one
+                    o = (o // 2048 + 1) * 2048
+                    continue
+                rec = data[o:o + n]
+                o += n
+                if len(rec) < 34:
+                    break
+                ext, size, flags, nlen = struct.unpack_from("<I", rec, 2)[0], struct.unpack_from("<I", rec, 10)[0], rec[25], rec[32]
+                raw = rec[33:33 + nlen]
+                if raw in (b"\x00", b"\x01"):
+                    continue
+                name = raw.decode("latin-1").split(";")[0].rstrip(".")
+                path = prefix + name
+                if flags & 2:
+                    todo.append((path + "/", ext, size))
+                else:
+                    files[path] = (ext * block, size)
+    return files
+
+
 def windows_side(img: Path) -> dict:
     """List a disc's ISO 9660 side with bsdtar and identify its programs, without mounting it."""
     if not shutil.which("bsdtar"):
@@ -353,10 +398,16 @@ def windows_side(img: Path) -> dict:
     if not listing or listing.returncode != 0:
         return {"error": "bsdtar couldn't list it: " + (listing.stderr.decode(errors="replace").strip() if listing else "timed out")}
     entries = [n.rstrip("/") for n in listing.stdout.decode("utf-8", "replace").splitlines() if n.strip("./")]
+    walked: dict[str, tuple[int, int]] = {}
+    if not entries:
+        walked = iso_walk(img)
+        entries = sorted(walked)
     folders = {n.rsplit("/", 1)[0] for n in entries if "/" in n}
     folders |= {f.rsplit("/", 1)[0] for f in list(folders) if "/" in f}
     names = [n for n in entries if n not in folders]
-    side: dict = {"files": len(names),
+    side: dict = {"files": len(names)} | ({"listed by": "identify.py's own ISO 9660 reader (bsdtar listed nothing): "
+                                                 "mount it (hdiutil attach -readonly) to copy it out"} if walked else {})
+    side |= {
                   "top level": sorted({n.split("/")[0] + ("/" if "/" in n else "") for n in names})[:40]}
     families = engine_families(names)
     if families:
@@ -369,8 +420,18 @@ def windows_side(img: Path) -> dict:
     readmes = [n for n in names if README.search(n) and n.count("/") <= 2][:5]
     tmp = Path(tempfile.mkdtemp(prefix="identify-"))
     try:
-        if picks or readmes or autorun:
-            run(["bsdtar", "-xf", str(img), "-C", str(tmp)] + picks + readmes + ([autorun] if autorun else []))
+        wanted = picks + readmes + ([autorun] if autorun else [])
+        if wanted and walked:
+            with open(img, "rb") as f:
+                for n in wanted:
+                    off, size = walked[n]
+                    if size > DISC_PICK_BYTES:
+                        continue
+                    (tmp / n).parent.mkdir(parents=True, exist_ok=True)
+                    f.seek(off)
+                    (tmp / n).write_bytes(f.read(size))
+        elif wanted:
+            run(["bsdtar", "-xf", str(img), "-C", str(tmp)] + wanted)
         launcher = None
         if autorun and (tmp / autorun).is_file():
             text = (tmp / autorun).read_bytes()[:4096].decode("cp1252", "replace")
