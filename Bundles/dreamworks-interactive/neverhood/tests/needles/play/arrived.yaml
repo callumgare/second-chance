@@ -1,0 +1,8 @@
+# The five cords with rings hanging from the flytrap room's ceiling, where the
+# play test's saved game is (Klaymen on the ledge at the left, the flytrap
+# below): the walls and cords don't move, which Klaymen and the flytrap do.
+kind: "region"
+tags: ["arrived"]
+region:
+  search: { x: 0.2984, y: 0.025, width: 0.4578, height: 0.4639 }
+  height-fraction: 0.2639

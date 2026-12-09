@@ -1,0 +1,7 @@
+# The top left of ScummVM's "Save game:" grid, which the game's Save Game
+# opens: a "New Save" tile first, then the saves that are there.
+kind: "region"
+tags: ["save-dialog"]
+region:
+  search: { x: 0, y: 0, width: 0.0891, height: 0.0444 }
+  height-fraction: 0.0181

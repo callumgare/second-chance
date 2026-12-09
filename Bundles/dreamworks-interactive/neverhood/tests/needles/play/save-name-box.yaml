@@ -1,0 +1,7 @@
+# The small box ScummVM opens over the game after "New Save", asking for the
+# save's name: Cancel and OK under an empty line.
+kind: "region"
+tags: ["save-name-box"]
+region:
+  search: { x: 0.3297, y: 0.3806, width: 0.3406, height: 0.2417 }
+  height-fraction: 0.0806

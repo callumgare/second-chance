@@ -1,0 +1,6 @@
+# Save Game on the Options screen: the click goes to the clay box at the
+# label's left.
+kind: "text"
+tags: ["save-game"]
+click: { x: -0.292, y: 0.36 }
+text: { strings: ["save ga", "save gam"] }

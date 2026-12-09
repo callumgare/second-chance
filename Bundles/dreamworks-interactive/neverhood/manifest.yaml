@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "dreamworks-interactive/neverhood"
+version: 1
+title: "The Neverhood"
+display-name: "The Neverhood"
+allow-paths: ["assets/"]   # its icon
+
+volumes:
+  scummvm-saves:
+    display-name: "saved games"
+  scummvm-settings:
+    in-use-when: "never"   # only ScummVM's settings
+    display-name: "settings"
+
+editions:
+  - id: "cd"
+    source: "disc"
+    build:
+      target: "disc"
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      aliases: ["NEVERHOOD"]   # its volume name; the files below tell a copy renamed or burned under another name
+      matchers:
+        - { file-exists: "DATA/hd.blb" }
+        - { file-exists: "DATA/c.blb" }
+        - { file-exists: "DATA/i.blb" }
+
+installed: []   # ScummVM reads an installed copy's DATA folder as it reads the disc's, so one isn't turned down
+
+tests:
+  scenario: "scummvm/starts-and-quits"
+  window: "fullscreen"
+  runs:
+    - id: "play"
+      scenario: "./play"
+      tier: "play"
+      fixtures: { cd: "flytrap-room" }
+  layouts:
+    - disc: "cd/disc-1"   # the 1996 CD, as the ISO 9660 listing shows it
+      files: ["AUTORUN.INF", "DATA/", "SETUP.EXE", "nhood.ico", "readme.txt", "setup/", "setup95.exe"]
+
+notes:
+  engine-family: "own"
+  graphics-api: "direct-draw"
+  about: "The Neverhood Inc.'s 1996 clay-animation adventure, published by DreamWorks Interactive: Klaymen's way through a world of modelled clay, in 8-bit pictures with Smacker video, all kept in seven .blb archives in the CD's DATA folder. ScummVM's neverhood engine plays them, reading the folder from the app, so nothing is installed and no Wine is used."
+  saves: "ScummVM's own: neverhood.NNN files in the saved games store, slot 0 being ScummVM's timed autosave (every 5 minutes). The game's Options screen opens ScummVM's save and load dialogs rather than the original's, which kept saves in the Windows registry."
+  menu: "There is no title menu: a new game plays the logos and the intro, then starts in Klaymen's first room. Escape anywhere opens the game's own Options screen, a slab of clay with New Game, Load Game, Save Game, Resume Playing and Quit, which quits at once."
+  checked: "2026-12-09: built from a re-mastered image of the 1996 CD (volume NEVERHOOD; hd.blb's first 5000 bytes md5 22958d968458c9ff221aee38577bb2b2, ScummVM's English CD entry) on ScummVM 2026.4.0; played a new game to the flytrap room with sound and video, saved, quit from the Options screen and with the app's Quit, relaunched and loaded the save."

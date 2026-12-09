@@ -1,0 +1,39 @@
+# Play The Neverhood from a test's saved game (docs/testing.md#tests-and-tiers):
+# skip the logos and the intro and open the Options screen, load the one save through
+# ScummVM's restore grid, see the game arrive in the flytrap room it was
+# saved in, save again under a new name and see the file written, then quit
+# from the Options screen. A ScummVM game with no title menu, so Escape is the way in.
+timeout: 300
+parameters:
+  saves-store: "scummvm-saves"     # the store the game saves in
+  new-save-file: "neverhood.002"   # what a new save writes: the next free slot after the fixture's neverhood.001
+  new-save-name: "SC TEST 2"
+stages:
+  - id: "to-options"
+    until: { seen: "options" }
+    handlers:
+      # The logos and the intro take no click: Escape skips each in turn, into the first room, where one more opens the Options screen.
+      - { id: "skip-intro", when: "running", retry-after: 3, do: [{ key: "escape" }] }
+      - { id: "open-options", when: "start-room", retry-after: 5, do: [{ key: "escape" }] }
+  - id: "to-load"
+    until: { seen: "restore-dialog" }
+    handlers:
+      - { id: "open-load", when: "load-game", retry-after: 8, do: ["click"] }
+  - id: "load"
+    until: { seen: "arrived" }
+    handlers:
+      # The fixture's save is the first tile of the grid.
+      - { id: "pick-save", when: "restore-dialog", retry-after: 8, do: [{ click: { x: 0.04, y: 0.076 } }] }
+  - id: "save"
+    until: { file: { store: "${saves-store}", path: "${new-save-file}" } }
+    handlers:
+      - { id: "open-options", when: "arrived", retry-after: 5, do: [{ key: "escape" }] }
+      - { id: "open-save", when: "save-game", retry-after: 8, do: ["click"] }
+      # The grid's first tile is "New Save", which asks for the save's name in a small box.
+      - { id: "new-save", when: "save-dialog", retry-after: 8, do: [{ click: { x: 0.04, y: 0.076 } }] }
+      - { id: "name-save", when: "save-name-box", retry-after: 8, do: [{ type: "${new-save-name}" }, { key: "return" }] }
+  - id: "quit"
+    handlers:
+      # Saving leaves the game in the room: Escape for the Options screen again.
+      - { id: "open-options", when: "arrived", retry-after: 5, do: [{ key: "escape" }] }
+      - { id: "quit", when: "options-quit", retry-after: 5, do: ["click", "expect-end"] }

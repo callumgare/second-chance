@@ -1,0 +1,6 @@
+# Quit on the Options screen, which quits the game at once: the click goes to
+# the clay box at the label's left.
+kind: "text"
+tags: ["options-quit"]
+click: { x: -0.617, y: 0.32 }
+text: { strings: ["qUiT", "quit"] }

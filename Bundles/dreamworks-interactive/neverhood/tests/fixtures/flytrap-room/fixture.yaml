@@ -1,0 +1,7 @@
+# A test's saved games (docs/testing.md#fixtures).
+description: "Just through the broken door of the first room: Klaymen on the ledge of the flytrap room (Room 2), above the flytrap, with the four cords"
+save-name: "SC TEST"
+# scene: ""                        # the scene it loads into, where the program logs one
+made-by: "played by hand in a puppet session"
+made: "2026-12-09"
+made-with: { edition: "cd", program: "ScummVM 2026.4.0" }

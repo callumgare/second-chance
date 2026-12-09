@@ -1,0 +1,6 @@
+# Load Game on the Options screen. The label is no button: the clay box at
+# its left is, so the click goes there (a fraction of the label's line).
+kind: "text"
+tags: ["load-game"]
+click: { x: -0.224, y: 0.486 }
+text: { strings: ["Load Ga", "Load Gam"] }

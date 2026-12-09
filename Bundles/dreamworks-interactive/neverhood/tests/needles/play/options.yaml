@@ -1,0 +1,5 @@
+# The game's Options screen, which Escape opens anywhere: a slab of clay with
+# the title in script lettering.
+kind: "text"
+tags: ["options"]
+text: { strings: ["Options"] }

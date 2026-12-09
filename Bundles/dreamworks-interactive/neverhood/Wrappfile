@@ -1,0 +1,18 @@
+# The Neverhood (1996): ScummVM's neverhood engine reads the game's data,
+# the .blb archives in the CD's DATA folder, from the app's own folder.
+# Nothing is installed, so there's no Wine stage.
+INPUT disc-1
+STORE scummvm-saves
+STORE scummvm-settings
+
+FROM scratch AS disc
+USE scummvm
+SCUMMVM.KEEP-DATA neverhood.dat
+COPY --from=${input.disc-1} DATA /SharedSupport/game/
+LAUNCH --mount=type=store,source=scummvm-saves,target=scummvm:saves/
+LAUNCH --mount=type=store,source=scummvm-settings,target=scummvm:settings/
+LAUNCH scummvm:/SharedSupport/game/ neverhood
+# Its icon, made from the game's own art (assets/neverhood.icon: Klaymen in the
+# flytrap room), compiled by `sc generate`.
+COPY bundle:assets/neverhood.icns /Resources/neverhood.icns
+APP --icon=/Resources/neverhood.icns

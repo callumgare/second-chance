@@ -1,0 +1,8 @@
+# The top left of ScummVM's "Restore game:" grid, which the game's Load Game
+# opens in place of the original's own. Its text is too small for OCR at
+# 2560 wide, so it's found as a picture.
+kind: "region"
+tags: ["restore-dialog"]
+region:
+  search: { x: 0, y: 0, width: 0.0891, height: 0.0444 }
+  height-fraction: 0.0181

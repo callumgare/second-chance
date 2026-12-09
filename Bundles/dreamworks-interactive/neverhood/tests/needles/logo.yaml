@@ -1,0 +1,5 @@
+# The logos it opens with: the copyright card's title (a script-lettered
+# "Neverhood" over small print), then DreamWorks Interactive's moon.
+kind: "text"
+tags: ["running"]
+text: { strings: ["Neverhood", "DreamWorks", "DREAMWORKS", "INTERACTIVE"] }

@@ -1,0 +1,8 @@
+# The blue frame on the pink wall of the first room, where a new game starts
+# and Klaymen lies asleep: the intro ends here (Escape skips the logos and
+# the intro, one after another), and a further Escape opens the Options screen.
+kind: "region"
+tags: ["start-room"]
+region:
+  search: { x: 0.4, y: 0.3, width: 0.3, height: 0.55 }
+  height-fraction: 0.4167
