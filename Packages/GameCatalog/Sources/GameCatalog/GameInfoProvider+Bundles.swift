@@ -90,6 +90,15 @@ nonisolated extension GameInfoProvider {
             displayName: "Key Fairy Demo"
         ),
         GameInfo(
+            id: "lost-mind-of-dr-brain",
+            title: "The Lost Mind of Dr. Brain",
+            diskCount: 1,
+            internalGameExePath: "/otvdm/otvdmw.exe",
+            detectionAliases: ["DRBRAIN3IBM"],
+            program: "sierra/lost-mind-of-dr-brain",
+            displayName: "The Lost Mind of Dr. Brain"
+        ),
+        GameInfo(
             id: "time-warp-of-dr-brain",
             title: "The Time Warp of Dr. Brain",
             diskCount: 1,

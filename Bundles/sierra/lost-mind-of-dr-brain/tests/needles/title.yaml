@@ -1,0 +1,7 @@
+# Its title screen: the copyright lines under the sign, which stay while the
+# title's colours cycle (the sign's own letters come and go, and OCR can't
+# read "Click to Continue"). The intro's credits come first, and the title
+# follows them, about a minute after the window opens.
+kind: "text"
+tags: ["running"]
+text: { strings: ["Pentode", "Sierra On-Line", "Bright Star"] }

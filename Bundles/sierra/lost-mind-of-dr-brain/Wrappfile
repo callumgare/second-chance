@@ -1,0 +1,111 @@
+# The Lost Mind of Dr. Brain (Sierra, 1995): a Win16 program, Sierra's own
+# engine, run from its CD. Win16 can't run in Wine on an Apple Silicon Mac
+# (Rosetta won't take the 16-bit segments Wine's own 16-bit loader needs), so
+# otvdm runs it, emulating the 16-bit CPU inside Wine.
+INPUT disc-1
+CONST install-dir = "C:/SIERRA/DRBRAIN3"
+CONST otvdm = "C:/otvdm"
+STORE saves
+
+# Wine 11.23 build 6: build 5 was the first with the fixes otvdm needs (its
+# DOS area, PC_EXPLICIT palette entries), build 6 keeps a pop-up's picture
+# through a no-redraw resize.
+FROM --module=wine@11.23-macfixes.6 prefix AS disc
+# The disc on D:, a CD drive: the game runs from it and reads its scenes from
+# SIERRA.INI's CDRomDrive. No .windows-label on it: otvdm keys the 256-colour
+# layer below by the sizes of the disc's first files, and a label file would
+# be the first of them.
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/drbrain3-cd
+# What its setup does: INSTALLD.DB3 copied to the game's folder (where it
+# keeps its saves), and SIERRA.INI in the Windows folder, which otvdm keeps
+# as its own WINDOWS folder.
+COPY --from=${input.disc-1} INSTALLD.DB3 ${const.install-dir}/INSTALLD.DB3
+DO otvdm
+COPY otvdm/SIERRA.INI ${const.otvdm}/WINDOWS/SIERRA.INI
+# Its 256-colour mode is otvdm's: the program refuses to start without it
+# ("requires support for 256 colors"). otvdm gives a program its compat
+# layers from AppCompatFlags\Layers; for one on a CD drive, by a value named
+# SIGN.MEDIA=<hash> <exe>, the hash folding together the sizes of the drive's
+# first nine files (krnl386/compat.c): this disc's, in D:'s order. 640X480
+# shows it a 640x480 screen. DIBPalette=1 has otvdm emulate the 8-bit
+# palette, without which the game draws black and faults. WindowedFullscreen=1
+# (the PR's too) makes its borderless 640x480 popup a titled window of that
+# size, with the game's coordinates its own, so the launch can take it into a
+# fullscreen Space and scale it.
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers:SIGN.MEDIA=4F6B5000 DRBRAIN3.EXE" "~ 256COLOR 640X480"
+RUN ini=SharedSupport/prefix/drive_c/otvdm/otvdm.ini && \
+    sed -i '' 's/^;DIBPalette=0/DIBPalette=1/' "$$ini" && printf 'WindowedFullscreen=1\r\n' >> "$$ini" && \
+    grep -q '^DIBPalette=1' "$$ini" && grep -q '^WindowedFullscreen=1' "$$ini"
+# Its saves, one .DB3 for each player's name, in a SAVEGAME folder in its game
+# folder (which it makes when it first saves; the build makes it here, so
+# the store can keep its files).
+RUN mkdir -p SharedSupport/prefix/drive_c/SIERRA/DRBRAIN3/SAVEGAME
+LAUNCH --mount=type=store,source=saves,target=${const.install-dir}/SAVEGAME/,files="*.DB3" \
+    --wine.graphics=unknown --wine.window=fullscreen --wine.resize=scale \
+    ${const.otvdm}/otvdmw.exe "D:\DRBRAIN3.EXE"
+# Its icon, made in Icon Lab (assets/lost-mind-of-dr-brain.icon, Dr. Brain's
+# portrait, compiled by `sc generate`); lost-mind-of-dr-brain-2 is the other
+# design kept, the title's logo.
+COPY bundle:assets/lost-mind-of-dr-brain.icns /Resources/lost-mind-of-dr-brain.icns
+APP --icon=/Resources/lost-mind-of-dr-brain.icns
+
+# otvdm (winevdm) with its PR #1636 (an 8-bit palette shadow, screen read-back
+# from it and WM_PALETTECHANGED, written for this game): otvdm 0.9.0 asks the
+# game to repaint on every palette step, and this game only erases there, so
+# its scenes stay black but for what animates (otvdm issue #1114). The build
+# is otvdm's own CI's (AppVeyor) of the PR merged on master, pinned by its
+# hash; a release of otvdm with the PR merged would let it go. Started as
+# otvdmw.exe (otvdm.exe opens a console window), at C:\otvdm. Its 16-bit DLLs
+# must be native (for the whole prefix, which holds only this program), or
+# Wine's own builtin ones shadow them and krnl386.exe16 fails to load.
+FUNCTION otvdm
+  RUN --mount=type=fetch,url=https://ci.appveyor.com/api/buildjobs/1ckohcwdmvtw32e6/artifacts/otvdm-master-2714.zip,sha256=f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,target=/otvdm.zip \
+      d=SharedSupport/prefix/drive_c/otvdm; mkdir -p "$$d" && unzip -q otvdm.zip -d "$$TMPDIR/o" && \
+      cp -R "$$TMPDIR/o/otvdm-master-2714/." "$$d/"
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:avifile.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:comm.drv16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:commctrl.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:commdlg.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:compobj.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ctl3d.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ctl3dv2.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ddeml.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:dispdib.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:display.drv16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:gdi.exe16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:keyboard.drv16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:krnl386.exe16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:lzexpand.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:mmsystem.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:mouse.drv16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:msacm.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:msvideo.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:nddeapi.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:netapi.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ole2.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ole2conv.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ole2disp.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ole2nls.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ole2prox.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ole2thk.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:olecli.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:olesvr.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:regedit.exe16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:rmpatch.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:shell.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:sound.drv16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:storage.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:system.drv16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:timer.drv16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:toolhelp.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:typelib.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:user.exe16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:ver.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:wifeman.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:win87em.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:wing.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:winnls.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:winoldap.mod16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:winsock.dll16" native
+  WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:winspool.drv16" native
+END

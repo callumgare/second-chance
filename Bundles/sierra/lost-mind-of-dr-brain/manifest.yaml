@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "sierra/lost-mind-of-dr-brain"
+version: 1
+title: "The Lost Mind of Dr. Brain"
+display-name: "The Lost Mind of Dr. Brain"
+allow-paths: ["otvdm/", "assets/"]   # SIERRA.INI; its icon
+
+volumes:
+  saves:
+    display-name: "saved games"   # a .DB3 for each player's name, in SAVEGAME beside the game
+
+editions:
+  - id: "cd"
+    source: "disc"
+    build:
+      target: "disc"
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      aliases: ["DRBRAIN3IBM"]
+      matchers:
+        - { file-exists: "DRBRAIN3.EXE" }
+        - { file-exists: "0GLOBAL.DLL" }
+
+# Its setup copies one file (INSTALLD.DB3) and the game runs from the disc, so
+# an installed folder holds nothing detection would take for the game.
+installed: []
+
+tests:
+  scenario: "wine/starts-and-quits"
+  window: "fullscreen"
+  layouts: # the top level of real discs and installed copies, which its installed signs are checked against
+    - disc: "cd/disc-1"
+      files: ["0DREAM01.DLL", "0DREAM02.DLL", "0GLOBAL.DLL", "0MAZE01.DLL", "0MAZE02.DLL", "0MAZE03.DLL", "0SONG01.DLL", "0SONG02.DLL", "0SONG03.DLL", "0SONG04.DLL", "0SONG05.DLL", "0SONG06.DLL", "0SONG07.DLL", "0SONG08.DLL", "0SONG09.DLL", "0SONG10.DLL", "0SONG11.DLL", "0SONG12.DLL", "0SONG13.DLL", "0SONG14.DLL", "0SONG15.DLL", "0SONG16.DLL", "0SONG17.DLL", "0SONG18.DLL", "0SONG19.DLL", "0SONG20.DLL", "0SONG21.DLL", "0SONG22.DLL", "0SONG23.DLL", "0SONG24.DLL", "0SONG25.DLL", "0SONG26.DLL", "0SONG27.DLL", "0SONG28.DLL", "0SONG29.DLL", "0SONG30.DLL", "1TOOLBAR.DLL", "24001.SND", "2SIERRA.DLL", "3LOGO.DLL", "4NEWRES.DLL", "5INTRO.DLL", "6LAB.DLL", "7FINAL.DLL", "8DEMO.DLL", "9CAD.DLL", "9CLEFT.DLL", "9DREAM.DLL", "9FILE.DLL", "9MAZE.DLL", "9MUSIC.DLL", "9PENTODE.DLL", "9PROGRAM.DLL", "9TRAIN.DLL", "9WORD.DLL", "AUTOPLAY.EXE", "AUTORUN.INF", "DRBRAIN3.EXE", "HELPDIR/", "INSTALLD.DB3", "LANGUAGE.INF", "SETUP.EXE", "SETUP.SOL", "sierra.inf"]
+
+notes:
+  engine-family: "win16"
+  graphics-api: "unknown"
+  about: "Sierra's 1995 puzzle game, the third Dr. Brain (made by Bright Star Technology): a Win16 program (Sierra's own engine) run from its CD, under otvdm in Wine."
+  checked: "2026-12-09: builds from a disc image and plays to the title, the intro, the lab and its Neural Maze puzzle, with sound, saves and restores under a player's name and quits cleanly; Wine 11.23-macfixes.6 with otvdm's CI build of PR 1636, on Apple Silicon under Rosetta."
