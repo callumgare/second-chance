@@ -1,0 +1,35 @@
+# I SPY Treasure Hunt: a Macromedia Director 7 projector on a hybrid Mac/PC
+# disc. Its Wise setup installs the projector and its Xtras; the movies are
+# read from the disc, wherever setup was run from.
+INPUT disc-1
+# The players and their progress: one file a player, written when the game quits.
+STORE saves
+CONST disc-dir = "C:/ispy-cd/disk-1"
+CONST install-dir = "C:/Program Files (x86)/Scholastic/I SPY Treasure Hunt"
+
+# The Windows projector under Wine.
+FROM --module=wine@11.23-macfixes.4 prefix AS disc
+# The disc is kept in the app, as the game plays its movies from it.
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/ispy-cd
+# Wise's setup installs silently with /s. It records the folder it was run
+# from as the disc (HKLM\Software\Scholastic Inc\ISPY_Treasure, CDLet), which
+# is the copy kept above, so the game never asks for its disc.
+RUN "${const.disc-dir}/Setup.EXE" /s
+# The game insists on 16-bit colour (its Start menu shortcut, Run_Treasure.exe,
+# is AniRez, which switches the screen to 640x480 at 16 bits and then starts
+# ISPY_Treasure.exe). Wine tells the projector alone the screen has 16 bits a
+# pixel, and the launch sets the 640x480 mode it was made for, which Wine
+# emulates and scales up, so AniRez isn't needed.
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\ISPY_Treasure.exe\Mac Driver:ColorDepth" 16
+# Players are saved in SAVED GAMES beside the projector, one file a player
+# named after them (SAM), written when the game quits; the game makes the
+# folder at its first start, so the build makes it, for the files mount.
+RUN C:/windows/system32/cmd.exe /c mkdir "C:\Program Files (x86)\Scholastic\I SPY Treasure Hunt\SAVED GAMES"
+# Wine's own quit ends it at once without saving the player: the app's
+# Quit presses Esc, the game's own quit key, which saves and quits at once.
+# Esc pressed during the train ride at the start of a new player's game
+# is ignored, so it's pressed again a few seconds later.
+# It draws with GDI.
+LAUNCH --mount=type=store,source=saves,target="${const.install-dir}/SAVED GAMES/",files="*" \
+    --wine.quit-key="escape:hold=1s wait=4s escape:hold=1s" \
+    --wine.graphics=unknown --wine.display-mode=640x480x16 "${const.install-dir}/ISPY_Treasure.exe"
