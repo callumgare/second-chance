@@ -73,6 +73,20 @@ its title, pages, dialogs, sound and animations
   `.INI` goes there.
 - `--wine.graphics=unknown`: otvdm's `.exe` imports neither DirectDraw nor
   Direct3D.
+- **A 256-colour program needs the `256COLOR` layer and `DIBPalette=1`.**
+  otvdm reads a program's layers from `HKCU\Software\Microsoft\Windows
+  NT\CurrentVersion\AppCompatFlags\Layers` (`krnl386/compat.c`): by its
+  path, but for one on a CD drive by a value named `SIGN.MEDIA=<hash>
+  <exe>`, the hash `rol1(h) ^ size` over the first nine non-empty files
+  `FindFirstFile("D:\*")` returns, in Wine as on a real CD alphabetically.
+  So leave no `.windows-label` on a drive whose program is keyed this way:
+  the hidden file sorts first and changes the hash. Without the layer the
+  program sees true colour; without `DIBPalette=1` it draws black. The
+  Lost Mind of Dr. Brain (Sierra, 1995) runs this way, on otvdm PR #1636's
+  palette shadow, which 0.9.0 lacks (its scenes stay black but for what
+  animates). Search otvdm's own issues for the program first
+  (`gh search issues --repo otya128/winevdm "<title>"`): they named this
+  game, its fix and the PR in two calls.
 
 What otvdm doesn't change is the program itself: a Win 3.x program that
 stops its sound and animations when it loses focus did so on Windows 3.1 too
