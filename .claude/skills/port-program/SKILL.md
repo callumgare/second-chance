@@ -473,7 +473,11 @@ Report the highest rung reached, with evidence for each:
    sound and video work.
 5. **Lasts**: saves survive quitting and relaunching (the volume is where the
    program writes), and it quits cleanly from its own menu and from the
-   app's Quit.
+   app's Quit. Check it the way a player quits: the app's Quit (⌘Q) in the
+   middle of play, from each screen they could be on, then relaunch and
+   compare the progress, not only that the save's name is listed (MindMaze
+   kept its player but lost the points: it writes them only when it's
+   closed itself).
 
 **The target is rung 5.** Rung 3 is the least a bundle is committed with:
 a checkpoint, so commit it (step 8) and keep climbing. Stopping below rung
