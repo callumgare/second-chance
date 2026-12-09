@@ -193,7 +193,11 @@ struct GameDetectorBeforeBundlesTests {
     func sameSlugForEveryDisc() async throws {
         let mounter = ISOMounter()
         for (game, image, isFirst) in BeforeBundles.discImages {
-            let folder = try await mounter.mount(image)
+            // A disc input may be a folder of the disc's files (a floppy
+            // game's, as psygnosis/lemmings's is), which a build reads as it is.
+            var isDirectory: ObjCBool = false
+            let isFolder = FileManager.default.fileExists(atPath: image.path, isDirectory: &isDirectory) && isDirectory.boolValue
+            let folder = isFolder ? image : try await mounter.mount(image)
             let source = try await GameDetector.shared.discSource(folder)
             let before = BeforeBundles.slug(forFingerprint: source.fingerprint)
             let now = await Blocking.run { GameDetector.shippedIndex.detect(source) }
