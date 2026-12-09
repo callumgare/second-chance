@@ -55,7 +55,7 @@ struct DiskInstallIntegrationTests {
     // MARK: - Per-game parameterized test
 
     /// The selected games that were sold on disc: those whose bundle has a
-    /// `cd` edition (the free programs have none). Asked of the manifest, not
+    /// disc edition, whatever it is called (the free programs have none). Asked of the manifest, not
     /// by planning the edition: a bundle that can't be planned fails its
     /// test, rather than leaving the run as though it had no disc.
     static let discGames: [GameInfo] = TestGameFilter.selectedGames.filter { game in
@@ -63,7 +63,7 @@ struct DiskInstallIntegrationTests {
         let folder = ShippedBundles.bundleFolder(ofGame: game.id, resources: resources)
         guard let loader = try? ProgramBundleLoader(root: resources.appendingPathComponent("Bundles"), modules: nil),
               case .success(let bundle) = loader.load(folder, anyFolder: true) else { return true }
-        return bundle.manifest.editions.contains { $0.id == "cd" }
+        return bundle.manifest.editions.contains { $0.source == .disc }
     }
 
     @Test(
