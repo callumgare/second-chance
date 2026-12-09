@@ -24,6 +24,10 @@ gets in the way:
 - **Permission prompts.** "… would like to access the Microphone", "… find devices
   on local networks".
 - **Verifying panels.** "Verifying 'wine-prefix'…" is Gatekeeper's first-run check.
+  "'dosbox' Not Opened" comes from running an engine straight out of the shared
+  engine store, whose files can carry a quarantine mark (seen 2026-12 on DOSBox
+  0.83.0): click Done, and run the engine from a built wrapp instead
+  (`Contents/…` of an app made by `sc wrapp build`), or build and launch the wrapp.
 - **Windows left open.** System Settings after a grant, Activity Monitor, a
   Terminal.
 

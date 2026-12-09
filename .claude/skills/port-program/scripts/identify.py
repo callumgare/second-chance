@@ -646,6 +646,31 @@ def container(data: bytes) -> str | None:
     return None
 
 
+CD_SYNC = b"\x00" + b"\xff" * 10 + b"\x00"
+
+
+def raw_sectors(path: Path, data: bytes) -> dict | None:
+    """A CD image of whole 2352-byte sectors (BIN of a BIN/CUE, Alcohol 120%'s
+    .mdf, CloneCD's .img), which nothing mounts as it is, and its .mds/.cue
+    beside it. Says the mode and the volume, and how to make an ISO of it."""
+    if data[:16] == b"MEDIA DESCRIPTOR":
+        return {"format": "Alcohol 120% descriptor (.mds): the sectors are in the .mdf beside it"}
+    if not data.startswith(CD_SYNC):
+        return None
+    out: dict = {"format": "raw CD sectors, 2352 bytes each (BIN/MDF/IMG)", "mode": data[15]}
+    data_at = 16 if data[15] == 1 else 24  # mode 2 form 1 has an 8-byte subheader
+    with path.open("rb") as f:
+        f.seek(16 * 2352 + data_at)
+        vd = f.read(2048)
+    if vd[1:6] == b"CD001":
+        out["iso9660 volume"] = vd[40:72].decode("latin-1").strip()
+    if path.stat().st_size % 2352:
+        out["note"] = "size isn't whole 2352-byte sectors: maybe 2448 (with subchannel data)"
+    out["unpack with"] = (f"take bytes {data_at}..{data_at + 2048} of each 2352-byte sector into an .iso "
+                          "(one data track), then bsdtar -xf; audio tracks, if any, follow it")
+    return out
+
+
 def identify_file(path: Path, look_inside: bool = True) -> dict:
     size = path.stat().st_size
     rep: dict = {"path": str(path), "size": size, "file": file_cmd(path)}
@@ -664,6 +689,9 @@ def identify_file(path: Path, look_inside: bool = True) -> dict:
                 rep["disc"] = iso
                 if look_inside:
                     rep["disc"]["contents"] = disc_contents(path, iso)
+    raw = raw_sectors(path, data)
+    if raw:
+        rep["disc"] = raw
     scan = data + tail
     c = container(data)
     if c:

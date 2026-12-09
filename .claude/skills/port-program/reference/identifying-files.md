@@ -101,6 +101,12 @@ registers), unless the program is known to need none of that.
   listed as `:` (`hls: ":": bad thread record`): list it by the volume's
   name instead, `hls -lR "Word Wizard:"` (`hvol` prints the name), which
   identify.py does (Word Wizard, 2026-12).
+- **Raw-sector images** (a BIN/CUE's `.bin`, Alcohol 120%'s `.mdf` with its
+  `.mds`, CloneCD's `.img`) hold whole 2352-byte sectors, starting with the
+  sync bytes `00 FF×10 00`, so `file` says only "data" and bsdtar can't read
+  them. identify.py says which (mode, volume): for one data track, take bytes
+  16–2064 of each sector (24–2072 for mode 2) into an `.iso` (Supaplex's
+  Action 16 CD, 2026-12).
 - **A disc image can be short.** A ripper that stops at the ISO 9660
   side's declared volume size loses whatever a hybrid disc keeps past it
   (the Mac side's partition, and files both sides share). identify.py
