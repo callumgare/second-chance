@@ -19,6 +19,15 @@ nonisolated extension GameInfoProvider {
             displayName: "Supaplex"
         ),
         GameInfo(
+            id: "neverhood",
+            title: "The Neverhood",
+            diskCount: 1,
+            gameEngine: .scummvm,
+            detectionAliases: ["NEVERHOOD"],
+            program: "dreamworks-interactive/neverhood",
+            displayName: "The Neverhood"
+        ),
+        GameInfo(
             id: "icy-tower",
             title: "Icy Tower",
             diskCount: 1,
