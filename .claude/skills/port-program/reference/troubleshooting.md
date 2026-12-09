@@ -144,7 +144,10 @@ the player should know, and save often.
 | A `.BAT` launch leaves DOSBox at its `C:\>` prompt after the game quits | A batch file run as DOSBox's last `-c` swallows `--exit` | End the batch file with `exit` |
 | Near silence | The game's own config picks the PC speaker (Supaplex ships `SUPAPLEX.CFG` `ikny`) | Have the build write the config for a Sound Blaster (DOSBox's default SB16, A220 I7 D1) |
 | A key press does nothing, a held one works | The game polls scancodes and misses a 60 ms press | In a slot, hold keys: `space:hold=300ms` |
-| Clicks and moves in a slot never reach the game's pointer | No synthetic mouse input reaches DOSBox in a background login: not Screen Slots' clicks, its relative moves (with Accessibility), nor `sc puppet do click`, with `mouse_capture` onclick or seamless (Supaplex, 2026-12) | Test by keyboard; a menu that takes arrows only without a mouse driver can be tried with DOSBox by hand and `--set dos_mouse_driver=false`; the mouse itself needs a real screen |
+| Clicks and moves in a slot never reach the game's pointer | DOSBox holds the pointer in fullscreen on one display (its `seamless` mode works there only with two), so SDL reads only a move's distance, which `sc puppet`'s moves didn't carry (Supaplex, Lemmings, 2026-12) | Since 2026-12-10 puppet control's moves carry a distance, but the game scales it: push into a corner (`do move 0 0`), then aim by looking. Lemmings' clicks took with `--hold 400`. Supaplex's clicks were tried before this; by keyboard, a menu that takes arrows only without a mouse driver can be tried with `--set dos_mouse_driver=false` |
+| The game asks the same questions (graphics, machine) at every start | Its exe asks; no switch skips it | A `START.BAT` that `AUTOTYPE`s the answers ([cookbook](cookbook.md#dos-freewaretyrian-2000)); Lemmings, 2026-12 |
+| `sc puppet do key y` types nothing in DOSBox (`z` works) | Not found (2026-12-09) | Type it through Screen Slots' `act key` instead |
+| Asks for its key disk after some starts | A start counter file (Lemmings' `RUSSELL.DAT`) | Put the file back before each start, in the start batch file |
 
 ## Director games, whatever runs them
 

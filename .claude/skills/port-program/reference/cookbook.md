@@ -127,9 +127,16 @@ with its label.
 FROM scratch AS download
 USE dosbox
 COPY --from=${input.game} <folder in the zip> C:/GAME/
-VOLUME --dosbox.overlay dosbox-saves C:/
+LAUNCH --mount=type=store,source=dosbox-saves,target=C:/,dosbox.overlay
 LAUNCH C:/GAME/GAME.EXE
 ```
+
+A game that asks questions at every start, or needs a step before it runs,
+starts from a batch file of the bundle's (`psygnosis/lemmings`'s
+`assets/START.BAT`, copied in and `LAUNCH`ed): DOSBox Staging's `AUTOTYPE -w 1
+-p 0.5 1 2 enter` types the answers ahead of the exe, and it must end with
+`exit`, as a batch file run by DOSBox's `-c` never returns to the wrapp's
+later commands, so DOSBox would stay at its prompt when the game quits.
 
 ## ScummVM (`freeware/lure-of-the-temptress`)
 
