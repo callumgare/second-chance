@@ -95,6 +95,8 @@ class IdentifyTests(unittest.TestCase):
         self.assertEqual([f["family"] for f in identify.engine_families(["DUKE3D.GRP", "GAME.CON"])],
                          ["Build (Ken Silverman's)"])
         self.assertEqual(identify.engine_families(["GAME.EXE", "DATA/LEVEL1.PAK", "README.TXT"]), [])
+        self.assertEqual([f["family"] for f in identify.engine_families(["SETUP95.EXE", "DATA/HD.BLB", "DATA/C.BLB"])],
+                         ["The Neverhood's engine"])
 
     def test_a_folder_reports_its_engine_family(self):
         game = self.root / "game"

@@ -118,7 +118,7 @@ in that order in `.local/AGENTS.md`. Most of a port runs in a **slot**, a
 Screen Slots login of your own: claim one and keep it for the port
 (`./run-in claim --purpose "<program> port" --for 4h`, or Screen Slots'
 `claim`; `renew` keeps it). Run sc there with `./run-in -- <sc args>`
-(`./run-in puppet …` for a puppet session), and anything else with Screen
+(`./run-in puppet …` for a puppet session; when this agent identity holds several slots, as when sibling ports run under one session, name yours: `./run-in slot <slot> -- puppet start …`, then `./run-in puppet --slot <slot> <verb> …` for the rest, which doesn't re-send the project), and anything else with Screen
 Slots' `run`, `screenshot`, `act` and friends, naming the slot. Give each
 subagent that takes a screen a slot claimed for it, by name. Only the
 user's own screen needs asking about (`./run-in here`); when nobody's

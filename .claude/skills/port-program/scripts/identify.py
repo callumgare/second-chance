@@ -138,6 +138,8 @@ ENGINE_FAMILIES = [
      "ScummVM's ags engine: scummvm --detect first"),
     ("Macromedia Director", lambda n: _ext(n, ".dxr", ".cxt", ".dir", ".cst", ".x32"),
      "ScummVM's director engine: scummvm --detect first (troubleshooting.md, Director)"),
+    ("The Neverhood's engine", lambda n: _has(n, "hd.blb", "nevdemo.blb"),
+     "ScummVM's neverhood engine: scummvm --detect --path=<the folder holding hd.blb> (it finds nothing from a disc's root)"),
     ("Unity", lambda n: _has(n, "unityplayer.dll", "_data/globalgamemanagers"),
      "Direct3D 11 usually: DXMT or DXVK under Wine (engines.md)"),
     ("Unreal Engine 4/5", lambda n: _ext(n, ".uasset", ".utoc", ".ucas"), "Direct3D 11/12: check which (engines.md)"),
