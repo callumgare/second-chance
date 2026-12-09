@@ -43,6 +43,7 @@ our winetricks has and every component id is CrossOver's.
 | **E-Maculation** | Setting up Basilisk II, SheepShaver, QEMU (q800, mac99); current Mac builds on its forum | emaculation.com | |
 | **Infinite Mac** | Which OS × emulator combinations boot | infinite.mac | Browser only |
 | **MobyGames** | Release dates, platforms, versions, requirements | mobygames.com (API paid since 2024) | Refuses automated fetches (403, 2026-12), as do Giant Bomb and the WineHQ AppDB (Anubis) |
+| **MyAbandonware** | A commercial program's files when the user names its page (DOS, Win3.x and other platforms' builds, manuals, eXoWin3x-style "Win3xO" packs holding the original install disk) | `/download/<code>-<slug>` 302s to `d2.xp.myabandonware.com` only with the game page's session cookie and its Referer, fetched fresh before each download; without them it's a 303 back to the page (2026-12-10) | Not a source for a bundle's download edition: the games are commercial |
 | **osgameclones.com, Wikipedia "List of game engine recreations"** | A source port or reimplementation | | Check before porting a well-known game |
 | **Internet Archive** | Original download URLs (Wayback `id_` copies), manuals, patches | `web.archive.org/cdx/search/cdx?url=<url>&output=json` (its `digest` is the file's SHA-1) | For download editions: the makers' URL archived, never a fan mirror. **At most one request every 4 seconds** to any archive.org host (search, metadata, downloads, Wayback): its requested limit for scripts; `refs.py` keeps to it |
 
@@ -57,7 +58,7 @@ the first save"; "what the main menu looks like"). Its notes go in the porting l
 
 | Source | Good for | How | Notes |
 | --- | --- | --- | --- |
-| **The program's own files** | Its manual, help file, on-disc walkthrough or hints, keyboard shortcuts | `find <game> -iname '*help*' -o -iname '*manual*' -o -iname '*walk*' -o -iname '*.pdf' -o -iname '*.hlp' -o -iname '*.chm'`; `pdftotext`, `7z x` on a `.chm` | First stop. Bioscopia ships `Help.pdf`, and a review says its disc has a (partial) walkthrough |
+| **The program's own files** | Its manual, help file, on-disc walkthrough or hints, keyboard shortcuts | `find <game> -iname '*help*' -o -iname '*manual*' -o -iname '*walk*' -o -iname '*.pdf' -o -iname '*.hlp' -o -iname '*.chm'`; `pdftotext` (absent here: `gs -q -dNOPAUSE -dBATCH -sDEVICE=txtwrite -sOutputFile=out.txt in.pdf` does the same), `7z x` on a `.chm` | First stop. Bioscopia ships `Help.pdf`, and a review says its disc has a (partial) walkthrough |
 | **Adventure-game walkthrough sites**: GameBoomers, Just Adventure, UHS (Universal Hint System) | Step-by-step solutions of point-and-click and puzzle games; UHS gives graded hints | gameboomers.com/wtcheats/…, justadventure.com, uhs-hints.com | GameBoomers had Bioscopia's opening (2026-11-05); its forum has per-puzzle threads |
 | **GameFAQs** | Text walkthroughs, FAQs, cheat codes for most games | gamefaqs.gamespot.com | Fetch single pages only; it blocks crawlers |
 | **StrategyWiki, game Fandom wikis** (e.g. the Nancy Drew wiki) | Structured walkthroughs, item and location lists, controls | MediaWiki API: `api.php?action=parse&page=<page>&prop=wikitext&format=json` | Wikitext is far smaller than HTML |

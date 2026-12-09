@@ -71,6 +71,19 @@ its title, pages, dialogs, sound and animations
   window; the program's path is its argument.
 - **Its Windows folder is otvdm's own** (`C:\otvdm\WINDOWS`): a program's
   `.INI` goes there.
+- **It runs the program in otvdm's folder**, so one that opens its files by
+  name alone says it's missing them (SimAnt: "configuration file missing").
+  Wine's `start /wait /d C:\<its folder> C:\otvdm\otvdmw.exe <program>`
+  fixes it by hand; Second Chance has no launch option for it yet (SimAnt's
+  port drafted `--wine.working-dir`, not landed: Bundles/maxis/simant/notes/).
+- **A program can GP-fault in its sound path under otvdm** (SimAnt for
+  Windows: "Interrupt 0D #GP (FFFF:0FA2)" seconds into play and on turning
+  its MIDI music off; Continue carries on). Its DOS build in DOSBox was the
+  better route.
+- **A Windows 3.x setup may stamp the program** (SimAnt's writes eight bytes
+  into SIMANTW.EXE at APPSETUP.INF's `[exe]` offset, and the unstamped exe
+  says "Program not installed correctly"). Copying files by hand misses
+  this: compare with an installed copy if one can be had.
 - `--wine.graphics=unknown`: otvdm's `.exe` imports neither DirectDraw nor
   Direct3D.
 - **A 256-colour program needs the `256COLOR` layer and `DIBPalette=1`.**

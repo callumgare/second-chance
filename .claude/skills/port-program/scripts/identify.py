@@ -23,7 +23,8 @@ For a file: its size and sha256, `file`'s view, then what its bytes say:
   - for a folder or a disc's Windows side, the engine family its files give
     away (Build, Unreal 1, Westwood, Blizzard, id Tech, AGS, Director, Unity…)
     and where to look first: a source port or ScummVM is a route of its own;
-  - archives and other containers: zip, 7z, rar, cab, MSI/OLE, InstallShield cab.
+  - archives and other containers: zip, 7z, rar, cab, MSI/OLE, InstallShield cab,
+    SZDD/KWAJ (a Windows 3.x setup disk's compressed files, counted for a folder).
 
 For a folder: the files that matter (setups, executables, autorun.inf,
 InstallShield's data1.hdr, .msi, …), each identified.
@@ -656,7 +657,9 @@ def resource_types(r: bytes) -> list[str]:
 def container(data: bytes) -> str | None:
     sigs = [(b"PK\x03\x04", "zip"), (b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "rar"), (b"MSCF", "Microsoft CAB (cabextract)"),
             (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "OLE compound file: an MSI (msiinfo suminfo / msiextract) or other OLE doc"),
-            (b"ISc(", "InstallShield cabinet (unshield)"), (b"\x13\x5d\x65\x8c", "InstallShield 3 .Z archive (unshield can't; isxunpack/i3comp)"),
+            (b"ISc(", "InstallShield cabinet (unshield)"),
+            (b"SZDD\x88\xf0\x27\x33", "SZDD (Microsoft COMPRESS.EXE): one compressed file of a Windows 3.x/DOS setup disk; its real name's last (or, Maxis's, first) letter is the _, and the setup's .INF names it"),
+            (b"KWAJ", "KWAJ (Microsoft COMPRESS -Z): one compressed file of a setup disk"), (b"\x13\x5d\x65\x8c", "InstallShield 3 .Z archive (unshield can't; isxunpack/i3comp)"),
             (b"koly", "DMG trailer?"), (b"\x1f\x8b", "gzip"), (b"BZh", "bzip2"), (b"\xfd7zXZ", "xz"),
             (b"FWS", "Flash SWF"), (b"CWS", "Flash SWF (compressed)"), (b"RIFX", "Director movie (big-endian)"),
             (b"XFIR", "Director movie (little-endian)"), (b"SMK2", "Smacker video"), (b"BIK", "Bink video")]
@@ -761,6 +764,20 @@ def identify_dir(root: Path) -> dict:
         needs = [note for name, note in DIRECTOR_XTRAS.items() if name in {x.lower() for x in xtras}]
         if needs:
             rep["director xtras need"] = needs
+    szdd = []
+    for p in files:
+        with p.open("rb") as f:
+            if f.read(8) == b"SZDD\x88\xf0\x27\x33":
+                szdd.append(str(p.relative_to(root)))
+    if szdd:
+        infs = [str(p.relative_to(root)) for p in files if p.suffix.lower() == ".inf"]
+        rep["compressed setup disk"] = {
+            "szdd files": len(szdd), "examples": szdd[:5], "setup .inf": infs,
+            "note": ("the program is inside these: SZDD files with a letter of each name replaced by _ "
+                     "(often the last; Maxis's SimAnt the first, with no letter kept in the header). "
+                     "The setup's .INF lists the real names. Expand without running setup: Wine's "
+                     "expand.exe, `7z x`, or the LZSS loop in Bundles/maxis/simant/notes/windows/install.pl"),
+        }
     picks = [p for p in files if INTERESTING.search(p.name) and p.stat().st_size > 0]
     picks.sort(key=lambda p: (len(p.relative_to(root).parts), -p.stat().st_size))
     rep["identified"] = []
