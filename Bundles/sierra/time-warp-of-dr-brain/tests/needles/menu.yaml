@@ -1,0 +1,5 @@
+# Its main menu, a Space Invaders screen whose four flying saucers carry the
+# buttons' words (New, Restore, Language, Quit).
+kind: "text"
+tags: ["running"]
+text: { strings: ["Restore", "Language"] }

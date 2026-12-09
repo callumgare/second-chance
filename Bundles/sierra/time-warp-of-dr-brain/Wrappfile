@@ -1,0 +1,27 @@
+# The Time Warp of Dr. Brain (Sierra, 1996): a Win32 program (Win32s on
+# Windows 3.1) that draws with DirectDraw, or WinG without it, and runs from
+# its CD: only the exe and a stub save file are installed.
+INPUT disc-1
+# The saved games: SAVEGAME.PGF in the game's folder (its SaveGameDir), the
+# players' names and their progress, written at name entry, on leaving a
+# puzzle and on quitting.
+STORE saves
+CONST install-dir = "C:/SIERRA/DRBRAIN4"
+CONST program = "${const.install-dir}/DRBRAIN4.EXE"
+
+FROM --module=wine@11.23-macfixes.6 prefix AS disc
+# The disc in a CD drive (D:): the game reads its (DATA) from it.
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/drbrain4-cd
+# What its setup does (SIERRA.INF): the exe and SAVEGAME.PGF copied to the
+# game's folder, and the save folder recorded in the registry.
+COPY --from=${input.disc-1} DRBRAIN4.EXE ${const.program}
+COPY --from=${input.disc-1} SAVEGAME/SAVEGAME.PGF ${const.install-dir}/SAVEGAME.PGF
+WINE.REGISTRY --set "HKEY_LOCAL_MACHINE\Software\Wow6432Node\SierraOnLine\The Time Warp of Dr. Brain:SaveGameDir" "C:\SIERRA\DRBRAIN4"
+# It draws 8-bit with DirectDraw
+DO wine.cnc-ddraw
+LAUNCH --mount=type=store,source=saves,target=${const.install-dir}/,files="SAVEGAME.PGF" \
+    --wine.mouse=grab-early --wine.graphics=direct-draw ${const.program}
+# Its icon, made in Icon Lab from the game's own art (assets/time-warp-of-dr-brain.icon,
+# compiled by `sc generate`).
+COPY bundle:assets/time-warp-of-dr-brain.icns /Resources/time-warp-of-dr-brain.icns
+APP --icon=/Resources/time-warp-of-dr-brain.icns

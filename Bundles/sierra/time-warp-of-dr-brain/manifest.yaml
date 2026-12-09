@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "sierra/time-warp-of-dr-brain"
+version: 1
+title: "The Time Warp of Dr. Brain"
+display-name: "The Time Warp of Dr. Brain"
+allow-paths: ["assets/"]   # its icon
+
+volumes:
+  saves:
+    display-name: "saved games"   # SAVEGAME.PGF: the players' names and progress, in the folder its setup makes
+
+editions:
+  - id: "cd"
+    source: "disc"
+    build:
+      target: "disc"
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      aliases: ["DRBRAIN4", "DB4_1022"]   # its pressings' volume names: the files below are what tell it, a copy renamed or burned under another name still is
+      matchers:
+        - { file-exists: "DRBRAIN4.EXE" }
+        - { file-exists: "(DATA)/GLOBAL.PGF" }
+
+# Its setup copies the exe and a stub save file and the game runs from the
+# disc, which holds the exe too: no sign tells an installed folder from the disc.
+installed: []
+
+tests:
+  scenario: "wine/starts-and-quits"
+  window: "fullscreen"
+  layouts:
+    - disc: "cd/disc-1"   # the hybrid Mac and PC disc, Windows side as the ISO 9660 listing shows it
+      files: ["(DATA)/", "AIDE/", "AUTORUN.EXE", "AUTORUN.INF", "BDWIN95.TXT", "BDXSETUP.EXE", "CONTACT.TXT", "DBVERCHK.EXE", "DIRECTX/", "DRBRAIN4.EXE", "DSETUP.DLL", "DSETUP6E.DLL", "DSETUP6J.DLL", "DSETUPE.DLL", "DSETUPJ.DLL", "ENGLISH/", "FRENCH/", "GERMAN/", "HELP/", "HILFE/", "NT_SETUP.EXE", "NT_SETUP.TXT", "SAVEGAME/", "SETUP.EXE", "SETUP.SOL", "SIERRA.INF", "SIGS/", "VER.TXT", "WARP68.", "WARPPPC.", "WIN32SE/", "WIN32SF/", "WIN32SG/", "WINGE/", "WINGF/", "WINGG/"]
+
+notes:
+  engine-family: "own"
+  graphics-api: "direct-draw"
+  about: "Sierra On-Line's 1996 puzzle game, the fourth Dr. Brain, on a hybrid Mac and PC CD: a Win32 program (Win32s on Windows 3.1) that draws 8-bit with DirectDraw, or WinG without it, and plays under Wine from the disc, which stays in the drive. Only the exe and a stub save file are installed."
+  saves: "One file, SAVEGAME.PGF, in the folder its exe is in (the registry's SaveGameDir, C:/SIERRA/DRBRAIN4), holding every player's name and score. Written when a name is entered, on leaving a puzzle and on quitting. The saved games store holds just that file, as the folder holds the exe too."
+  menu: "Its menu is a Space Invaders screen: the cannon follows the pointer's x and a click fires, and a shot through a gap between the invaders at a flying saucer's button (New, Restore, Language, Quit) picks it. New asks for a name and then goes straight into the first puzzle."
+  checked: "2026-12-09: built from the Rev 1 pressing (PC version 1.0.2.2; volume DRBRAIN4); played a new game into the first puzzle, saved and restored it after a relaunch, with sound, and quit from the game's own menu and with the app's Quit, on Wine 11.23. A disc image with another volume name (DB4_1022) has the same exe."
