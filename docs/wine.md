@@ -14,7 +14,7 @@ fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
-| `11.23-macfixes.6` | Build 6 of the same (a preview): build 5's, and a pop-up keeps its picture through [a no-redraw resize](#win16-under-otvdm) | The Way Things Work (a port in progress) |
+| `11.23-macfixes.6` | Build 6 of the same (a preview): build 5's, and a pop-up keeps its picture through [a no-redraw resize](#win16-under-otvdm) | The Way Things Work (a port in progress), The Lost Mind of Dr. Brain |
 | `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface), and the fixes otvdm's 16-bit programs need, [below](#win16-under-otvdm) | Kapu Cave |
 | `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Every program Wine runs |
 | `11.23-macfixes.3` | Build 3 of the same (a preview): view layers, and the fix for [a fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Key Fairy's wrapps built before 2026-12-06, until they're updated |
@@ -911,6 +911,29 @@ What otvdm doesn't change is how a Windows 3.x program behaves: The Way
 Things Work stops and rewinds its animations and sound when it loses focus,
 as it did on Windows 3.1 (`--wine.focus=keep`, [the window
 host](#a-programs-windows-in-the-wrapps-own)).
+
+The Lost Mind of Dr. Brain (Sierra, 1995) runs the same way, from its CD on
+a CD drive, and needs more of otvdm than its release has:
+
+- **A 256-colour screen.** The program won't start without one ("requires
+  support for 256 colors"). otvdm gives a program its 8-bit mode only when it
+  has the `256COLOR` compatibility layer, which it reads from
+  `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers`,
+  by the program's path, or for one on a CD drive by a value named
+  `SIGN.MEDIA=<hash> <name>` (`krnl386/compat.c`), the hash folding together
+  the sizes of the drive's first nine files in the order Windows lists them.
+  The bundle writes the value its disc has, so the disc must be as it is
+  (a `.windows-label` file on the drive would be the first file and change
+  the hash). `DIBPalette=1` in `otvdm.ini` then has otvdm emulate the palette.
+- **A palette the program only erases on.** With `DIBPalette`, otvdm 0.9.0
+  asks the program to repaint at every step of a palette change, and this
+  program only clears there, so its scenes draw black but for what animates
+  (otvdm issue 1114). Pull request 1636 to otvdm, an 8-bit palette shadow
+  with the screen read back from it, fixes it; the bundle uses otvdm's own
+  CI build of the pull request, pinned by its hash, until a release has it.
+  The same change adds `WindowedFullscreen=1`, which turns the program's
+  borderless 640x480 popup into a titled window of that size, which the
+  window host can take into a Space and scale.
 
 ### Sound and a changed output
 

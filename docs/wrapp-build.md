@@ -1001,7 +1001,7 @@ generic icon in the asset catalog and would win over the file. The Nancy Drew
 games' icon is the nancy-drew module's `assets/nancy-drew.icns`, which its
 `set-icon` function copies in and names (`DO nancy-drew.set-icon`); a program
 with an icon of its own keeps it in its bundle's `assets/`, as Ingenious, SkiFree,
-LaserTank, Bioscopia and Iji do (`COPY bundle:assets/ingenious.icns …`). The
+LaserTank, Bioscopia, Iji and The Lost Mind of Dr. Brain do (`COPY bundle:assets/ingenious.icns …`). The
 app's name is `APP --name`'s, else the game's title, and its bundle id the
 one Second Chance gives it (`WrappLock.wrappBundleID`), which always wins
 over the Wrappfile's `APP --default-id` (`RecordedApp.id(given:)`); with
