@@ -1,0 +1,4 @@
+# The encyclopedia's home screen, the first it shows, with its menu.
+kind: "text"
+tags: ["running"]
+text: { strings: ["encyclopedia articles", "media features"] }

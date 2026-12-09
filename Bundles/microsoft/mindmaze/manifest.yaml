@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "microsoft/mindmaze"
+version: 1
+title: "MindMaze"
+display-name: "MindMaze"
+allow-paths: []
+
+editions:
+  - id: "encarta-97"
+    source: "disc"
+    build:
+      target: "disc"   # Encarta 97 installed by hand under Wine, the disc kept on D:
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      matchers:
+        - { file-exists: "AAMSSTP/ENCARTA/ENC97.EXE" }   # the program its setup copies
+        - { volume-name: "ENC97ENC" }
+
+installed: # what a folder holding Encarta 97 already installed has: the build installs from the disc alone
+  - all-of:
+      - { file-exists: "ENC97.EXE" }
+      - { file-exists: "ENCART97.DAT" }
+
+tests:
+  scenario: "wine/starts-and-quits"
+  window: "fullscreen"   # its 640x480 window, scaled up from the display mode its launch sets, in a Space
+  layouts: # the top level of real discs and installed copies, which its installed signs are checked against
+    - disc: "encarta-97/disc-1"
+      files: ["AAMSSTP/", "AUTORUN.INF", "ENC97.CD1", "ENCYC97/", "MMCAT/", "README.HLP", "SETUP.EXE", "SWAPFILE.HLP"]
+
+notes:
+  engine-family: "mfc"
+  graphics-api: "gdi"
+  about: "MindMaze, the castle quiz game in Microsoft Encarta 97 Encyclopedia (1996), one Windows 95/3.1 CD. It isn't a program of its own: it's part of the encyclopedia's ENC97.EXE (MFC 4.0, Multimedia Viewer 2.0 books), reached by Media Features, then MindMaze (Ctrl+Z, which earlier Encartas used, opens a tour in 97), and reads its questions, pictures and music from the disc. So the app is the whole encyclopedia, its disc kept on D:."
+  install: "The disc's setup is a 16-bit Wise installer, which Wine can't run on an Apple Silicon Mac, so the build does what it does by hand: AAMSSTP/ENCARTA (and its UPDATES files beside it), the MFC 4.0 and AM16 DLLs, the fonts, and the registry values that say where the program and the disc are (CodePath, DATPath, BookPath, DiscPath0)."
+  saves: "MindMaze keeps its players and their points in the registry (HKCU\\Software\\Microsoft\\Microsoft Reference\\Encarta Encyclopedia\\97\\MindMaze97, Player<n>=\"<points>,<level>,<name>\"), so in the app's prefix: no store can hold them, and a new build of the app starts with none. It writes a player's points only when MindMaze is closed, which the app's Quit does first (its quit keys)."
+  sound: "MIDI music and wave effects both play under Wine's CoreAudio driver."
+  checked: "2026-12-10: built from myabandonware's Encarta 97 disc image (ENC97ENC.iso, sha256 06c77573…367d), its files as a folder; reached MindMaze, made a player, answered a question (59 points), with music; points kept over a relaunch once MindMaze was closed; quit with Command-Q and the close button from home, Media Features and MindMaze, and with Encarta's own; the integration test passed; Wine 11.23-macfixes.6."

@@ -1,0 +1,50 @@
+# MindMaze, the castle quiz game in Microsoft Encarta 97 Encyclopedia
+# (1996). It's part of the encyclopedia's own program, ENC97.EXE (Media
+# Features, then MindMaze), not a program of its own, and reads its questions,
+# pictures and music from the disc, so the app is the encyclopedia with the
+# disc kept in its drive.
+INPUT disc-1
+CONST install-dir = "C:/Program Files/Microsoft Reference/Encarta 97"
+
+FROM --module=wine@11.23-macfixes.6 prefix AS disc
+# The disc on D:, a CD drive: the encyclopedia finds it by ENC97.CD1 at its
+# root and reads its books from ENCYC97.
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/encarta-cd
+# What the disc's setup does, by hand, as it's a 16-bit Wise installer, which
+# Wine can't run on an Apple Silicon Mac (otvdm could, but nothing it does
+# needs Win16 afterwards). The program's files; its update files
+# (UPDATES\*.EWL, *.YBK), which it looks for in its own folder too, and says
+# "Required files are missing" without; the MFC 4.0 and AM16 DLLs it links,
+# beside it; the sound engine's settings; and its fonts.
+COPY --from=${input.disc-1} AAMSSTP/ENCARTA/ ${const.install-dir}/
+COPY --from=${input.disc-1} AAMSSTP/ENCARTA/UPDATES/ ${const.install-dir}/
+COPY --from=${input.disc-1} AAMSSTP/SYSTEM32/MFC40.DLL ${const.install-dir}/MFC40.DLL
+COPY --from=${input.disc-1} AAMSSTP/SYSTEM32/AM16.DLL ${const.install-dir}/AM16.DLL
+COPY --from=${input.disc-1} AAMSSTP/SYSTEM32/AMF16.DLL ${const.install-dir}/AMF16.DLL
+COPY --from=${input.disc-1} AAMSSTP/SYSTEM32/E97SPAM.INI C:/windows/E97SPAM.INI
+COPY --from=${input.disc-1} AAMSSTP/FONTS/ C:/windows/Fonts/
+# Where it was installed and where its disc is, as setup records them: its
+# own folder (CodePath, and DATPath for ENCART97.DAT), the disc (DiscPath0)
+# and the books on it (BookPath). Without them it says "An unknown error has
+# occurred while initializing Encarta Encyclopedia".
+WINE.REGISTRY --set "HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Microsoft Reference\Encarta Encyclopedia\97:CodePath" "C:\Program Files\Microsoft Reference\Encarta 97\"
+WINE.REGISTRY --set "HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Microsoft Reference\Encarta Encyclopedia\97:DATPath" "C:\Program Files\Microsoft Reference\Encarta 97\"
+WINE.REGISTRY --set "HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Microsoft Reference\Encarta Encyclopedia\97:BookPath" "D:\ENCYC97\"
+WINE.REGISTRY --set "HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Microsoft Reference\Encarta Encyclopedia\97:DiscPath0" "D:\"
+WINE.REGISTRY --set "HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Microsoft Reference\Encarta Encyclopedia\97:ProductName" "Encarta 97 Encyclopedia"
+# It draws with GDI, in a 640x480 window with a title bar of its own, made
+# for a 640x480 screen. Started in a 640x480 mode, which Wine emulates, the
+# window fills the screen and Wine scales it up, in a Space of its own.
+# MindMaze keeps its players and their progress in the registry
+# (HKCU\…\Encarta Encyclopedia\97\MindMaze97), in the app's prefix, and
+# writes a player's points only when MindMaze itself is closed: Wine's quit
+# ends the encyclopedia with MindMaze open and its points lost. So Quit
+# closes what's open the way a player would, with Alt+F4 (MindMaze asks "Are
+# you sure?", Return answers OK), back through Media Features to the home
+# screen, which Alt+F4 quits; from anywhere else the first Alt+F4s get there
+# sooner, and those left over find nothing. The close button does the same:
+# Encarta takes no notice of its window being closed.
+LAUNCH --wine.graphics=unknown --wine.display-mode=640x480 --wine.window=fullscreen \
+    --wine.quit-key="alt+f4 return alt+f4 alt+f4 alt+f4" \
+    --wine.close-key="alt+f4 return alt+f4 alt+f4 alt+f4" \
+    "${const.install-dir}/ENC97.EXE"
