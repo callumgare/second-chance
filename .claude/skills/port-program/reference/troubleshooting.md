@@ -140,6 +140,11 @@ the player should know, and save often.
 | --- | --- | --- |
 | Too fast or too slow | `cycles` | A GOG or eXo `.conf` for the game says what works |
 | No sound | Sound card settings in the game's own setup | Run its `SETUP.EXE`/`INSTALL.EXE` in DOSBox once and keep the config file it writes |
+| Too fast, and no `.conf` for it | The module sets no cycles (DOSBox Staging gives a real-mode game 3000/ms) | `LAUNCH` a `.BAT` the build writes: `config -set cpu_cycles=<n>`, the program, then `exit` (Supaplex's `assets/arrange.sh`) |
+| A `.BAT` launch leaves DOSBox at its `C:\>` prompt after the game quits | A batch file run as DOSBox's last `-c` swallows `--exit` | End the batch file with `exit` |
+| Near silence | The game's own config picks the PC speaker (Supaplex ships `SUPAPLEX.CFG` `ikny`) | Have the build write the config for a Sound Blaster (DOSBox's default SB16, A220 I7 D1) |
+| A key press does nothing, a held one works | The game polls scancodes and misses a 60 ms press | In a slot, hold keys: `space:hold=300ms` |
+| Clicks and moves in a slot never reach the game's pointer | No synthetic mouse input reaches DOSBox in a background login: not Screen Slots' clicks, its relative moves (with Accessibility), nor `sc puppet do click`, with `mouse_capture` onclick or seamless (Supaplex, 2026-12) | Test by keyboard; a menu that takes arrows only without a mouse driver can be tried with DOSBox by hand and `--set dos_mouse_driver=false`; the mouse itself needs a real screen |
 
 ## Director games, whatever runs them
 
