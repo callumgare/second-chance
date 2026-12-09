@@ -88,6 +88,14 @@ nonisolated extension GameInfoProvider {
             displayName: "Ingenious"
         ),
         GameInfo(
+            id: "mindmaze",
+            title: "MindMaze",
+            diskCount: 1,
+            internalGameExePath: "/Program Files/Microsoft Reference/Encarta 97/ENC97.EXE",
+            program: "microsoft/mindmaze",
+            displayName: "MindMaze"
+        ),
+        GameInfo(
             id: "key-fairy",
             title: "Key Fairy",
             diskCount: 1,
