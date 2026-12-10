@@ -9,11 +9,12 @@ as a whole, to a newer Wine. How Wine is fetched, prepared and patched is
 
 ## What we have
 
-The wine module (`Modules/wine/module.yaml`) offers six versions, each
+The wine module (`Modules/wine/module.yaml`) offers seven versions, each
 fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
+| `11.23-macfixes.7` | Build 7 of the same (a preview): build 6's, and an 8-bit `ColorDepth` screen is [a palette device](#an-8-bit-screen-with-no-palette) | I SPY Spooky Mansion |
 | `11.23-macfixes.6` | Build 6 of the same (a preview): build 5's, and a pop-up keeps its picture through [a no-redraw resize](#win16-under-otvdm) | The Way Things Work (a port in progress), The Lost Mind of Dr. Brain |
 | `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface), and the fixes otvdm's 16-bit programs need, [below](#win16-under-otvdm) | Kapu Cave |
 | `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Every program Wine runs |
@@ -606,6 +607,7 @@ AppKit's takes the title bar off).
 | [A picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Every Wine (a stub that aborts) | 11.23-macfixes.5 | Kapu Cave runs on build 5 |
 | [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | The Way Things Work runs on build 6 |
 | [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | 11.23-macfixes.6 (`win32u-noredraw-keep-surface-bits`) | The Way Things Work runs on build 6 |
+| [An 8-bit screen with no palette](#an-8-bit-screen-with-no-palette) | Our builds' `ColorDepth` 8 before build 7 | 11.23-macfixes.7 | I SPY Spooky Mansion runs on build 7 |
 
 ### WMI deadlock
 
@@ -938,6 +940,21 @@ a CD drive, and needs more of otvdm than its release has:
   The same change adds `WindowedFullscreen=1`, which turns the program's
   borderless 640x480 popup into a titled window of that size, which the
   window host can take into a Space and scale.
+
+### An 8-bit screen with no palette
+
+A program told by `ColorDepth` 8 (`AppDefaults\<exe>\Mac Driver`) that the
+screen has 8 bits a pixel, or given an 8-bit emulated display mode, saw 8
+bits but no palette: `GetDeviceCaps` gave no `RC_PALETTE` in `RASTERCAPS` and
+`SIZEPALETTE` 0, which an 8-bit Windows screen never does. Macromedia
+Director 6 installs a movie's palettes only on a palette device, so I SPY
+Spooky Mansion filled its one palette with Director's default at start and
+drew every 8-bit picture through it: pink, yellow and green noise on every
+screen. From build 7, `ColorDepth` 8 makes the screen a palette device
+(`RC_PALETTE`, `SIZEPALETTE` 256, `NUMRESERVED` 20, `NUMCOLORS` 20), and the
+game's own palettes come through. The emulated mode alone still isn't one:
+a program that needs it sets `ColorDepth` 8 as well
+([its notes](../Bundles/scholastic/i-spy-spooky-mansion/notes/spooky-mansion-under-wine.md)).
 
 ### Sound and a changed output
 

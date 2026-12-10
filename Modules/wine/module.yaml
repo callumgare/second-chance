@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 48
+release: 49
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -127,6 +127,27 @@ versions:
           sha256: "9a7a7f9cf55d89182e0af272fef2f0b2646f2727fece4326049e77d281441acc"
           size: 215831616
           urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build6-macos-x86_64/wine-macfixes-11.23-build6-macos-x86_64.tar.xz"]
+        - id: "wineskin"
+          sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
+          size: 84533420
+          urls: ["https://github.com/Sikarugir-App/Wrapper/releases/download/v1.0/Template-1.0.11.tar.xz"]
+  # Build 7 of the same: build 6's, and a screen given 8 bits a pixel by
+  # ColorDepth=8 is a palette device (RC_PALETTE, SIZEPALETTE 256,
+  # NUMRESERVED 20, NUMCOLORS 20), as 8-bit screens always are on Windows:
+  # Director 6 installs a movie's palettes only on one, so before it every
+  # picture of I SPY Spooky Mansion came through the default palette.
+  # A preview: I SPY Spooky Mansion runs on it.
+  - version: "11.23-macfixes.7"
+    preview: true
+    has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
+    package:
+      # EngineTree's hash of the prepared tree (`sc engine prepare`).
+      prepared: "6394477727b5dd57ece6a9b75a5c890bc1cf80c87e911080b8ffa30ca892f799"
+      sources:
+        - id: "wine-mac-builds"
+          sha256: "59e6fd30f56aea6afacbcf47e0f54aad869939fecc9c3a1725bf4a12df5371c6"
+          size: 215837492
+          urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build7-macos-x86_64/wine-macfixes-11.23-build7-macos-x86_64.tar.xz"]
         - id: "wineskin"
           sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a"
           size: 84533420

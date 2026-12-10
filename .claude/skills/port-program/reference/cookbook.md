@@ -106,7 +106,14 @@ END
 
 Its setup's work done by hand (files copied, its `.INI` written into
 otvdm's `WINDOWS` folder) is usually simpler than running a 16-bit setup
-under otvdm. A program made for one screen size wants `--wine.window=fullscreen
+under otvdm. When the 16-bit program is only a setup that installs a 32-bit
+one, give otvdm its overrides under
+`HKEY_CURRENT_USER\Software\Wine\AppDefaults\otvdmw.exe\DllOverrides`
+instead (a `.reg` imported with `regedit /s`, as I SPY Spooky Mansion's
+bundle does): set for every program, `krnl386.exe16=native` breaks a 32-bit
+program's kernel32. Run the setup through `cmd /c "cd /d <its folder> &&
+C:\otvdm\otvdmw.exe SETUP.EXE /s"`: from a bare `RUN` it has no current
+drive and stops at once (`GetTempFileName16 could not get current drive`). A program made for one screen size wants `--wine.window=fullscreen
 --wine.resize=scale`.
 
 ## A disc the program reads at run time
