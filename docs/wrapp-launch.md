@@ -98,7 +98,10 @@ folder in the wrapp (`Contents/SharedSupport/dosbox/c/`, as Wine's C: is the
 prefix's `drive_c`), so what the Wrappfile writes (`C:/TYRIAN/TYRIAN2K.EXE`)
 is what the game sees. The saves volume is laid over that C:
 (`mount c … -t overlay`): what the game writes goes there, and the wrapp is
-never written to. `--exit` ends DOSBox
+never written to. `LAUNCH --dosbox.cdrom=C:/<folder>/` gives a folder of that
+C: the letter D: as a CD drive too (`mount d … -t cdrom`), for a game that
+reads some files only from its disc's drive, which it finds through MSCDEX
+(The Incredible Machine 2's spoken help and hints). `--exit` ends DOSBox
 when the game does.
 
 **Basilisk II** (`BasiliskRuntime`) runs a classic Mac program on an emulated

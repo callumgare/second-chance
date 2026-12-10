@@ -59,13 +59,22 @@ final class DOSBoxRuntime: GameStarting {
         let parts = config.gameExePath.split(separator: "/").map(String.init)
         let folder = "\\" + parts.dropLast().joined(separator: "\\")
         let writes = config.appSupportPath.path
-        let arguments = [
+        var arguments = [
             "--noprimaryconf",                               // None of the person's own DOSBox settings
             "--nolocalconf",
             "--working-dir", writes,                         // Where DOSBox may write (its captures)
             "--fullscreen",
             "-c", "mount c \(quoted(layout.dosboxC.path))",  // DOSBox's C:, in the wrapp
             "-c", "mount c \(quoted(writes)) -t overlay",    // What it writes, kept outside the wrapp
+        ]
+        // A folder of C: as the CD drive D: too (`--dosbox.cdrom=C:/TIM2/`),
+        // for a game that reads files only from its disc's drive.
+        if let cdrom = config.launch.options["dosbox.cdrom"], cdrom.uppercased().hasPrefix("C:") {
+            let folder = cdrom.dropFirst(2).drop { $0 == "/" || $0 == "\\" }
+            let host = layout.dosboxC.appendingPathComponent(String(folder)).path
+            arguments += ["-c", "mount d \(quoted(host)) -t cdrom"]
+        }
+        arguments += [
             "-c", "c:",
             "-c", "cd \(folder)",                            // The program's folder, as DOS names it
             "-c", parts.last ?? "",

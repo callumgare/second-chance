@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "dosbox"
-release: 4
+release: 5
 native: "dosbox"                             # its Swift: DOSBoxRuntime, DOSBoxBuild
 versions:
   # DOSBox Staging's own Mac build, prepared on the Mac that builds
@@ -27,3 +27,9 @@ build:
     # overlay), holding what the game writes:
     # LAUNCH --mount=type=store,source=<store>,target=C:/,dosbox.overlay
     store: ["overlay"]
+  core-options:
+    # A launch's: cdrom=<a folder on C:> (C:/TIM2/) gives that folder the
+    # letter D: as a CD drive too (mount d … -t cdrom), for a game that reads
+    # some of its files only from its disc's drive, which it finds through
+    # MSCDEX.
+    LAUNCH: { cdrom: value }

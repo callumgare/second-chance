@@ -393,6 +393,22 @@
         "versions" : [
           "0.83.0"
         ]
+      },
+      {
+        "data" : [
+
+        ],
+        "files" : {
+          "module.yaml" : "yaml:b2327f2ef6fcd3c1a3a9b4d3b55488b1d0d189bc31d3e8c6be0d3b15a3e02367",
+          "scenarios/starts-and-quits.yaml" : "yaml:09826a2aa3163260e945de506f5727cacdee2659cf020c6c33c8501af38ab05a"
+        },
+        "functions" : [
+
+        ],
+        "release" : 5,
+        "versions" : [
+          "0.83.0"
+        ]
       }
     ],
     "her-download" : [

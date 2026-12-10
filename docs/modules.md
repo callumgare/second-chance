@@ -163,7 +163,9 @@ build:
 - **`core-options`** are the options it adds to core instructions, by
   instruction, in a stage that has the module: the wine module's `LAUNCH
   --wine.graphics`, the steam
-  and big-fish modules' `LAUNCH --steam.exe` and `--big-fish.exe`. Each is a
+  and big-fish modules' `LAUNCH --steam.exe` and `--big-fish.exe`, the dosbox
+  module's `LAUNCH --dosbox.cdrom` (a folder of C: as the CD drive D:,
+  [wrapp-launch.md](wrapp-launch.md#modules)). Each is a
   kind or `{ kind, role }`, as an instruction's options are.
 - **`mount-fields`** are the fields it adds to core mount types, by type,
   written `<module>.<field>=…` in a `--mount=`: the dosbox module's
