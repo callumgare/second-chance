@@ -694,6 +694,32 @@ def raw_sectors(path: Path, data: bytes) -> dict | None:
     return out
 
 
+def cue_sheet(path: Path, data: bytes) -> dict | None:
+    """A cue sheet: its files and tracks (a data track, then a mixed-mode
+    disc's music tracks), and the data track's start, so the .bin beside it
+    can be cut to an ISO. Second Chance keeps only the first data track."""
+    if path.suffix.lower() != ".cue" or b"TRACK" not in data.upper():
+        return None
+    text = data.decode("latin-1", "replace")
+    files = re.findall(r'(?im)^\s*FILE\s+"?([^"\r\n]+?)"?\s+(\w+)\s*$', text)
+    tracks = re.findall(r"(?im)^\s*TRACK\s+(\d+)\s+(\S+)", text)
+    starts = re.findall(r"(?im)^\s*INDEX\s+01\s+(\d+):(\d+):(\d+)", text)
+    out: dict = {"format": "cue sheet", "files": [f"{n} ({t})" for n, t in files],
+                 "tracks": [f"{int(n)} {t}" for n, t in tracks]}
+    audio = sum(1 for _, t in tracks if t.upper() == "AUDIO")
+    if audio:
+        out["music tracks"] = audio
+    if tracks and tracks[0][1].upper().startswith("MODE") and len(starts) > 1:
+        m, sec, fr = (int(x) for x in starts[1])
+        out["data track sectors"] = (m * 60 + sec) * 75 + fr
+        out["unpack with"] = (f"the first {out['data track sectors']} sectors of the .bin are the data track: run identify.py on "
+                              "the .bin, and cut those sectors to an ISO as it says")
+    for name, _ in files:
+        if not (path.parent / name).exists() and not any(p.name.lower() == name.lower() for p in path.parent.iterdir()):
+            out.setdefault("missing", []).append(name)
+    return out
+
+
 def identify_file(path: Path, look_inside: bool = True) -> dict:
     size = path.stat().st_size
     rep: dict = {"path": str(path), "size": size, "file": file_cmd(path)}
@@ -715,6 +741,9 @@ def identify_file(path: Path, look_inside: bool = True) -> dict:
     raw = raw_sectors(path, data)
     if raw:
         rep["disc"] = raw
+    cue = cue_sheet(path, data)
+    if cue:
+        rep["disc"] = cue
     scan = data + tail
     c = container(data)
     if c:
