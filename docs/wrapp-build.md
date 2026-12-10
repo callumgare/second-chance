@@ -173,8 +173,19 @@ along with this user's helpers for that image that have nothing mounted
 alone), and fails with `DiskImage.HungError`, leaving the Mac as it was. An
 attach `hdiutil` gives up on itself ("attach failed - Operation timed out",
 a couple of minutes in on a Mac whose disk service is slow) leaves its image
-attached with nothing mounted, so it is released and fails the same way,
-rather than being taken for an image that won't open.
+attached with nothing mounted: its disk was lost on arrival.
+
+**A disk lost on arrival is attached again.** The disk service sometimes
+creates an attach's disk and never probes it, and hdiutil then waits out
+120 s and gives up. It happened to most disc builds of a full integration
+run, the second disc of a two-disc game too, a second after the first
+mounted, and the same image attached again went straight through. So from
+10 s into an attach, `DiskImage.attach` looks every 2 s for its image's
+attachment having disks the disk service has no description of and nothing
+mounted; one that has is stopped, its image released, and the attach made
+again, three tries in all, before it fails with `DiskImage.LostDiskError`.
+An attach hdiutil gave up on itself is treated the same way, rather than
+being taken for an image that won't open.
 
 **Two things slow every attach on a Mac, and are cleared where they can
 be.** A healthy Mac attaches a disc image in under a second.
@@ -187,10 +198,16 @@ be.** A healthy Mac attaches a disc image in under a second.
   mounted, and the service has no record of it. The service then never
   reports itself idle, and every attach waits 120 s for that. Killing the
   disk's helper removes it. Three attaches started at the same moment
-  are what lose one, and two at once never have.
+  are what lose one, and two at once never have. An attach started while
+  another image is being ejected loses one too, when a disk service client
+  is slow to answer the eject (10 s): one build's disc being detached as the
+  next build attached its own failed every disc game of a full integration
+  run that way.
 
 So attaches take one of two Mac-wide slots, file locks in `/tmp` that every
-account shares (`AttachSlots`). Both kinds of stuck image are looked for
+account shares (`AttachSlots`), and a detach (`DiskImage.detach`, or
+`DiskImage.exclusively` around one a job runs) waits for both, so no attach
+is in flight while an image is ejected. Both kinds of stuck image are looked for
 before every attach (`hdiutil info` takes 10 ms) and after any that hangs
 or takes over 20 s (`DiskImage.clearStuck`). An orphaned volume of this
 account's is unmounted, and a lost disk's helper that it runs is killed.

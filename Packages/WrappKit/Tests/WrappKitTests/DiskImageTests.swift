@@ -89,6 +89,43 @@ struct DiskImageTests {
         third.release()
     }
 
+    @Test("An attach's disk is lost on arrival when its devices are unknown to the disk service and nothing is mounted")
+    func lostOnArrival() {
+        let image = URL(fileURLWithPath: "/store/disc-2.iso")
+        func attachment(_ path: String = "/store/disc-2.iso", owner: uid_t = 501, devices: [String] = ["/dev/disk20"],
+                        mounted: [String] = []) -> DiskImage.Attachment {
+            DiskImage.Attachment(image: path, owner: owner, helper: 4242, devices: devices, mountPoints: mounted)
+        }
+        let unknown: (String) -> Bool = { _ in false }
+        #expect(DiskImage.lostOnArrival(image, [attachment()], user: 501, known: unknown))
+        // Probed by the service: only slow.
+        #expect(!DiskImage.lostOnArrival(image, [attachment()], user: 501, known: { _ in true }))
+        // Not arrived yet, already mounted, another account's or another image.
+        #expect(!DiskImage.lostOnArrival(image, [attachment(devices: [])], user: 501, known: unknown))
+        #expect(!DiskImage.lostOnArrival(image, [attachment(mounted: ["/Volumes/X"])], user: 501, known: unknown))
+        #expect(!DiskImage.lostOnArrival(image, [attachment(owner: 502)], user: 501, known: unknown))
+        #expect(!DiskImage.lostOnArrival(image, [attachment("/store/disc-1.iso")], user: 501, known: unknown))
+    }
+
+    @Test("A detach waits for every attach in flight, and no attach starts while it holds the slots")
+    func detachTakesEverySlot() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("slots-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let slots = AttachSlots(directory: directory, count: 2, pollInterval: .milliseconds(10))
+        let attaching = try #require(slots.tryAcquire())
+
+        let detaching = Task { try await slots.acquireAll(for: "detaching x.iso") }
+        attaching.release()
+        let all = try await detaching.value
+        #expect(all.map(\.index).sorted() == [0, 1])
+        #expect(slots.tryAcquire() == nil)
+
+        all.forEach { $0.release() }
+        let next = try #require(slots.tryAcquire())
+        next.release()
+    }
+
     @Test("Attaching goes ahead without a slot where no lock can be made")
     func noSlotFolder() async throws {
         let slots = AttachSlots(directory: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)"), pollInterval: .milliseconds(10))

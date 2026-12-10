@@ -31,7 +31,8 @@ private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Sha
 /// account can't clear fail the attach (`StuckError`), naming the command
 /// an administrator runs, rather than being waited out. Attaches take one
 /// of two Mac-wide slots (`AttachSlots`), as three at once is what loses a
-/// disk.
+/// disk, and a detach (`detach`) takes both, as an attach during an eject
+/// loses one too.
 nonisolated public enum DiskImage {
     /// How long an attach may take. A disc image attaches in seconds, and
     /// under load in under a minute; nothing signals a hang, so it is timed.
@@ -44,13 +45,8 @@ nonisolated public enum DiskImage {
     public struct HungError: LocalizedError, Sendable {
         public let image: URL
         public let timeout: Duration
-        /// hdiutil gave up itself, rather than outlasting `timeout`.
-        public var timedOutItself = false
         public var errorDescription: String? {
-            let what = timedOutItself
-                ? "hdiutil attach of \(image.lastPathComponent) timed out by itself"
-                : "hdiutil attach of \(image.lastPathComponent) hung (no answer in \(timeout))"
-            return what + "; it was stopped, and its disk image released. "
+            "hdiutil attach of \(image.lastPathComponent) hung (no answer in \(timeout)); it was stopped, and its disk image released. "
                 + "If attaches keep hanging, the Mac's disk service is stuck: the log names any stuck disk image it found, and restarting clears it."
         }
     }
@@ -58,7 +54,38 @@ nonisolated public enum DiskImage {
     /// Run `hdiutil attach <image> <options>`, killing it and releasing the
     /// image if it takes longer than `timeout`. Its output, as
     /// `Process.output` gives it.
-    public static func attach(_ image: URL, options: [String], timeout: Duration = attachTimeout) async throws -> ProcessOutput {
+    ///
+    /// A disk the disk service loses on arrival (`lostOnArrival`) is noticed
+    /// while hdiutil waits, its attach stopped and its image released, and
+    /// the attach made again, up to `attempts` times in all: the next attach
+    /// of the same image has always gone through at once.
+    public static func attach(_ image: URL, options: [String], timeout: Duration = attachTimeout,
+                              attempts: Int = 3) async throws -> ProcessOutput {
+        for attempt in 1...max(attempts, 1) {
+            do {
+                return try await attachOnce(image, options: options, timeout: timeout)
+            } catch let error as LostDiskError where attempt < attempts {
+                logger.warning("\(error.localizedDescription); attaching it again (attempt \(attempt + 1) of \(attempts))")
+            }
+        }
+        throw LostDiskError(image: image)
+    }
+
+    /// The disk service lost an attach's disk on arrival, and it was released.
+    public struct LostDiskError: LocalizedError, Sendable {
+        public let image: URL
+        public var errorDescription: String? {
+            "The disk service lost the disk of \(image.lastPathComponent) as it arrived, so its attach was stopped and its disk image released"
+        }
+    }
+
+    /// How long an attach waits before it looks for its disk having been
+    /// lost on arrival, and how often it looks after that. A disk the
+    /// service is merely slow to probe is known to it from its arrival.
+    static let lostCheckAfter: Duration = .seconds(10)
+    static let lostCheckInterval: Duration = .seconds(2)
+
+    private static func attachOnce(_ image: URL, options: [String], timeout: Duration) async throws -> ProcessOutput {
         try Task.checkCancellation()
         // Cleared if this account can; otherwise failing beats waiting them out.
         let stuck = await clearStuck()
@@ -78,7 +105,17 @@ nonisolated public enum DiskImage {
         process.terminationHandler = { _ in finished.signal() }
         try process.run()
         // What attach says fits a pipe's buffer, so it's read once it's done.
-        guard await finished.wait(timeout: timeout) else {
+        var done = await finished.wait(timeout: min(lostCheckAfter, timeout))
+        while !done, ContinuousClock.now - started < timeout {
+            if await lostOnArrival(image) {
+                kill(process.processIdentifier, SIGKILL)
+                await release(image)
+                await clearStuck()
+                throw LostDiskError(image: image)
+            }
+            done = await finished.wait(timeout: min(lostCheckInterval, timeout - (ContinuousClock.now - started)))
+        }
+        guard done else {
             kill(process.processIdentifier, SIGKILL)
             await release(image)
             await clearStuck()
@@ -92,13 +129,47 @@ nonisolated public enum DiskImage {
         if timedOutItself(output) {
             await release(image)
             await clearStuck()
-            throw HungError(image: image, timeout: timeout, timedOutItself: true)
+            throw LostDiskError(image: image)
         }
         if ContinuousClock.now - started > slowAttach {
             logger.warning("Attaching \(image.lastPathComponent) took \(ContinuousClock.now - started); looking for stuck disk images")
             await clearStuck()
         }
         return output
+    }
+
+    /// Whether this account's attachment of `image` has disks the disk
+    /// service has no description of, and nothing mounted.
+    static func lostOnArrival(_ image: URL) async -> Bool {
+        guard let info = try? await Process.output(of: "/usr/bin/hdiutil", ["info", "-plist"]), info.succeeded else { return false }
+        return lostOnArrival(image, attachments(infoPlist: Data(info.output.utf8)), user: getuid(), known: knownToDiskService)
+    }
+
+    static func lostOnArrival(_ image: URL, _ attachments: [Attachment], user: uid_t, known: (String) -> Bool) -> Bool {
+        let wanted = image.resolvingSymlinksInPath().path
+        return attachments.contains { attachment in
+            URL(fileURLWithPath: attachment.image).resolvingSymlinksInPath().path == wanted
+                && attachment.owner == user && attachment.mountPoints.isEmpty
+                && !attachment.devices.isEmpty && !attachment.devices.contains(where: known)
+        }
+    }
+
+    /// Run `hdiutil detach <target> <options>` (a device or a mount point)
+    /// with no attach in flight on the Mac, as an attach started during an
+    /// eject loses its disk (`AttachSlots`).
+    public static func detach(_ target: String, options: [String] = ["-quiet"]) async throws -> ProcessOutput {
+        try await exclusively(detaching: target) {
+            try await Process.output(of: "/usr/bin/hdiutil", ["detach", target] + options)
+        }
+    }
+
+    /// Run `body`, which detaches `target` by other means (a job that logs
+    /// its commands), with no attach in flight on the Mac.
+    public static func exclusively<T: Sendable>(detaching target: String,
+                                                _ body: () async throws -> T) async throws -> T {
+        let slots = try await AttachSlots().acquireAll(for: "detaching \(URL(fileURLWithPath: target).lastPathComponent)")
+        defer { slots.forEach { $0.release() } }
+        return try await body()
     }
 
     /// Whether hdiutil gave up on the attach itself: it is attached, but

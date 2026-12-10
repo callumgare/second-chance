@@ -276,10 +276,14 @@ nonisolated extension ScummVMBuild {
             try await job.run("/usr/bin/ditto", ["--rsrc", app.appendingPathComponent("Frameworks").path,
                                                  job.tree.appendingPathComponent("Frameworks").path])
         } catch {
-            try? await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+            _ = try? await DiskImage.exclusively(detaching: mount.path) {
+                try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+            }
             throw error
         }
-        try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+        try await DiskImage.exclusively(detaching: mount.path) {
+            try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+        }
         return [job.tree.appendingPathComponent("MacOS/scummvm")]
     }
 }

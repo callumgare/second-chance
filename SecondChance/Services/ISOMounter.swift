@@ -350,7 +350,7 @@ class ISOMounter {
                 of: "/sbin/mount", ["-t", "cd9660", "-o", "rdonly,nobrowse", device, mountPoint.path])
             guard mount.succeeded else {
                 logger.error("Couldn't mount \(device) as ISO 9660: \(mount.errorOutput)")
-                _ = try? await Process.output(of: "/usr/bin/hdiutil", ["detach", device, "-quiet"])
+                _ = try? await DiskImage.detach(device)
                 try? FileManager.default.removeItem(at: mountPoint)
                 try? FileManager.default.removeItem(at: shadow)
                 return .failed("mount-failed")
@@ -435,7 +435,7 @@ class ISOMounter {
                         logger.error("Failed to unmount \(mountPoint.path): \(unmount.errorOutput)")
                     }
                 }
-                let detach = try await Process.output(of: "/usr/bin/hdiutil", ["detach", mount.device ?? mountPoint.path, "-quiet"])
+                let detach = try await DiskImage.detach(mount.device ?? mountPoint.path)
                 if mount.device != nil {
                     do {
                         try FileManager.default.removeItem(at: mountPoint)

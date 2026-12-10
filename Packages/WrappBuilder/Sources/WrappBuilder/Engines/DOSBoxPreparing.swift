@@ -5,6 +5,7 @@
 //  Preparing DOSBox Staging from its makers' disk image.
 
 import Foundation
+import ProcessKit
 
 nonisolated extension DOSBoxBuild {
     /// What of DOSBox Staging's Resources it runs with: its key maps, code
@@ -42,10 +43,14 @@ nonisolated extension DOSBoxBuild {
             try await job.run("/usr/bin/ditto", ["--rsrc", app.appendingPathComponent("SharedSupport/LICENSE").path,
                                                  resources.appendingPathComponent("DOSBox LICENSE").path])
         } catch {
-            try? await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+            _ = try? await DiskImage.exclusively(detaching: mount.path) {
+                try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+            }
             throw error
         }
-        try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+        try await DiskImage.exclusively(detaching: mount.path) {
+            try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
+        }
         let libraries = try FileManager.default.contentsOfDirectory(at: job.tree.appendingPathComponent("MacOS/lib"),
                                                                     includingPropertiesForKeys: nil)
         return libraries.filter { $0.pathExtension == "dylib" }.sorted { $0.path < $1.path }
