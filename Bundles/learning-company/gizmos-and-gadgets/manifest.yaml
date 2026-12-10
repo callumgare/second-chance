@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "learning-company/gizmos-and-gadgets"
+version: 1
+title: "Super Solvers: Gizmos & Gadgets!"
+display-name: "Gizmos & Gadgets!"
+allow-paths: ["assets/"]   # the script that takes the players file out of the setup's archive
+
+volumes:
+  saves:
+    display-name: "players"   # ssgwin.dat: each player's name and progress
+
+editions:
+  - id: "cd"
+    source: "disc"
+    build:
+      target: "disc"
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      aliases: ["SSGCD"]   # its CD's volume name: the exe below is what tells it, a copy renamed or burned under another name still is
+      matchers:
+        - { file-exists: "SSGWINCD/SSGWIN32.EXE" }
+
+# Its setup copies the Win32 exe, its settings and an empty players file into
+# a folder of its own, and the game still reads everything else from the disc:
+# the exe isn't at the top of the disc (it's in SSGWINCD/), so it tells an
+# installed folder from one.
+installed:
+  - { file-exists: "SSGWIN32.EXE" }
+
+tests:
+  scenario: "wine/starts-and-quits"
+  window: "fullscreen"
+  parameters:
+    sound: true   # its title screen plays its music: a test that hears silence there fails
+  layouts:
+    - disc: "cd/disc-1"   # the hybrid Mac and PC disc, Windows side as the ISO 9660 listing shows it
+      files: ["AUTORUN.INF", "EREG/", "INST_16/", "INST_32/", "SETUP.EXE", "SSGWINCD/", "SSGWINCD.ICO", "TLC.Z", "WING.Z"]
+    - installed: "cd"
+      files: ["SSGWIN32.EXE", "ssgwin.dat", "ssgwincd.ini"]
+
+notes:
+  engine-family: "own"
+  graphics-api: "gdi"
+  about: "The Learning Company's 1993 puzzle and building game, in its 1996 CD for Windows and Mac (version 1.1), on a hybrid CD. The CD's Windows side has a Win16 build and a Win32 one, SSGWIN32.EXE, which plays under Wine: it draws 640x480 in 256 colours through WinG (GDI, with no DirectDraw or Direct3D) into a window with a menu bar, plays speech and music from the CD, and keeps the CD in its drive. Its setup is a 16-bit InstallShield 3 one that only copies files, so the build does it by hand."
+  saves: "One file, ssgwin.dat, in the folder the exe is in (C:/TLC/GIZMOS), holding every player's name, score and progress. It is written when a player is made and when the game exits through its own Exit question (File > Exit, Esc, the window's close button): Yes saves the current game. Solving a puzzle or picking up a part doesn't write it, so a crash or a kill loses what's been done since. The file comes from the setup's archive (an empty player list, taken out by assets/is3-extract.pl) and is dated as the archive dates it, so the store's copy always wins over the app's. The settings file, ssgwincd.ini, is only read."
+  menu: "It has a Windows menu bar (File, Options, Help). File's Exit asks 'Exit the Program: your current game will be saved. Yes/No' and Yes quits and saves. Alt+F4 raises the same question; Esc raises it too, but in the opening scenes Esc quits at once, without asking. A New Player hint on screen swallows the first Alt+F4, so the quit keys are pressed twice."
+  crash: "Seen once: a page fault at 004025E8 after a puppet click outside the picture while the game held the pointer to the inventory strip with a part selected. The game's blitter doesn't clip the bottom edge (sp00nznet's notes), and WrappPuppeteer's pointer can leave a game's ClipCursor rectangle where a player's can't. Not reproduced with a real pointer."
+  checked: "2026-12-10: built from the CD's Windows side (volume SSGCD, version 1.1) on Wine 11.23; played a new player into the Automotive workshop and warehouse, solved two puzzles and picked up a part, with speech, music and right colours throughout; File > Exit and the app's Quit saved the player and a relaunch put him back in the same room with his score."

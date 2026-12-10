@@ -1,0 +1,44 @@
+# Super Solvers: Gizmos & Gadgets! (The Learning Company), the 1996 CD for
+# Windows and Mac (version 1.1). Its Windows side has a Win16 build and a
+# Win32 one (SSGWIN32.EXE), which plays under Wine; it reads its pictures,
+# speech and music from the disc, so the app keeps the disc in its drive.
+INPUT disc-1
+# The players: ssgwin.dat in the game's folder, each player's name and
+# progress.
+STORE saves
+CONST install-dir = "C:/TLC/GIZMOS"
+CONST program = "${const.install-dir}/SSGWIN32.EXE"
+
+FROM --module=wine@11.23-macfixes.6 prefix AS disc
+# The disc on D:, a CD drive.
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/gizmos-cd
+# What its setup does, by hand, as the setup is a 16-bit InstallShield 3
+# one: the Win32 program, and the players file from the setup's archive
+# (TLC.Z), which is compressed, so a script of the bundle's takes it out.
+COPY --from=${input.disc-1} SSGWINCD/SSGWIN32.EXE ${const.program}
+RUN --mount=type=bind,source=assets/is3-extract.pl,target=/is3-extract.pl \
+    perl is3-extract.pl "SharedSupport/prefix/drive_c/gizmos-cd/disk-1/TLC.Z" "game\ssgwin.dat" "SharedSupport/prefix/drive_c/TLC/GIZMOS/ssgwin.dat"
+# Its settings beside it: the 256-colour pictures (Graphics=3, as setup
+# writes) and where its data is on the disc (CDDrive), which setup works
+# out; without it, the game says its CD couldn't be found.
+RUN printf '[Gizmos & Gadgets! CD]\r\nGraphics=3\r\nCDDrive=D:\\SSGWINCD\\\r\n' > "SharedSupport/prefix/drive_c/TLC/GIZMOS/ssgwincd.ini"
+# It looks for C:\windows\system\midimap.cfg, a Windows 3.1 file, and
+# without it says the MIDI driver for the sound card couldn't be found and
+# quits (WineHQ bug 60122). Wine merge request 11568 makes the file; until
+# our Wine has it, an empty one does.
+RUN mkdir -p SharedSupport/prefix/drive_c/windows/system && touch SharedSupport/prefix/drive_c/windows/system/midimap.cfg
+# It draws 640x480 in 256 colours with WinG, in a window with a menu bar:
+# started in a 640x480 mode, which Wine emulates, the window fills the
+# screen, scaled up.
+# It writes the players file only when it's quit from its own "Exit the
+# Program" question (Yes: "Your current game will be saved"), which closing
+# its window asks too; Wine's quit, with the question up, would lose the
+# game since the last time. So Quit and the close button close its window
+# (Alt+F4) and answer Yes (Return). Twice: with one of its hints up, the
+# first Alt+F4 does nothing and the Return closes the hint. In the opening
+# scenes it quits without asking, and the keys left find nothing.
+LAUNCH --mount=type=store,source=saves,target=${const.install-dir}/,files="ssgwin.dat" \
+    --wine.graphics=unknown --wine.display-mode=640x480 --wine.window=fullscreen \
+    --wine.quit-key="alt+f4 wait=1s return wait=1s alt+f4 wait=1s return" \
+    --wine.close-key="alt+f4 wait=1s return wait=1s alt+f4 wait=1s return" \
+    ${const.program}

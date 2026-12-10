@@ -1,0 +1,5 @@
+# Its title screen, which it shows from the start for a while before its
+# opening scenes: the words under the logo (Presents, Science Adventure).
+kind: "text"
+tags: ["running"]
+text: { strings: ["Science Adventure", "Presents"] }
