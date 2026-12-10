@@ -259,8 +259,13 @@ def search(words: list[str]) -> None:
     for p in json.loads(local.read_text()) if local.exists() else []:
         if hit(Path(p).stem):
             print(f"wsi3: {p}")
-    if not cx.exists() and not pk.exists():
-        print("no indexes yet: run refs.py sync")
+    # A missing index must not read as "no match": say which source wasn't searched.
+    for name, index in (("CrossOver", cx), ("Porting Kit", pk)):
+        if not index.exists():
+            print(f"warning: no {name} index here, so {name} wasn't searched: run refs.py sync"
+                  + (" (it needs CrossOver installed, or its crossover.tie in "
+                     "~/Library/Application Support/CrossOver/tie/)" if index is cx else ""),
+                  file=sys.stderr)
 
 
 # ---------------------------------------------------------------- Lutris, PCGamingWiki
