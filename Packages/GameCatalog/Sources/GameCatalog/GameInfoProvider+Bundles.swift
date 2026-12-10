@@ -151,6 +151,16 @@ nonisolated extension GameInfoProvider {
             displayName: "I SPY Treasure Hunt"
         ),
         GameInfo(
+            id: "incredible-machine-2",
+            title: "The Incredible Machine 2",
+            diskCount: 1,
+            gameEngine: .dosbox,
+            internalGameExePath: "/TIM2/START.BAT",
+            detectionAliases: ["TIM_2_CD"],
+            program: "sierra/incredible-machine-2",
+            displayName: "The Incredible Machine 2"
+        ),
+        GameInfo(
             id: "lost-mind-of-dr-brain",
             title: "The Lost Mind of Dr. Brain",
             diskCount: 1,
