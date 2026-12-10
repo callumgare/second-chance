@@ -1,0 +1,5 @@
+# The title screen ("©1994 Sierra On-Line, Inc." under THE INCREDIBLE
+# MACHINE 2), before any input: the game has started.
+kind: "text"
+tags: ["running"]
+text: { strings: ["INCREDIBLE", "Sierra On-Line"] }
