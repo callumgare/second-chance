@@ -16,11 +16,16 @@ that reaches rung 3 or better to a committed, tested bundle in `Bundles/`.
 2. **Volumes**: find out where the program writes saves and settings (watch
    what changes in the prefix or its folder after playing and saving), and
    make each a volume (`docs/wrappfile.md#the-launch-volumes-and-icon`).
-   Check what the modules can do first: as of 2026-11 a Wine volume can only
-   be under `C:/users/` (`RecordedLaunch.savesVolume`), so a game that saves
-   beside its exe or in `C:/windows` has no volume, and its saves stay in
-   the app (lost on a rebuild or update). Say so in the manifest's `notes`
-   and the report rather than forcing it.
+   A whole-folder Wine volume can only be under `C:/users/`
+   (`RecordedLaunch.savesVolume`); files saved beside the exe go in a store
+   through `LAUNCH --mount=type=store,…,files="<names>"` (LaserTank, Time
+   Warp of Dr. Brain, Gizmos & Gadgets). A store file the build itself
+   writes (a `RUN`, an extraction) must keep an old date, or it replaces
+   the person's on every rebuild or update (troubleshooting.md).
+   **`installed` signs** are checked against the built wrapp's game folder,
+   where a store's files are links that may be gone at rest: sign on the
+   program itself, not a saves file (Gizmos & Gadgets' `ssgwin.dat` sign
+   failed with programNotRecognised, 2026-12).
 3. **A download edition**: URLs in the order the docs give, the sha256 and
    size, `unpack`, `licence` and `licence-from`, and a Wayback `id_` copy,
    checked by its CDX digest rather than downloaded twice.
