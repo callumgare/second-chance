@@ -65,7 +65,7 @@ A PE with almost no imports and `UPX0`/`UPX1` or odd sections is packed:
 
 | Family | Tells | Unpack without running |
 | --- | --- | --- |
-| InstallShield 3 (often 16-bit) | `SETUP.EXE` + `_SETUP.LIB`, `_INST32I.EX_`, `_ISDEL.EXE`, `DATA.Z` | `deark -m is_z DATA.Z`; its 16-bit `SETUP.EXE` runs only under otvdm, but the program it installs may be 32-bit: check what the `.Z` (or a loose `PRG/` folder beside it) holds before giving up the Wine route (20 Hot Games, 2026-12) |
+| InstallShield 3 (often 16-bit) | `SETUP.EXE` + `_SETUP.LIB`, `_INST32I.EX_`, `_ISDEL.EXE`, `DATA.Z` | `deark -m is_z DATA.Z`; its 16-bit `SETUP.EXE` runs only under otvdm, but the program it installs may be 32-bit: check what the `.Z` (or a loose `PRG/` folder beside it) holds before giving up the Wine route (20 Hot Games, 2026-12). A build can't run deark (only macOS's own tools in a `RUN`): `Bundles/learning-company/gizmos-and-gadgets/assets/is3-extract.pl` takes one member out with perl, keeping its date (Gizmos & Gadgets, 2026-12) |
 | InstallShield 5–12 | `data1.cab` + `data1.hdr`, `ikernel.ex_`, `_setup.dll`, `layout.bin` | `unshield -d <out> x data1.cab` |
 | InstallShield + MSI | `setup.exe` + `.msi` (+ `ISSetup.dll`) | `msiextract`, `7z x` |
 | Wise | "WiseMain", "Wise Installation" | Run under Wine with `/s`. A 16-bit (NE) Wise stub can't run in Wine on Apple Silicon: if the disc also has the program's files loose (Encarta 97's `AAMSSTP/ENCARTA/`), install by hand (`COPY` them, then find the registry values it reads with a `+reg` trace: troubleshooting.md); its script is deflated inside the stub, and inflating every zlib stream found dialogs' text but not the script's registry writes (2026-12) |

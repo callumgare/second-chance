@@ -537,7 +537,7 @@ def mac_side(img: Path, hmount_n: int) -> dict:
     home = Path(tempfile.mkdtemp(prefix="identify-hfs-"))  # hfsutils keeps the current volume in $HOME/.hcwd
     env = os.environ | {"HOME": str(home)}
     try:
-        mount = run(["hmount", str(img)] + ([str(hmount_n)] if hmount_n else []), env=env, cwd=home)
+        mount = run(["hmount", str(img.resolve())] + ([str(hmount_n)] if hmount_n else []), env=env, cwd=home)
         if not mount or mount.returncode != 0:
             return {"error": "hmount failed: " + (mount.stderr.decode("mac_roman").strip() if mount else "timed out")}
         # Listed from the volume's name: some discs' root reads as "bad thread record" when listed as ":"
