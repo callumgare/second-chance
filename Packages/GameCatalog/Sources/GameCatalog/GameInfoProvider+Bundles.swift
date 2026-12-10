@@ -88,6 +88,15 @@ nonisolated extension GameInfoProvider {
             displayName: "Ingenious"
         ),
         GameInfo(
+            id: "gizmos-and-gadgets",
+            title: "Super Solvers: Gizmos & Gadgets!",
+            diskCount: 1,
+            internalGameExePath: "/TLC/GIZMOS/SSGWIN32.EXE",
+            detectionAliases: ["SSGCD"],
+            program: "learning-company/gizmos-and-gadgets",
+            displayName: "Gizmos & Gadgets!"
+        ),
+        GameInfo(
             id: "simant",
             title: "SimAnt: The Electronic Ant Colony",
             diskCount: 1,
