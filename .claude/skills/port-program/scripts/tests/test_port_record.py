@@ -105,7 +105,7 @@ class PortRecordTests(unittest.TestCase):
     def test_the_session_comes_from_claude_codes_environment(self):
         pr.os.environ["CLAUDE_CODE_SESSION_ID"] = LEAD
         try:
-            code, _ = self.run_script("usage", str(self.workspace), "--projects", str(self.projects))
+            code, _ = self.run_script("usage", str(self.workspace), "--projects", str(self.projects), "--find-wait", "0")
         finally:
             del pr.os.environ["CLAUDE_CODE_SESSION_ID"]
         self.assertEqual(code, 0)
@@ -237,6 +237,82 @@ class PortRecordTests(unittest.TestCase):
         code, out = self.run_script("summary", str(self.workspace.parent))
         self.assertIn("| freeware-example | 3 | done | 2026-12-07 | 6m | 1 (1) |", out)
         self.assertIn("| freeware-unrecorded | no port.json |", out)
+
+    def add_nested_agents(self):
+        """A porter (abc123's sibling) the lead started, and a player that porter started."""
+        agents = self.projects / "-repo" / LEAD / "subagents"
+        write_lines(agents / "agent-porter1.jsonl", [
+            response("msg_p", "claude-opus-5-5", "2026-12-07T10:02:00Z", 4, 100, 100, 4)])
+        (agents / "agent-porter1.meta.json").write_text(json.dumps(
+            {"agentType": "general-purpose", "description": "Port Example"}))
+        write_lines(agents / "agent-player1.jsonl", [
+            response("msg_q", "claude-sonnet-5-5", "2026-12-07T10:03:00Z", 6, 10, 10, 6)])
+        (agents / "agent-player1.meta.json").write_text(json.dumps(
+            {"agentType": "porting-player", "description": "Play Example", "parentAgentId": "porter1"}))
+        return agents
+
+    def test_nested_subagents_sit_under_the_one_that_started_them(self):
+        self.add_nested_agents()
+        self.usage()
+        agents = self.record()["sessions"][LEAD]["subagents"]
+        self.assertEqual([(a["agent_id"], a["depth"]) for a in agents],
+                         [("abc123", 1), ("porter1", 1), ("player1", 2)])
+        log = (self.workspace / "log.md").read_text()
+        self.assertIn("| ↳↳ Play Example `player1` | porting-player |", log)
+
+    def test_agent_records_only_that_subagent_and_those_it_started(self):
+        self.add_nested_agents()
+        self.usage()
+        code, out = self.run_script("usage", str(self.workspace), "--session", LEAD, "--agent", "porter",
+                                    "--projects", str(self.projects))
+        self.assertEqual(code, 0)
+        record = self.record()
+        # The whole session held this port's work and others': it's replaced, not counted beside it.
+        self.assertEqual(list(record["sessions"]), [f"{LEAD}/porter1"])
+        entry = record["sessions"][f"{LEAD}/porter1"]
+        self.assertEqual((entry["display_name"], entry["agent_type"]), ("Port Example", "general-purpose"))
+        self.assertEqual([a["agent_id"] for a in entry["subagents"]], ["player1"])
+        self.assertEqual(entry["with_subagents"]["totals"]["responses"], 2)
+        self.assertEqual(record["totals"]["responses"], 2)
+        log = (self.workspace / "log.md").read_text()
+        self.assertIn("| Port Example `11111111/porter1` | general-purpose | opus-5-5 | 1 |", log)
+        self.assertIn("| ↳ Play Example `player1` |", log)
+        self.assertNotIn("Research", log)
+        # Read again by a later run, it stays scoped to its subagent.
+        self.usage(EARLIER)
+        self.assertEqual(self.record()["sessions"][f"{LEAD}/porter1"]["with_subagents"]["totals"]["responses"], 2)
+
+    def test_an_unknown_agent_fails(self):
+        code, _ = self.run_script("usage", str(self.workspace), "--session", LEAD, "--agent", "nobody",
+                                  "--projects", str(self.projects))
+        self.assertEqual(code, 1)
+
+    def test_a_subagent_running_usage_records_its_own_part(self):
+        agents = self.add_nested_agents()
+        call = {"type": "tool_use", "id": "u1", "name": "Bash", "input": {
+            "command": f"python3 -I scripts/port-record.py usage {self.workspace}"}}
+        finished = {"type": "tool_use", "id": "u0", "name": "Bash", "input": {
+            "command": f"python3 -I scripts/port-record.py usage {self.workspace}"}}
+        write_lines(agents / "agent-porter1.jsonl", [
+            response("msg_p", "claude-opus-5-5", "2026-12-07T10:02:00Z", 4, 100, 100, 4),
+            # The lead's earlier call has its result; the porter's is still running.
+            {"type": "assistant", "timestamp": "2026-12-07T10:04:00Z",
+             "message": {"id": "msg_u", "model": "claude-opus-5-5", "content": [call], "usage": {}}}])
+        write_lines(self.projects / "-repo" / f"{LEAD}.jsonl", [
+            {"type": "assistant", "timestamp": "2026-12-07T10:00:00Z",
+             "message": {"id": "msg_l", "model": "claude-opus-5-5", "content": [finished], "usage": {}}},
+            {"type": "user", "timestamp": "2026-12-07T10:00:01Z", "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "u0", "content": "ok"}]}}])
+        pr.os.environ["CLAUDE_CODE_SESSION_ID"] = LEAD
+        try:
+            code, _ = self.run_script("usage", str(self.workspace), "--projects", str(self.projects),
+                                      "--find-wait", "0")
+            self.assertEqual(code, 0)
+            self.assertEqual(list(self.record()["sessions"]), [f"{LEAD}/porter1"])
+            self.run_script("usage", str(self.workspace), "--projects", str(self.projects), "--whole-session")
+            self.assertEqual(list(self.record()["sessions"]), [LEAD])
+        finally:
+            del pr.os.environ["CLAUDE_CODE_SESSION_ID"]
 
     def test_an_unknown_session_fails(self):
         code, _ = self.usage("00000000-0000-0000-0000-000000000000")

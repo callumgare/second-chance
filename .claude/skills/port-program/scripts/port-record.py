@@ -4,6 +4,8 @@
   port-record.py usage <workspace>             record this session's name, id and tokens
   port-record.py usage <workspace> --json      ...and print the whole record as JSON
   port-record.py usage <workspace> --session <id>   another session (one run elsewhere, say)
+  port-record.py usage <workspace> --agent <id>     only that subagent and those it started
+  port-record.py usage <workspace> --whole-session  the whole session, even when a subagent runs this
   port-record.py set <workspace> rung=3 status=working bundle=freeware/foo
   port-record.py show <workspace>              a one-line summary per session
   port-record.py summary [<porting folder>]    a row per port, from every port.json (--json for all)
@@ -16,7 +18,20 @@ Claude Code's projects folder, and writes into port.json under
 `sessions.<id>`: the session's display name (its title, as the chat list shows
 it), its model, when it was active, and its tokens by model for the session
 itself, for each subagent it started (type, description, id) and in total.
-Every other session port.json already lists is read again too, so one that
+Subagents that a subagent started are listed under it (each one's
+`.meta.json` names its `parentAgentId`).
+
+When a subagent leads a port (a chat porting several programs starts a
+porter for each), `usage` records only that subagent and the subagents under
+it, as `sessions.<session id>/<agent id>`, so the port's figures leave out the
+other ports. With neither --agent nor --session it works out who is running
+it: it waits up to 10 s for its own call (a `port-record.py usage` on this
+workspace that has no result yet) to show in the session's transcript or one
+of its subagents', and records that one. A whole session and an entry for one
+of its subagents would count the same tokens twice, so the entry recorded
+replaces any that overlaps it.
+
+Every other entry port.json already lists is read again too, so a session that
 ended without a last `usage` is brought up to date by the next run. It then
 rewrites the "Sessions and tokens" table in log.md between its markers (it adds
 the section if the log has none), so the log and the record agree.
@@ -60,6 +75,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -340,29 +356,61 @@ def summarise(by_model: dict) -> dict:
     }
 
 
-def read_session(session_id: str, transcript: Path) -> dict:
-    main = read_transcript(transcript)
-    subagents = []
+def read_meta(path: Path) -> dict:
+    meta_path = path.with_suffix(".meta.json")
+    if meta_path.is_file():
+        try:
+            return json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            pass
+    return {}
+
+
+def subagent_files(transcript: Path) -> dict[str, Path]:
+    """Every subagent's transcript in a session, by agent id; nested ones are kept beside the rest."""
     folder = transcript.with_suffix("") / "subagents"
-    for path in sorted(folder.glob("agent-*.jsonl")) if folder.is_dir() else []:
-        agent_id = path.stem.removeprefix("agent-")
-        meta: dict = {}
-        meta_path = path.with_suffix(".meta.json")
-        if meta_path.is_file():
-            try:
-                meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                meta = {}
-        read = read_transcript(path)
+    return {path.stem.removeprefix("agent-"): path
+            for path in (sorted(folder.glob("agent-*.jsonl")) if folder.is_dir() else [])}
+
+
+def descendants(parents: dict[str, str | None], root: str | None) -> list[tuple[str, int]]:
+    """The agents under root (None: the session's lead), depth first, each with its depth below root."""
+    children: dict[str | None, list[str]] = {}
+    for agent, parent in parents.items():
+        children.setdefault(parent if parent in parents else None, []).append(agent)
+    found: list[tuple[str, int]] = []
+
+    def walk(node: str | None, depth: int) -> None:
+        for child in children.get(node, []):
+            if child != node:
+                found.append((child, depth))
+                walk(child, depth + 1)
+    walk(root, 1)
+    return found
+
+
+def read_session(session_id: str, transcript: Path, agent_id: str | None = None) -> dict:
+    """A session's record: its lead and every subagent; or, given agent_id, that subagent and those under it."""
+    files = subagent_files(transcript)
+    metas = {agent: read_meta(path) for agent, path in files.items()}
+    parents = {agent: meta.get("parentAgentId") for agent, meta in metas.items()}
+    if agent_id is not None and agent_id not in files:
+        raise KeyError(agent_id)
+    main = read_transcript(files[agent_id] if agent_id else transcript)
+    subagents = []
+    for agent, depth in descendants(parents, agent_id):
+        meta = metas[agent]
+        read = read_transcript(files[agent])
         subagents.append({
-            "agent_id": agent_id,
+            "agent_id": agent,
             "type": meta.get("agentType"),
             "description": meta.get("description"),
+            "parent_agent_id": parents[agent] if parents[agent] in parents else None,
+            "depth": depth,
             "first_activity": read["first_activity"],
             "last_activity": read["last_activity"],
             "activity": sorted_activity(read["activity"]),
         } | summarise(read["by_model"]))
-    subagents.sort(key=lambda agent: agent["first_activity"] or "")
     everything: dict[str, dict] = {}
     activity = new_activity()
     add_activity(activity, main["activity"])
@@ -382,10 +430,77 @@ def read_session(session_id: str, transcript: Path) -> dict:
         "subagents": subagents,
         "with_subagents": summarise(everything) | {"activity": sorted_activity(activity)},
     }
-    record["user_input"] = read_user_input(transcript)
+    if agent_id:
+        meta = metas[agent_id]
+        record |= {"agent_id": agent_id, "agent_type": meta.get("agentType"),
+                   "display_name": meta.get("description") or agent_id, "transcript": str(files[agent_id])}
+    # A subagent's lines are all sidechain, so the person's prompts and answers are only ever the lead's.
+    record["user_input"] = read_user_input(files[agent_id] if agent_id else transcript)
     if main["cost_state"]:
         record["claude_code_cost_state"] = main["cost_state"]
     return record
+
+
+def record_key(session_id: str, agent_id: str | None) -> str:
+    return f"{session_id}/{agent_id}" if agent_id else session_id
+
+
+def label(entry: dict) -> str:
+    """A recorded entry's name and id, as the tables show it."""
+    ident = entry["session_id"][:8] + (f"/{entry['agent_id'][:8]}" if entry.get("agent_id") else "")
+    return f"{entry.get('display_name') or '(untitled)'} `{ident}`"
+
+
+def resolve_agent(wanted: str, transcript: Path) -> str | None:
+    """An agent id from an id or its prefix; None if no subagent, or more than one, matches."""
+    matches = [agent for agent in subagent_files(transcript) if agent.startswith(wanted.removeprefix("agent-"))]
+    return matches[0] if len(matches) == 1 else None
+
+
+def pending_calls(path: Path, workspace: Path) -> list[str]:
+    """Timestamps of the calls in a transcript that run `port-record.py usage` on this workspace and have no result yet."""
+    started: dict[str, str] = {}
+    finished: set = set()
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if "port-record" not in line and "tool_result" not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            message = entry.get("message") if isinstance(entry, dict) else None
+            content = message.get("content") if isinstance(message, dict) else None
+            for block in content if isinstance(content, list) else []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_result":
+                    finished.add(block.get("tool_use_id"))
+                elif block.get("type") == "tool_use":
+                    command = (block.get("input") or {}).get("command")
+                    if (isinstance(command, str) and "port-record.py" in command and " usage" in command
+                            and workspace.name in command):
+                        started[block.get("id")] = entry.get("timestamp") or ""
+    return [stamp for call, stamp in started.items() if call not in finished]
+
+
+def find_caller(transcript: Path, workspace: Path, wait_seconds: float) -> tuple[bool, str | None]:
+    """Whether this run's own call was found, and in which subagent (None: the lead).
+
+    Claude Code writes a call into its transcript a moment after starting it, so this looks until the call shows
+    or wait_seconds pass. The call is one still without a result that runs `usage` on this workspace; if there's
+    more than one, the newest.
+    """
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        found = [(stamp, None) for stamp in pending_calls(transcript, workspace)]
+        for agent, path in subagent_files(transcript).items():
+            found += [(stamp, agent) for stamp in pending_calls(path, workspace)]
+        if found:
+            return True, max(found, key=lambda item: item[0])[1]
+        if time.monotonic() >= deadline:
+            return False, None
+        time.sleep(0.25)
 
 
 def now() -> str:
@@ -439,6 +554,16 @@ def row(name: str, who: str, models: list[str], totals: dict) -> str:
     return "| " + " | ".join(cell.replace("|", "\\|") for cell in cells) + " |"
 
 
+def who(entry: dict) -> str:
+    return entry.get("agent_type") or "subagent" if entry.get("agent_id") else "lead"
+
+
+def agent_name(agent: dict) -> str:
+    """↳ for a subagent, ↳↳ for one it started, and so on."""
+    arrows = "↳" * max(1, agent.get("depth") or 1)
+    return f"{arrows} {agent.get('description') or agent['agent_id']} `{agent['agent_id'][:8]}`"
+
+
 def table(record: dict) -> str:
     lines = [
         START,
@@ -450,11 +575,9 @@ def table(record: dict) -> str:
     ]
     sessions = sorted(record["sessions"].values(), key=lambda s: s.get("first_activity") or "")
     for session in sessions:
-        name = f"{session.get('display_name') or '(untitled)'} `{session['session_id'][:8]}`"
-        lines.append(row(name, "lead", session["main"]["models"], session["main"]["totals"]))
+        lines.append(row(label(session), who(session), session["main"]["models"], session["main"]["totals"]))
         for agent in session["subagents"]:
-            what = f"↳ {agent.get('description') or agent['agent_id']} `{agent['agent_id'][:8]}`"
-            lines.append(row(what, agent.get("type") or "subagent", agent["models"], agent["totals"]))
+            lines.append(row(agent_name(agent), agent.get("type") or "subagent", agent["models"], agent["totals"]))
         if session["subagents"]:
             lines.append(row("  with its subagents", "", session["with_subagents"]["models"],
                              session["with_subagents"]["totals"]))
@@ -468,11 +591,9 @@ def table(record: dict) -> str:
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for session in sessions:
-        name = f"{session.get('display_name') or '(untitled)'} `{session['session_id'][:8]}`"
-        lines.append(activity_row(name, "lead", session["main"].get("activity")))
+        lines.append(activity_row(label(session), who(session), session["main"].get("activity")))
         for agent in session["subagents"]:
-            what = f"↳ {agent.get('description') or agent['agent_id']} `{agent['agent_id'][:8]}`"
-            lines.append(activity_row(what, agent.get("type") or "subagent", agent.get("activity")))
+            lines.append(activity_row(agent_name(agent), agent.get("type") or "subagent", agent.get("activity")))
     lines.append(END)
     return "\n".join(lines)
 
@@ -533,8 +654,7 @@ def input_table(record: dict) -> str:
         got = session.get("user_input")
         if not got:
             continue
-        name = f"{session.get('display_name') or '(untitled)'} `{session['session_id'][:8]}`"
-        cells = [name] + [str(got[key]) for key in ("prompts", "nudges", "questions", "action_needed",
+        cells = [label(session)] + [str(got[key]) for key in ("prompts", "nudges", "questions", "action_needed",
                                                      "interrupts", "refused_by_user", "peer_messages")]
         cells.append(duration(got["waiting_seconds"]))
         lines.append("| " + " | ".join(cells) + " |")
@@ -545,7 +665,7 @@ def input_table(record: dict) -> str:
         for session, event in listed:
             when = (event.get("at") or "")[:16].replace("T", " ")
             waited = f", after {duration(event['waited_seconds'])}" if event.get("waited_seconds", 0) >= 60 else ""
-            lines.append(f"- {when} `{session['session_id'][:8]}` {event['kind']}{waited}: "
+            lines.append(f"- {when} {label(session).rsplit(' ', 1)[1]} {event['kind']}{waited}: "
                          f"{one_line(event.get('text', '')) or '–'}")
     lines.append(INPUT_END)
     return "\n".join(lines)
@@ -555,7 +675,8 @@ def summary_line(session: dict) -> str:
     main = session["main"]["totals"]
     whole = session["with_subagents"]["totals"]
     agents = len(session["subagents"])
-    return (f"{session['session_id']} \"{session.get('display_name') or '(untitled)'}\": "
+    ident = session["session_id"] + (f"/{session['agent_id']}" if session.get("agent_id") else "")
+    return (f"{ident} \"{session.get('display_name') or '(untitled)'}\": "
             f"{main['responses']} responses, {short(main['total_excluding_cache_reads'])} tokens less cache reads "
             f"({short(main['cache_read'])} cache reads); with {agents} subagent{'s' if agents != 1 else ''}: "
             f"{short(whole['total_excluding_cache_reads'])} ({short(whole['cache_read'])} cache reads)")
@@ -572,34 +693,61 @@ def command_usage(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 2
     root = Path(args.projects) if args.projects else projects_root()
-    record = load(workspace)
-    ids = [session_id] + [known for known in record["sessions"] if known != session_id]
-    missing = []
-    for known in ids:
-        transcript = find_transcript(known, root)
-        if transcript is None:
-            missing.append(known)
-            continue
-        old = record["sessions"].get(known, {})
-        fresh = read_session(known, transcript)
-        fresh["recorded"] = now()
-        # A subagent whose file has gone keeps the figures it had.
-        seen = {agent["agent_id"] for agent in fresh["subagents"]}
-        fresh["subagents"] += [agent for agent in old.get("subagents", []) if agent["agent_id"] not in seen]
-        record["sessions"][known] = fresh
-    if session_id in missing:
+    transcript = find_transcript(session_id, root)
+    if transcript is None:
         print(f"port-record: no transcript for session {session_id} under {root}", file=sys.stderr)
         return 1
+    agent_id = None
+    if args.agent:
+        agent_id = resolve_agent(args.agent, transcript)
+        if agent_id is None:
+            print(f"port-record: no single subagent of session {session_id} has an id starting {args.agent!r}",
+                  file=sys.stderr)
+            return 1
+    elif not args.whole_session and not args.session:
+        # Run by Claude Code with nothing said: record whoever is running this, a subagent's own part if it's one.
+        found, agent_id = find_caller(transcript, workspace.resolve(), args.find_wait)
+        if not found:
+            print("note: couldn't find this call in the session's transcripts, so recording the whole session "
+                  "(pass --agent <id> or --whole-session to say which)")
+    key = record_key(session_id, agent_id)
+    record = load(workspace)
+    # One entry per piece of work: a whole session holds its subagents, so it and an entry for one of them
+    # would count the same tokens twice. The one recorded now replaces the other.
+    for known in list(record["sessions"]):
+        entry = record["sessions"][known]
+        if known != key and entry.get("session_id") == session_id and (not agent_id or not entry.get("agent_id")):
+            del record["sessions"][known]
+            print(f"note: replaced the entry for {label(entry)}, which overlaps this one")
+    keys = [key] + [known for known in record["sessions"] if known != key]
+    missing = []
+    for known in keys:
+        old = record["sessions"].get(known, {})
+        sid, agent = (session_id, agent_id) if known == key else (old.get("session_id", known), old.get("agent_id"))
+        found_transcript = transcript if sid == session_id else find_transcript(sid, root)
+        if found_transcript is None:
+            missing.append(known)
+            continue
+        try:
+            fresh = read_session(sid, found_transcript, agent)
+        except KeyError:
+            missing.append(known)
+            continue
+        fresh["recorded"] = now()
+        # A subagent whose file has gone keeps the figures it had.
+        seen = {sub["agent_id"] for sub in fresh["subagents"]}
+        fresh["subagents"] += [sub for sub in old.get("subagents", []) if sub["agent_id"] not in seen]
+        record["sessions"][known] = fresh
     save(workspace, record)
     logged = update_log(workspace, record)
     if args.json:
         print(json.dumps(record, indent=2, ensure_ascii=False))
     else:
-        print(summary_line(record["sessions"][session_id]))
+        print(summary_line(record["sessions"][key]))
         print(f"wrote {workspace / RECORD}" + (f" and the table in {workspace / LOG}" if logged else
                                                 f" ({LOG} not found, so no table)"))
     for known in missing:
-        print(f"note: no transcript here for earlier session {known}; its figures are as last recorded")
+        print(f"note: no transcript here for earlier entry {known}; its figures are as last recorded")
     return 0
 
 
@@ -701,6 +849,10 @@ def main(argv: list[str]) -> int:
     usage.add_argument("workspace")
     usage.add_argument("--session", help="a session id (default: $CLAUDE_CODE_SESSION_ID)")
     usage.add_argument("--projects", help="Claude Code's projects folder (default: ~/.claude/projects)")
+    usage.add_argument("--agent", help="record only this subagent (its id, or the start of it) and those it started")
+    usage.add_argument("--whole-session", action="store_true",
+                       help="record the whole session even when run by a subagent")
+    usage.add_argument("--find-wait", type=float, default=10.0, help=argparse.SUPPRESS)
     usage.add_argument("--json", action="store_true", help="print the whole record")
     usage.set_defaults(run=command_usage)
     setter = commands.add_parser("set", help="store facts such as rung=3 status=working")

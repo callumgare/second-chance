@@ -69,9 +69,14 @@ Return: notes in <workspace>/notes/<date>-<topic>.md and a summary of at most 15
 - The subagent's notes go in the workspace's `notes/`.
 - The lead links them from `log.md` and records the result in a line or two.
 - The lead runs `scripts/port-record.py usage <workspace>`. That records the
-  subagent's type, description, id and tokens under the lead's session in
-  `port.json` and the log's table. The subagent doesn't run it: its own
-  transcript is found from the lead's session.
+  subagent's type, description, id and tokens under the lead in `port.json`
+  and the log's table, nested under the subagent that started it, if one
+  did. A player, researcher, debugger or bundler doesn't run it: its own
+  transcript is found from the lead's.
+- When the lead is itself a subagent (a chat porting several programs gives
+  each port a lead of its own), that lead runs `usage` as written. The script
+  records only that lead and the subagents under it, not the chat that
+  started it or the other ports.
 - Lessons it reports go into the skill. The lead writes them.
 
 ## Patterns

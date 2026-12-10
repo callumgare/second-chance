@@ -100,7 +100,8 @@ say what would have avoided it, and add that to "Could be better".
 
 ## Sessions and tokens
 
-Each session that worked on the port, its subagents and their tokens.
+Each session that worked on the port (or, for a port led by a subagent, that
+subagent), the subagents under it and their tokens.
 `scripts/port-record.py usage <workspace>` writes the table between the
 markers. Don't edit it by hand: rerun the script.
 

@@ -173,9 +173,20 @@ failed calls, builds, launches, compactions), plus facts you set (`rung`,
 by side, to compare ports and see whether a change to this skill helped. Don't write it by hand. Use the script:
 
 ```sh
-python3 -I .claude/skills/port-program/scripts/port-record.py usage <workspace>   # this session, from its transcript
+python3 -I .claude/skills/port-program/scripts/port-record.py usage <workspace>   # your own work, from its transcript
 python3 -I .claude/skills/port-program/scripts/port-record.py set <workspace> rung=3 status=working
 ```
+
+`usage` records whoever runs it, with the subagents under it. Run by the
+chat itself, it records the whole session. Run by a subagent, such as a
+porter that a chat porting several programs started for each one, it
+records only that subagent and the subagents it started. The script finds
+which is which from its own call in the transcripts. So a lead that is
+itself a subagent runs `usage` as written, and its port's tables leave out
+the other programs' work. If the script can't find its call, it says so
+and records the whole session. Then rerun it with `--agent <id>`: the
+subagent's id or the start of it, as the log's table shows it.
+`--whole-session` records the whole session even when a subagent runs it.
 
 `usage` also rewrites the log's "Sessions and tokens" and "User input"
 tables. Under the "User input" table, say why each item needed the user
