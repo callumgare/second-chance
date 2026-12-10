@@ -4,7 +4,7 @@ INPUT disc-1
 STORE saves
 CONST install-dir = "C:/Program Files (x86)/Scholastic/I SPY Spooky Mansion"
 
-FROM --module=wine@11.23-macfixes.6 prefix AS disc
+FROM --module=wine@11.23-macfixes.7 prefix AS disc
 # The game reads its movies from the folder Setup ran from (CDLet under
 # HKLM\Software\Scholastic Inc\I SPY Spooky Mansion), so the disc is kept in
 # the app and Setup runs from that copy.

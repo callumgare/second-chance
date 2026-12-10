@@ -44,20 +44,20 @@ two Director versions older.
   a black screen. `--wine.display-mode=640x480x8` sets the mode, which Wine
   emulates and scales up, and `ColorDepth` 8 under the projector's
   `AppDefaults` key (`Mac Driver`) tells it the screen is a palette device.
-- **Colours need a Wine whose 8-bit screen has a palette.** Director 6
-  installs a movie's palettes only when the screen's `GetDeviceCaps` has
-  `RC_PALETTE`. Wine 11.23-macfixes.6 says 8 bits a pixel but no
-  `RC_PALETTE` (and `SIZEPALETTE` 0), so Director never installs the
-  score's palettes, fills its one palette with its default system palette at
-  start and draws every 8-bit bitmap through that (`SetDIBitsToDevice`,
-  `DIB_PAL_COLORS`): pink, yellow and green noise on every screen. A test
-  build of the wine-mac-builds change that gives `ColorDepth` 8 a palette
-  device (`RC_PALETTE`, `SIZEPALETTE` 256, `NUMRESERVED` 20) shows every
-  screen as it should. The art and palettes were checked separately: decoded
+- **Colours need Wine 11.23-macfixes.7.** Director 6 installs a movie's
+  palettes only when the screen's `GetDeviceCaps` has `RC_PALETTE`. Wine
+  11.23-macfixes.6 says 8 bits a pixel but no `RC_PALETTE` (and
+  `SIZEPALETTE` 0), so Director never installs the score's palettes, fills
+  its one palette with its default system palette at start and draws every
+  8-bit bitmap through that (`SetDIBitsToDevice`, `DIB_PAL_COLORS`): pink,
+  yellow and green noise on every screen. Build 7 makes a `ColorDepth` 8
+  screen a palette device (`RC_PALETTE`, `SIZEPALETTE` 256, `NUMRESERVED`
+  20) and every screen shows as it should
+  ([docs/wine.md](../../../../docs/wine.md#an-8-bit-screen-with-no-palette)). The art and palettes were checked separately: decoded
   from `ISPYMAIN2.DXR`, the Pick the Player background is parchment on dark
   wood with its own palette (cast member 65) and exactly the noise with the
   system palette.
-- **Things that didn't help on 11.23-macfixes.6**: no `ColorDepth` (the
+- **Things that didn't help on 11.23-macfixes.6**, before build 7: no `ColorDepth` (the
   640x480x8 mode alone already says 8 bits), `ColorDepth` 24 (a colour-depth
   question, then the same), `_Spooky.ini`'s `[Graphics] FixedBitDepth=8` and
   `[Palette] Animation=1`, and `the paletteMapping` or `puppetPalette` from
@@ -80,8 +80,9 @@ two Director versions older.
 - Esc does nothing during a new player's intro, outside the mansion (keys
   aren't read there): the quit keys press it a second time four seconds
   later. Inside the mansion it quits in about two seconds.
-- Checked: a new player quit with Esc, the app relaunched, the player listed
-  at Pick the Player and resumed in the mansion's hall.
+- Checked: a new player quit with Esc, and on build 7 with the app's Quit
+  (AppleScript's, as the Dock's), the app relaunched, the player listed at
+  Pick the Player and resumed in the mansion.
 - Not settled: the app's Quit by Cmd+Q, sent by Screen Slots' keyboard in a
   background login, pressed the quit keys and the game didn't quit (three
   tries, with other keys first too); the same Quit through AppleScript, as
