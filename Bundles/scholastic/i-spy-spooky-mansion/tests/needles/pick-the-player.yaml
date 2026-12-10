@@ -1,0 +1,4 @@
+# Pick the Player, the first screen once the Scholastic and BHP logos have played.
+kind: "text"
+tags: ["running"]
+text: { strings: ["Pick the Player", "PLAYER", "Player"] }

@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "scholastic/i-spy-spooky-mansion"
+version: 1
+title: "I SPY Spooky Mansion"
+display-name: "I SPY Spooky Mansion"
+allow-paths: ["otvdm/"]   # otvdm's DLL overrides, for the 16-bit Setup
+
+volumes:
+  saves:
+    display-name: "saved games"   # a file for each player's name, written when the game quits
+
+editions:
+  - id: "cd"
+    source: "disc"
+    build:
+      target: "disc"
+      inputs:
+        disc-1: { type: "disc" }
+    detect:
+      matchers:
+        - { file-exists: "Data/ISPYMAIN2.DXR" }
+        - { volume-name: "ISPY_SPOOKY" }
+
+# Setup copies the projector and its Xtras to the hard disc but the movies stay
+# on the CD, so an installed folder alone can't be built from. The projector
+# is the sign: the disc has it only inside Setup.
+installed:
+  - { file-exists: "_Spooky.exe" }
+
+tests:
+  scenario: "wine/starts-and-quits"
+  window: "fullscreen"
+  layouts: # the top level of real discs and installed copies, which its installed signs are checked against
+    - disc: "cd/disc-1"
+      files: ["AUTOPLAY.EXE", "autorun.inf", "CDSpooky.ico", "Data/", "Make Your Own README.txt", "ReadMe.txt", "SETUP.EXE"]
+    - installed: "cd"
+      files: ["AutoRun.ini", "icon.ico", "INSTALL.LOG", "LaunchISpy.bmp", "Lingo.ini", "Make Your Own/", "Make Your Own README.txt", "README.txt", "RunSpooky.exe", "UNWISE.EXE", "XTRAS/", "_Spooky.exe", "_Spooky.ini"]
+
+notes:
+  engine-family: "director"
+  graphics-api: "unknown"
+  about: "Scholastic's 1999 I SPY Spooky Mansion (Black Hammer Productions): riddles in photographed rooms of a haunted house, with puzzles and a Make Your Own riddle maker. A Macromedia Director 6 projector run under Wine; its 16-bit Wise Setup runs under otvdm, installs the projector and its Xtras, and the movies play from the disc, which the app keeps."
+  saves: "One file a player's name in Saved Games beside the projector, written when the game itself quits (Esc, or the Stop sign). A launch's Quit presses Esc. The riddles a player makes are in Make Your Own/<name>/ beside it, in the app, not in the saves."
+  quirks:
+    - "Esc is ignored during a new player's intro outside the mansion, so the launch's quit keys press it twice, four seconds apart."
+    - "It wants a 640x480 screen at 256 colours: the launch sets that mode, which Wine emulates and scales up, and tells the projector alone the screen has 8 bits a pixel. Its colours are right only with a Wine whose 8-bit screen says it has a palette (RC_PALETTE); before that every picture is drawn through the default palette."
+    - "The Smacker Xtra crashes in DirectDraw at its first frame, so DirectDraw is off for the projector and its videos draw through GDI."
+  menu: "Pick the Player: click the line, type a name and Return for a new player, or click a listed name and the spider for an old one. A new player's intro ends at the mansion's door, which a click opens."
+  checked: "2026-12-10: built from the disc and played in a background login: Pick the Player, a new player's intro at the gates, the mansion's front and its hall, with sound; a new player saved at the game's quit and listed and resumed in the hall after a relaunch. Wine 11.23-macfixes.6 (wrong colours) and a test build of its 8-bit palette fix (right colours). Not played into a riddle room."

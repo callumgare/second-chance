@@ -1,0 +1,39 @@
+# I SPY Spooky Mansion: a Macromedia Director 6 projector on a hybrid Mac/PC
+# disc. Saves, quirks and what was tried: notes/.
+INPUT disc-1
+STORE saves
+CONST install-dir = "C:/Program Files (x86)/Scholastic/I SPY Spooky Mansion"
+
+FROM --module=wine@11.23-macfixes.6 prefix AS disc
+# The game reads its movies from the folder Setup ran from (CDLet under
+# HKLM\Software\Scholastic Inc\I SPY Spooky Mansion), so the disc is kept in
+# the app and Setup runs from that copy.
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/ispy-cd
+# Setup is a 16-bit Wise installer, which Wine's own Win16 can't run here:
+# it runs under otvdm, from the disc's folder (it needs a current drive).
+DO otvdm
+RUN C:/windows/system32/cmd.exe /c "cd /d C:\ispy-cd\disk-1 && C:\otvdm\otvdmw.exe SETUP.EXE /s"
+# The Smacker Xtra crashes in DirectDraw at its first frame; without ddraw it
+# draws its videos through GDI.
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\_Spooky.exe\DllOverrides:ddraw" ""
+# Players are saved in Saved Games beside the projector, one file a player;
+# the game makes the folder when it first saves, so the build makes it, for
+# the files mount.
+RUN C:/windows/system32/cmd.exe /c mkdir "C:\Program Files (x86)\Scholastic\I SPY Spooky Mansion\Saved Games"
+# The game wants 640x480 at 256 colours: Wine emulates the mode and scales
+# it up, and tells the projector alone that the screen has 8 bits a pixel.
+# It draws with GDI.
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\_Spooky.exe\Mac Driver:ColorDepth" 8
+# Esc (the game's own quit, which saves the player) is ignored in the intro
+# outside the mansion, so it's pressed twice.
+LAUNCH --mount=type=store,source=saves,target="${const.install-dir}/Saved Games/",files="*" \
+    --wine.quit-key="escape:hold=1s wait=4s escape:hold=1s" \
+    --wine.graphics=unknown --wine.display-mode=640x480x8 "${const.install-dir}/_Spooky.exe"
+
+FUNCTION otvdm
+  RUN --mount=type=fetch,url=https://ci.appveyor.com/api/buildjobs/1ckohcwdmvtw32e6/artifacts/otvdm-master-2714.zip,sha256=f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,target=/otvdm.zip \
+      d=SharedSupport/prefix/drive_c/otvdm; mkdir -p "$$d" && unzip -q otvdm.zip -d "$$TMPDIR/o" && \
+      cp -R "$$TMPDIR/o/otvdm-master-2714/." "$$d/"
+  RUN --mount=type=bind,source=otvdm/dll-overrides.reg,target=C:/otvdm-dll-overrides.reg \
+      C:/windows/regedit.exe /s "C:\otvdm-dll-overrides.reg"
+END
