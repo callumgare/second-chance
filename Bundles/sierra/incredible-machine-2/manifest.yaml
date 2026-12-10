@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../manifest.schema.json
+format: 1
+id: "sierra/incredible-machine-2"
+version: 1
+title: "The Incredible Machine 2"
+display-name: "The Incredible Machine 2"
+allow-paths: ["assets/"]   # RESOURCE.CFG, its settings; START.BAT, which starts it
+
+volumes:
+  dosbox-saves:
+    display-name: "saved games"   # TIM.SAV and a TIMnn.SAV for each player, and homemade puzzles, written beside the game
+
+# The DOS CD (English, French, Spanish and German). The Windows and Mac
+# release, "The Incredible Machine 3.0", is another program.
+editions:
+  - id: "cd"
+    source: "disc"
+    build:
+      target: "cd"
+      inputs:
+        disc-1: { type: "disc" }   # the CD's files: its data track, without the music tracks
+    detect:
+      aliases: ["TIM_2_CD"]
+      matchers:
+        - { file-exists: "TIM2.EXE" }
+        - { file-exists: "RESOURCE.001" }
+        - { file-exists: "HELP.VOC" }   # the CD's speech, which an installed copy or the floppy version lacks
+
+# Its install copies the game from the CD but not the speech, which it reads
+# from the CD, so an installed folder doesn't match the CD's matchers.
+installed: []
+
+tests:
+  scenario: "dosbox/starts-and-quits"
+  window: "fullscreen"
+  layouts:
+    - disc: "cd/disc-1"
+      files: ["ADL.DRV", "AUDBLAST.DRV", "AUDNONE.DRV", "AUDPRO.DRV", "AUDPS1.DRV", "BLASTER", "ENGLISH.DAT", "ENGLISH/", "FRENCH.DAT", "FRENCH/", "FUN.BAT", "GENMIDI.DRV", "GERMAN.DAT", "GERMAN/", "GETKEY.COM", "GOALS.VOC", "HELP.VOC", "HINT1.VOC", "HINT2.VOC", "HINT3.VOC", "HINT4.VOC", "HINT5.VOC", "HINT6.VOC", "HINT7.VOC", "IBMPS1", "IBMPS1.DRV", "INN.BAT", "INN/", "INSTALL.BAT", "MT32", "MT32.DRV", "PA", "PRO", "PROAUDIO", "PROAUDIO.DRV", "PROFESOR.VOC", "PS1", "RESOURCE.001", "RESOURCE.CFG", "RESOURCE.MAP", "ROLAND", "SBLAST", "SBPRO.DRV", "SNDBLAST", "SPANISH.DAT", "SPANISH/", "STD.DRV", "TBOARD", "THUNDER", "TIM2.EXE", "WHAT.EXE", "~~~INST.EXE"]
+
+notes:
+  engine-family: "own"
+  graphics-api: "vga"
+  about: "Dynamix's 1994 puzzle game, published by Sierra: build contraptions from belts, balls, motors and cats to meet each puzzle's goal. Real-mode DOS, 640x441 16-colour VGA, Sound Blaster music and Professor Tim's speech. Runs in DOSBox Staging from the CD's files laid out as its big install does, with the bundle's RESOURCE.CFG (Sound Blaster Pro music, Sound Blaster speech, English) in place of the install program's."
+  speed: "At DOSBox's default 3000 cycles it takes minutes to draw its title; START.BAT sets cpu_cycles=max, at which it plays at its normal pace (its machines run on the timer)."
+  cd-drive: "It reads the opening's speech (PROFESOR.VOC) from its own folder, but the help and hints' (HELP.VOC, HINTn.VOC) only from the CD drive MSCDEX names, silent without one; LAUNCH --dosbox.cdrom=C:/TIM2/ gives its folder the letter D: as a CD drive. The CD's 21 music tracks aren't kept (a disc input keeps only the data track); with RESOURCE.CFG's Sound Blaster Pro driver it plays its FM music."
+  saves: "TIM.SAV, a TIMnn.SAV for each player (the puzzles they've solved), SIGNIN.RES and RESOURCE.CFG, written beside TIM2.EXE in C:/TIM2, which the saved games store is laid over."
+  how-to-play: "A click past the title and credits to SIGN-IN: type a name, Return, Yes to make a new player. The main menu's top-left picture is Puzzle Play (puzzles in order); its red stop sign quits to DOS, which ends the app. In a puzzle, the green flag starts the machine; Tutorial Puzzle 1 (Balls) is solved by setting the super ball under the 8-ball. No copy-protection question."
+  pointer: "DOSBox Staging holds the Mac's pointer, so the game reads the mouse's movement: in a background login a test moves it by relative moves and clicks where it is."
+  checked: "2026-12-10: built from the CD's files (myabandonware's bin/cue, its data track), DOSBox Staging 0.83.0: title with speech, sign-in, Tutorial Puzzle 1 solved, the player and puzzle 2 kept over the app's Quit and a relaunch, quits cleanly from the stop sign and the app's Quit."

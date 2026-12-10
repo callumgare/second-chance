@@ -1,0 +1,18 @@
+# The Incredible Machine 2 (Dynamix / Sierra, 1994), DOS CD: the disc's files
+# as a big install lays them out, with the speech files too, for DOSBox.
+INPUT disc-1
+STORE dosbox-saves
+
+FROM scratch AS cd
+USE dosbox
+COPY --from=${input.disc-1} . C:/TIM2/
+# Sound Blaster music and speech, English, with the CD's files on C:, as the
+# install program would write it.
+COPY bundle:assets/RESOURCE.CFG C:/TIM2/RESOURCE.CFG
+COPY bundle:assets/START.BAT C:/TIM2/START.BAT
+# What the game writes (TIM.SAV and its players' saves, RESOURCE.CFG), laid over its C:
+LAUNCH --mount=type=store,source=dosbox-saves,target=C:/,dosbox.overlay
+# The game's folder as its CD drive too: it reads Professor Tim's spoken help
+# and hints (HELP.VOC, HINTn.VOC) only from the drive MSCDEX names, and is
+# silent without one.
+LAUNCH --dosbox.cdrom=C:/TIM2/ C:/TIM2/START.BAT
