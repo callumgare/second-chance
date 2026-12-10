@@ -143,6 +143,14 @@ nonisolated extension GameInfoProvider {
             displayName: "Lemmings"
         ),
         GameInfo(
+            id: "i-spy-spooky-mansion",
+            title: "I SPY Spooky Mansion",
+            diskCount: 1,
+            internalGameExePath: "/Program Files (x86)/Scholastic/I SPY Spooky Mansion/_Spooky.exe",
+            program: "scholastic/i-spy-spooky-mansion",
+            displayName: "I SPY Spooky Mansion"
+        ),
+        GameInfo(
             id: "i-spy-treasure-hunt",
             title: "I SPY Treasure Hunt",
             diskCount: 1,
