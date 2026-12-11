@@ -150,72 +150,36 @@ public nonisolated struct EngineJob: Sendable {
 }
 
 nonisolated extension WineBuild {
-    /// Contents/Frameworks from SharedSupport/wine/bin.
-    static let frameworksRunPath = "@executable_path/../../../Frameworks"
     /// What a version must have (`has:`) for its Mac driver to load the
     /// in-process helpers, from `WINEMAC_PLUGINS`.
     static let pluginHook = "plugin-hook"
 
-    /// Sikarugir's Wine (`wine`) in `SharedSupport/wine`, and the frameworks
-    /// of its wrapper template (`wineskin`) in `Frameworks`, the wrapper's
-    /// Swift modules dropped; what got a run path, and every unsigned
-    /// program and DLL of the wrapper's, are to be signed. Wine finds the
-    /// frameworks through `DYLD_FALLBACK_LIBRARY_PATH` (`Wine`), but a
-    /// program asking for `@rpath/` (wineserver's libinotify) needs a run
-    /// path to them, which is added as `install_name_tool` would. The
-    /// wrapper's cabextract is kept in `build-tools/`, for winetricks.
-    ///
-    /// A WineHQ build for macOS (`winehq`, Gcenx's, an app whose
-    /// `Contents/Resources/wine` holds Wine with every library it needs,
-    /// GStreamer and MoltenVK among them, found through its own run paths)
-    /// goes in `SharedSupport/wine` in its place, and only the wrapper's
-    /// cabextract is taken from the template: its frameworks are Sikarugir's
-    /// Wine's. A build from wine-mac-builds (`wine-mac-builds`, the same
-    /// kind of Wine, its tree at the archive's top) goes in as a WineHQ one
-    /// does, with its licences.
+    /// A build from wine-mac-builds (`wine-mac-builds`: Wine with every
+    /// library it needs, GStreamer and MoltenVK among them, found through
+    /// its own run paths, its tree, licences and all, at the archive's top)
+    /// in `SharedSupport/wine`, and `Frameworks` left empty for the
+    /// launcher's. cabextract (`cabextract`, wine-mac-builds' build of it,
+    /// `bin/cabextract` under its archive's top folder) is kept in
+    /// `build-tools/`, for winetricks; it comes signed and stays so.
     public static func prepare(_ job: EngineJob) async throws -> [URL] {
-        var toSign: [URL] = []
         let wine = job.tree.appendingPathComponent("SharedSupport/wine")
-        let frameworks = job.tree.appendingPathComponent("Frameworks")
         try FileManager.default.createDirectory(at: wine, withIntermediateDirectories: true)
-        // Gcenx's and wine-mac-builds' bring every library Wine needs.
-        let winehq = job.sources["winehq"] != nil || job.sources["wine-mac-builds"] != nil
-        if job.sources["winehq"] != nil {
-            try await job.run("/usr/bin/tar", ["-xf", try job.source("winehq").path, "-C", wine.path,
-                                               "--strip-components=4", "--include=*/Contents/Resources/wine/*"])
-        } else if job.sources["wine-mac-builds"] != nil {
-            try await job.run("/usr/bin/tar", ["-xf", try job.source("wine-mac-builds").path, "-C", wine.path,
-                                               "--strip-components=1"])
-        } else {
-            try await job.run("/usr/bin/tar", ["-xf", try job.source("wine").path, "-C", wine.path, "--strip-components=1"])
-        }
+        try await job.run("/usr/bin/tar", ["-xf", try job.source("wine-mac-builds").path, "-C", wine.path,
+                                           "--strip-components=1"])
         guard FileManager.default.fileExists(atPath: wine.appendingPathComponent("bin/wine").path) else {
             throw EngineError("the Wine download has no bin/wine where it was expected")
         }
+        try FileManager.default.createDirectory(at: job.tree.appendingPathComponent("Frameworks"), withIntermediateDirectories: true)
 
-        let wrapper = job.scratch.appendingPathComponent("wineskin")
-        try FileManager.default.createDirectory(at: wrapper, withIntermediateDirectories: true)
-        try await job.run("/usr/bin/tar", ["-xf", try job.source("wineskin").path, "-C", wrapper.path, "--strip-components=1"])
-        if winehq {
-            try FileManager.default.createDirectory(at: frameworks, withIntermediateDirectories: true)
-        } else {
-            try await job.run("/usr/bin/ditto", ["--rsrc", wrapper.appendingPathComponent("Contents/Frameworks").path, frameworks.path])
-        }
-
-        // The wrapper's cabextract, which winetricks needs for any verb that
-        // unpacks a Microsoft redistributable (directmusic, d3dx9, vcrun):
-        // kept for builds, and never installed into a wrapp.
+        // cabextract, which winetricks needs for any verb that unpacks a
+        // Microsoft redistributable (directmusic, d3dx9, vcrun): kept for
+        // builds, and never installed into a wrapp.
         let cabextract = job.tree.appendingPathComponent("\(EngineTree.buildTools)/cabextract")
         try FileManager.default.createDirectory(at: cabextract.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: wrapper.appendingPathComponent("Contents/Configure.app/Contents/Resources/cabextract"), to: cabextract)
-        toSign.append(cabextract)
-
-        // A WineHQ build's programs find its libraries through their own run
-        // paths (`@loader_path/../lib`), and have no room for another.
-        for program in try FileManager.default.contentsOfDirectory(at: wine.appendingPathComponent("bin"), includingPropertiesForKeys: nil)
-        where try !winehq && MachOPatch.dependencies(of: program).contains(where: { $0.hasPrefix("@rpath/") }) {
-            if try MachOPatch.addRunPath(program, path: frameworksRunPath) { toSign.append(program) }
-        }
+        let unpacked = job.scratch.appendingPathComponent("cabextract")
+        try FileManager.default.createDirectory(at: unpacked, withIntermediateDirectories: true)
+        try await job.run("/usr/bin/tar", ["-xf", try job.source("cabextract").path, "-C", unpacked.path, "--strip-components=1"])
+        try FileManager.default.copyItem(at: unpacked.appendingPathComponent("bin/cabextract"), to: cabextract)
 
         // The Mac driver loads the in-process helpers itself, from
         // `WINEMAC_PLUGINS` (`Wine`), and is left as it came, signature and
@@ -223,25 +187,7 @@ nonisolated extension WineBuild {
         if !job.has.contains(pluginHook) {
             logger.notice("[Engine] This Wine's Mac driver can't load plugins: its programs run without the in-process helpers")
         }
-
-        // A framework that loses its Swift modules is sealed again, or its
-        // seal names files that are gone ("a sealed resource is missing or
-        // invalid", as SikarugirSdk.framework's was in the template).
-        let unsealed = try await Blocking.run {
-            let files = FileManager.default
-            var unsealed: Set<String> = []
-            for path in try EngineTree.entries(in: frameworks).map(\.path).reversed()
-            where path.hasSuffix(".swiftmodule") || path.contains(".swiftmodule/") {
-                try files.removeItem(at: frameworks.appendingPathComponent(path))
-                if let bundle = path.split(separator: "/").first, bundle.hasSuffix(".framework") { unsealed.insert(String(bundle)) }
-            }
-            return unsealed
-        }
-        let programs = try EngineTree.entries(in: frameworks).compactMap { entry -> URL? in
-            guard case .file(let executable) = entry.kind, executable || entry.path.hasSuffix(".dll") else { return nil }
-            return frameworks.appendingPathComponent(entry.path)
-        }
-        return toSign + (try await job.unsigned(programs)) + unsealed.sorted().map { frameworks.appendingPathComponent($0) }
+        return try await job.unsigned([cabextract])
     }
 }
 

@@ -454,8 +454,9 @@ versions:
           sha256: "6df8…"
           size: 215770752
           urls: ["https://github.com/callumgare/wine-mac-builds/…/wine-macfixes-11.22-build1-macos-x86_64.tar.xz"]
-        - id: "wineskin"
+        - id: "cabextract"               # winetricks' cabextract, built by wine-mac-builds
           …
+          headers: { Authorization: "Bearer QQ==" }   # GitHub's package registry's anonymous sign-in
 ```
 
 **Preparing** (`EnginePreparer`, with the module's `BuildModule.prepare`)
@@ -464,29 +465,19 @@ in `Resources/engines/<module>.files`. It uses only what every macOS has
 (`tar`, `ditto`, `hdiutil`, `codesign`), so it can run on the Mac that
 builds. Wine's:
 
-- Sikarugir's Wine (source `wine`, 10.0_8) goes in `SharedSupport/wine`,
-  and its wrapper template's frameworks in `Frameworks`. A WineHQ build for
-  macOS (source `winehq`: Gcenx's, 11.0_1 and 11.21) is an app whose
-  `Contents/Resources/wine` holds Wine and every library it needs, GStreamer
-  and MoltenVK among them, found through its own `@loader_path` run paths:
-  that folder goes in `SharedSupport/wine`, `Frameworks` stays empty, and
-  only the template's `cabextract` is taken. A build from wine-mac-builds
-  (source `wine-mac-builds`: 11.22-macfixes.1, 11.23-macfixes.1, .3, .4 and .5,
-  which every program runs on now) is the same kind of Wine,
-  with its tree, licences and all, at the top of its archive, and goes in
-  the same way. `Wine` points GStreamer at the
-  engine's own plugins when it has them (`gstreamerPlugins`), with a plugin
-  cache for each copy of them
+- A build from wine-mac-builds (source `wine-mac-builds`:
+  11.22-macfixes.1 and 11.23-macfixes.1 to .7, which every program runs on
+  now) holds Wine and every library it needs, GStreamer and MoltenVK among
+  them, found through its own `@loader_path` run paths, with its tree,
+  licences and all, at the top of its archive. That tree goes in
+  `SharedSupport/wine`, and `Frameworks` is left for the launcher's. `Wine`
+  points GStreamer at the engine's own plugins (`gstreamerPlugins`), with a
+  plugin cache for each copy of them
   ([wrapp-launch.md](wrapp-launch.md#gstreamers-plugin-cache)).
 - The Mac driver (`winemac.so`) is left as it came: a version that `has:`
   `plugin-hook` loads the in-process helpers itself, from `WINEMAC_PLUGINS`
   ([how they load](wine-in-process-helpers.md#how-they-load)), and one
-  without it runs with none. Sikarugir's `wineserver`, which asks for
-  `@rpath/libinotify`, gets a run path to `Frameworks` (a WineHQ build's has
-  its own, and no room for another): a load command written into the file's
-  header padding (`MachOPatch`), as `install_name_tool` would, which only
-  comes with Xcode's tools. Every other Wine program finds the frameworks
-  through `DYLD_FALLBACK_LIBRARY_PATH` (`Wine`).
+  without it runs with none.
 - Winetricks is not the engine's: it's the wine module's package's resource
   (`Packages/Modules/wine/Sources/WineExecutor/Resources/winetricks`), a copy
   of Sikarugir's macOS fork (`src/winetricks` on the `sikarugir` branch of
@@ -494,18 +485,21 @@ builds. Wine's:
   updated by copying that file afresh; as every Wine build's prefix runs
   winetricks (and its hash is in each `WINE.WINETRICKS` step's key), an
   update is followed by every Wine game's integration test.
-- The wrapper template's `cabextract` is kept in `build-tools/`
+- `cabextract` is kept in `build-tools/`
   (`EngineTree.buildTools`), for winetricks, which needs it for any verb
   that unpacks a Microsoft redistributable (directmusic, d3dx9, vcrun). It
+  is the `cabextract` source: wine-mac-builds' build of it, made from
+  cabextract's own source and signed with the Developer ID, from GitHub's
+  package registry (`bin/cabextract` in its archive's top folder), whose
+  signature is left alone. Its x86_64 build is the one used: it runs under
+  Rosetta on Apple silicon, which Wine needs anyway, and on Intel Macs. It
   is left out of the engine's file list and never installed into a wrapp
   (`EngineInstall`); a build puts it first on winetricks' `PATH`
   ([wrapp-build.md](wrapp-build.md#running-wine)). It is in the prepared
   hash, as the rest of the tree is.
-- The wrapper's Swift modules are dropped, and the framework they were in
-  is sealed again.
-- Every unsigned program and DLL is signed, deepest first: signing a
-  framework's binary seals the hashes of every file in it, so they must be
-  signed before it.
+- Whatever a preparing leaves unsigned is signed ad hoc, deepest first:
+  signing a framework's binary seals the hashes of every file in it, so
+  they must be signed before it. Wine's needs none.
 
 ScummVM's copies the program, its frameworks and every data file in its
 app's Resources (not its docs or icon) out of its disk image: 80 MB of

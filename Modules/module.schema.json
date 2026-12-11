@@ -102,7 +102,7 @@
                   "additionalProperties": false,
                   "required": ["id", "sha256", "urls"],
                   "properties": {
-                    "id": { "description": "What the module's Swift knows it as (wine, wineskin).", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+                    "id": { "description": "What the module's Swift knows it as (wine-mac-builds, cabextract).", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                     "size": { "type": "integer", "minimum": 1 },
                     "urls": { "description": "Where to look, in order; the sha256 decides.", "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^https://" } },

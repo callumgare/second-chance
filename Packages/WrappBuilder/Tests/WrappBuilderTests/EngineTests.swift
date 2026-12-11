@@ -62,63 +62,9 @@ struct EngineTreeTests {
     }
 }
 
-struct MachOPatchTests {
-    /// A thin 64-bit Mach-O to patch: the first slice of a system program,
-    /// which is universal. It has only 48 bytes free after its load
-    /// commands, so the names added here are short.
-    private func thinBinary() throws -> URL {
-        let fat = try Data(contentsOf: URL(fileURLWithPath: "/bin/ls"))
-        func bigEndian(_ offset: Int) -> Int {
-            (0..<4).reduce(0) { $0 << 8 | Int(fat[offset + $1]) }
-        }
-        try #require(bigEndian(0) == 0xcafe_babe, "/bin/ls isn't universal")
-        let offset = bigEndian(8 + 8), size = bigEndian(8 + 12)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("macho-\(UUID().uuidString)")
-        try fat.subdata(in: offset..<(offset + size)).write(to: url)
-        return url
-    }
-
-    @Test("A run path is added once, as install_name_tool -add_rpath would")
-    func runPath() throws {
-        let binary = try thinBinary()
-        defer { try? FileManager.default.removeItem(at: binary) }
-        let path = "@loader_path/F"
-        #expect(try !MachOPatch.runPaths(of: binary).contains(path))
-        #expect(try MachOPatch.addRunPath(binary, path: path))
-        #expect(try MachOPatch.runPaths(of: binary).contains(path))
-        #expect(try !MachOPatch.addRunPath(binary, path: path))
-        #expect(try MachOPatch.runPaths(of: binary).filter { $0 == path }.count == 1)
-    }
-
-    @Test("A file's dependencies are read")
-    func dependencies() throws {
-        let binary = try thinBinary()
-        defer { try? FileManager.default.removeItem(at: binary) }
-        #expect(try MachOPatch.dependencies(of: binary).contains("/usr/lib/libSystem.B.dylib"))
-    }
-
-    @Test("A command with no room for it is refused, leaving the file as it was")
-    func noRoom() throws {
-        let binary = try thinBinary()
-        defer { try? FileManager.default.removeItem(at: binary) }
-        let before = try Data(contentsOf: binary)
-        let long = "@loader_path/" + String(repeating: "f", count: 64)
-        #expect(throws: EngineError.self) { try MachOPatch.addRunPath(binary, path: long) }
-        #expect(try Data(contentsOf: binary) == before)
-    }
-
-    @Test("A file that isn't Mach-O is refused")
-    func notMachO() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("not-macho-\(UUID().uuidString)")
-        try Data(repeating: 0, count: 64).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        #expect(throws: EngineError.self) { try MachOPatch.addRunPath(file, path: "@loader_path") }
-    }
-}
-
 struct EnginePackageTests {
     @Test("Each engine module's newest version has a package with its prepared hash and the sources its Swift asks for",
-          arguments: [("wine", ["wine-mac-builds", "wineskin"]), ("scummvm", ["scummvm"]), ("dosbox", ["dosbox"])])
+          arguments: [("wine", ["wine-mac-builds", "cabextract"]), ("scummvm", ["scummvm"]), ("dosbox", ["dosbox"])])
     func shippedPackages(module id: String, sources: [String]) throws {
         let module = try #require(try ModuleLoader(root: modulesRoot).module(id))
         let (_, package) = try #require(module.manifest.package())

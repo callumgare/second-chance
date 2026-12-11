@@ -119,14 +119,11 @@ nonisolated public struct Wine: Sendable {
     /// The variables Second Chance sets for Wine, and only those.
     public var variables: [String: String] {
         let dyldFallbackLibraryPath = [
-            frameworksDir.appendingPathComponent("moltenvkcx").path,
             wineDir.appendingPathComponent("lib").path,
             wineDir.appendingPathComponent("lib/external").path,
             wineDir.appendingPathComponent("lib64").path,
-            frameworksDir.appendingPathComponent("d3dmetal/external").path,
             frameworksDir.path,
             "/opt/wine/lib",
-            frameworksDir.appendingPathComponent("GStreamer.framework/Libraries").path,
             "/usr/lib",
             "/usr/libexec",
             "/usr/lib/system",
@@ -157,9 +154,6 @@ nonisolated public struct Wine: Sendable {
             // every other wrapp's GStreamer left stale (GStreamerCache).
             "GST_REGISTRY": gstreamerRegistry.path,
             "WINETRICKS_FALLBACK_LIBRARY_PATH": dyldFallbackLibraryPath,
-            // Only Sikarugir's 10.0 wineboot reads this (to keep its dialog
-            // hidden); WineHQ's and wine-mac-binaries' builds don't.
-            "WINEBOOT_HIDE_DIALOG": "1",
             // winemenubuilder turns each Start menu entry and file association
             // an installer makes into a Linux `.desktop` file in
             // ~/.local/share/applications and ~/.config/menus — outside the
@@ -186,13 +180,9 @@ nonisolated public struct Wine: Sendable {
     }
 
     /// GStreamer's plugins, which DirectShow and Media Foundation decode
-    /// through (an MP3 through MCI): the engine's own when it brings GStreamer
-    /// inside Wine (a WineHQ build for macOS), else the wrapper template's,
-    /// in Contents/Frameworks (Sikarugir's).
+    /// through (an MP3 through MCI): the engine's own, inside Wine.
     var gstreamerPlugins: URL {
-        let own = wineDir.appendingPathComponent("lib/GStreamer.framework/Libraries/gstreamer-1.0")
-        return FileManager.default.fileExists(atPath: own.path)
-            ? own : frameworksDir.appendingPathComponent("GStreamer.framework/Libraries/gstreamer-1.0")
+        wineDir.appendingPathComponent("lib/GStreamer.framework/Libraries/gstreamer-1.0")
     }
 
     /// `WINEMSYNC` and `WINEESYNC`: how Wine's programs wait on each other

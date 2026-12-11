@@ -54,7 +54,7 @@ jobs:
         run: brew install xcbeautify xctesthtmlreport
 
       - name: Cache downloads
-        # Wine, Wineskin, AutoIt, ScummVM and the game patches, which the
+        # Wine, cabextract, AutoIt, ScummVM and the game patches, which the
         # build downloads and checks against their pinned SHA-256s
         # (WrappTemplate/download-verified.sh): keyed by those pins, so a
         # changed one is fetched afresh.
