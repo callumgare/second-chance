@@ -2,6 +2,46 @@
 
 All notable changes to Second Chance.
 
+## 2.3.0 — 2026-12-11
+
+### New
+
+- Add support for raw CD images (.bin, .cue, .img, .mdf). Second Chance now converts them and opens them like a normal disc image, so discs that used to stop with "a form a Mac can't open" now install.
+- Add a way to send a description of a disc or download that Second Chance doesn't recognise. You see exactly what will be sent first, and the old "Install Anyway" button, which never worked, is gone.
+- Add a Send Detailed Report button after an automatic basic failure report has been set, so you if you want to improve
+  the chance of the issue you hit being fixed you can opt-in to send a more detailed report.
+
+### Improved
+
+- Make the unrecognised-disc screen clearer. It now has a card asking you to send installer info, in plainer words, and the preview opens on what was read from the disc.
+- Change Try Again to Choose Another Disc… when the disc itself was the problem, so you aren't sent round the same failure.
+- Make disc images attach faster and more reliably when several builds run at once.
+
+### Fixed
+
+- Fix an unreadable Labyrinth of Lies settings file stopping the game from starting. It is put back from the last clean quit, and you're told your saved games are fine.
+- Fix The Deadly Device and The Lost Queen being reported as crashing when you quit them normally.
+- Fix Kapu Cave quitting at the end-game awards.
+- Fix Steam sometimes staying stuck on "Starting Steam" during a launch. It is now restarted after 4 minutes.
+- Fix White Wolf being reported as failing when you quit it from its menu.
+- Fix disc images sometimes failing to attach and making a build wait about two minutes.
+
+<details>
+<summary>Behind the scenes</summary>
+
+- Every Wine version now takes cabextract from wine-mac-builds, because Sikarugir's template it came from is gone (404) and no Wine engine could be prepared afresh. Code that only existed for the old template was removed, and the wine module is now release 50.
+- Wine 11.23 builds 5, 6 and 7 are added as previews. Build 5 has a gdiplus fix, build 6 stops pop-ups from losing their picture on a no-redraw resize, and build 7 makes an 8-bit screen report as a palette device.
+- Disc attaches now take one of two Mac-wide slots, detaches wait for both, stuck images are cleared, and a disk the disk service loses on arrival is released and attached again (three tries) rather than waiting out the 120 s timeout. When only an administrator can clear a stuck image, the attach fails and names the command.
+- New launch options: --wine.focus=keep, --wine.window=fullscreen, --wine.resize=scale (with dialogs shown at the window's scale and kept where the program puts them), and --dosbox.cdrom for using a folder of C: as the CD drive. Wine launches also now pass their LAUNCH arguments to the program, and 16-bit Windows programs run through otvdm.
+- Failure reports gained a lot: installer info now covers disc headers, tracks, dates, hidden flags, languages, MSI and InstallShield data, resource forks, copy protection and engine signs, and every folder. Reports also carry start-up files, game log state, Steam stage details and a follow-up detailed report. The report preview no longer promises saved games are never sent.
+- Quit judging changed: a display mode refused as a settled game quits no longer counts as why it quit, and integration tests now fail a launch that reports a non-zero exit after its window.
+- The disc integration suite now picks up bundles whose disc edition isn't called cd, and puppet moves now reach DOSBox games that hold the pointer. A test covers two mounts of one disc image being unmounted when either fails, and another covers a folder disc input in the installers store.
+- The port-program skill's tooling gained port.json records of sessions, subagents, tokens, user input and activity, with a subagent recording only its own part. identify.py reads raw-sector images, flags truncated images and lists hybrid discs bsdtar can't. refs.py warns when an index is missing.
+- run-in now keeps a carried bundle's folders when run from a worktree.
+- Many porting cookbook and troubleshooting docs were updated, along with the generated table of games and icon sources.
+
+</details>
+
 ## 2.2.0 — 2026-12-06
 
 ### Fixed
