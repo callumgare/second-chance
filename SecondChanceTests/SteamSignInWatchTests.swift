@@ -60,20 +60,26 @@ struct SteamSignInWatchTests {
         #expect(watch.lastLogActivity == later)
     }
 
+    /// A check that leaves out the web helper being due a look, which the
+    /// quiet-log tests don't concern (`webHelperCheck` does).
+    private func quietCheck(_ watch: inout SteamSignInWatch, now: Date) -> [SteamSignInWatch.Event] {
+        watch.check(now: now).filter { $0 != .webHelperCheckDue }
+    }
+
     @Test("Quiet logs warn at half the limit, a write takes the warning back, and the limit is stuck")
     func quietActiveStuck() async throws {
         let client = try await startedClient()
         client.login = .pending
         var watch = SteamSignInWatch(client: client, quietLimit: 100, isHeavilyLoaded: { false })
         let start = watch.lastLogActivity
-        #expect(watch.check(now: start.addingTimeInterval(49)).isEmpty)
-        #expect(watch.check(now: start.addingTimeInterval(50)) == [.quiet(stuckAt: start.addingTimeInterval(100))])
+        #expect(quietCheck(&watch, now: start.addingTimeInterval(49)).isEmpty)
+        #expect(quietCheck(&watch, now: start.addingTimeInterval(50)) == [.quiet(stuckAt: start.addingTimeInterval(100))])
         client.logWrite = Date()
         let written = start.addingTimeInterval(60)
         #expect(watch.check(now: written) == [.active])
-        #expect(watch.check(now: written.addingTimeInterval(50)) == [.quiet(stuckAt: written.addingTimeInterval(100))])
-        #expect(watch.check(now: written.addingTimeInterval(100)) == [.stuck(quietFor: 100)])
-        #expect(watch.check(now: written.addingTimeInterval(200)).isEmpty)
+        #expect(quietCheck(&watch, now: written.addingTimeInterval(50)) == [.quiet(stuckAt: written.addingTimeInterval(100))])
+        #expect(quietCheck(&watch, now: written.addingTimeInterval(100)) == [.stuck(quietFor: 100)])
+        #expect(quietCheck(&watch, now: written.addingTimeInterval(200)).isEmpty)
     }
 
     @Test("On a heavily loaded Mac, Steam gets three times as long to be quiet")
@@ -82,17 +88,47 @@ struct SteamSignInWatchTests {
         client.login = .pending
         var watch = SteamSignInWatch(client: client, quietLimit: 100, isHeavilyLoaded: { true })
         let start = watch.lastLogActivity
-        #expect(watch.check(now: start.addingTimeInterval(100)).isEmpty)
-        #expect(watch.check(now: start.addingTimeInterval(150)) == [.quiet(stuckAt: start.addingTimeInterval(300))])
+        #expect(quietCheck(&watch, now: start.addingTimeInterval(100)).isEmpty)
+        #expect(quietCheck(&watch, now: start.addingTimeInterval(150)) == [.quiet(stuckAt: start.addingTimeInterval(300))])
     }
 
     /// A check at `seconds` past `start`, with Steam writing to `log` just
-    /// before it, as a stuck Steam was seen to every second.
+    /// before it, as a stuck Steam was seen to every second. It leaves out
+    /// the web helper being due a look, which these tests don't concern
+    /// (`webHelperCheck` does).
     private func busyCheck(_ watch: inout SteamSignInWatch, _ client: FakeSteamClient, at seconds: TimeInterval,
                            from start: Date, log: String = "webhelper.txt") -> [SteamSignInWatch.Event] {
         client.logName = log
         client.logWrite = start.addingTimeInterval(seconds)
-        return watch.check(now: start.addingTimeInterval(seconds))
+        return watch.check(now: start.addingTimeInterval(seconds)).filter { $0 != .webHelperCheckDue }
+    }
+
+    @Test("Held starting or connecting, the web helper is due a look at 45 s and every minute after, and a new stage or ended helper starts that again")
+    func webHelperCheck() async throws {
+        let client = try await startedClient()
+        client.login = .pending
+        var watch = SteamSignInWatch(client: client, quietLimit: nil, stageLimit: nil, isHeavilyLoaded: { false })
+        let start = watch.stageSince
+        func due(_ seconds: TimeInterval) -> Bool { watch.check(now: start.addingTimeInterval(seconds)).contains(.webHelperCheckDue) }
+        #expect(!due(44))
+        #expect(due(45))
+        #expect(!due(104))
+        #expect(due(105))
+        watch.webHelperEnded(now: start.addingTimeInterval(110))
+        #expect(!due(154))
+        #expect(due(155))
+        client.connecting = true
+        #expect(!due(160))
+        #expect(due(205))
+    }
+
+    @Test("Waiting for someone to sign in, the web helper isn't looked at")
+    func noWebHelperCheckWhenAsked() async throws {
+        let client = try await startedClient()
+        client.login = .needsCredentials(reason: nil)
+        var watch = SteamSignInWatch(client: client, quietLimit: nil, stageLimit: nil, isHeavilyLoaded: { false })
+        let start = watch.stageSince
+        #expect(!(0..<10).contains { watch.check(now: start.addingTimeInterval(Double($0) * 60)).contains(.webHelperCheckDue) })
     }
 
     @Test("Steam held at Starting Steam is stuck at the stage limit, however busy its logs (SECOND-CHANCE-9)")
@@ -210,6 +246,14 @@ struct SteamStallPolicyTests {
         var headless = SteamStallPolicy(canOfferFreshSignIn: false)
         _ = headless.handle(.stuck(quietFor: 240))
         #expect(headless.handle(.stuck(quietFor: 240)) == [.fail])
+    }
+
+    @Test("The web helper due a look is looked at, whatever else is going on")
+    func webHelperCheckAction() {
+        var policy = SteamStallPolicy(canOfferFreshSignIn: true)
+        #expect(policy.handle(.webHelperCheckDue) == [.unstickWebHelper])
+        _ = policy.handle(.quiet(stuckAt: stuckAt))
+        #expect(policy.handle(.webHelperCheckDue) == [.unstickWebHelper])
     }
 
     @Test("The notice counts down to Steam starting again")

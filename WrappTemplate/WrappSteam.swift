@@ -132,6 +132,8 @@ nonisolated final class WrappSteam: @unchecked Sendable {
                 case .restart:
                     logger.warning("Steam got stuck signing in; starting it again")
                     startAgain()
+                case .unstickWebHelper:
+                    if Blocking.wait({ await client.unstickWebHelper() }) { watch.webHelperEnded() }
                 case .fail:
                     finish(timeout: 30)
                     throw Failure.stuck
@@ -176,7 +178,7 @@ nonisolated final class WrappSteam: @unchecked Sendable {
                 case .startup(let stage):
                     if case .updating = stage { updatedItself = true }
                     status(.startup(stage))
-                case .quiet, .active, .stuck, .stalled:
+                case .quiet, .active, .stuck, .stalled, .webHelperCheckDue:
                     break
                 case .exited:
                     logger.error("Steam exited before it signed in")

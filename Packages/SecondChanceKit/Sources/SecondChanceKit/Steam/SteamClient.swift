@@ -59,6 +59,15 @@ nonisolated public protocol SteamClientDriving: Sendable {
     /// Ask Steam to quit, then end the prefix's Wine session. Returns once
     /// Wine has stopped — after `timeout`, by force.
     func shutdown(timeout: TimeInterval) async
+    /// End Steam's main web helper if it's deadlocked
+    /// (`SteamWebHelperDeadlock`), so Steam starts a new one. True when it
+    /// did.
+    func unstickWebHelper() async -> Bool
+}
+
+extension SteamClientDriving {
+    /// A client with no web helper to look at: nothing to unstick.
+    public func unstickWebHelper() async -> Bool { false }
 }
 
 nonisolated public final class SteamClient: SteamClientDriving, @unchecked Sendable {
@@ -165,6 +174,12 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
             tags["native_steam"] = processes.named("steam_osx").isEmpty ? "no" : "running"
         }
         return tags
+    }
+
+    public func unstickWebHelper() async -> Bool {
+        let server = wine.server
+        let programs = await Blocking.run { server.programs() }
+        return await SteamWebHelperDeadlock.unstick(programs: programs)
     }
 
     public func bringSignInWindowForward() async {

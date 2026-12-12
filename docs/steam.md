@@ -119,6 +119,16 @@ thrown away after, then the edition is built. In order:
    from what the watch sees of Steam's logs. Any write to any of them counts
    as activity, an update's progress included:
 
+   - **At "Starting Steam" or "Connecting to Steam" for 45 s**
+     (`SteamSignInWatch.webHelperCheckAfter`), and every minute after
+     while it stays there: the web helper is looked at for the deadlock
+     that holds Steam there for good, whatever the load
+     ([wine.md](wine.md#steams-web-helper-deadlock)). Found in two samples
+     5 s apart, the main web helper is ended (`SteamWebHelperDeadlock`,
+     the policy's `.unstickWebHelper`), `steam.exe` starts a new one, and
+     the stage's limits start again (`webHelperEnded()`). Not found, nothing
+     changes. The log says each time it looked (`[Sign-in] Checked Steam's
+     web helper`), and the error line names the threads it found stuck.
    - **Quiet for 2 minutes** (`SteamSignInWatch.quietLimit`, halved; every
      time here is tripled while the Mac is heavily loaded,
      `LoadingStage.heavyLoadFactor`), before it has signed in or asked for

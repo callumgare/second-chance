@@ -463,6 +463,13 @@ it says it may have failed ([docs/wrapp-launch.md](docs/wrapp-launch.md)); and
 the integration test reports such a game as `overloaded` rather than testing
 it, unless run with `--ignore-load`.
 
+Slow isn't stuck. A Wine program that stays stuck once the load has gone
+isn't held by the load: the load made a race wider, and a lock cycle closed
+that nothing will open. A `sample` of the stuck process (a diagnostics
+bundle has one, next section) shows it. Steam's web helper deadlock is one
+([wine.md](wine.md#steams-web-helper-deadlock)): a thread suspended inside
+`dlopen` holding dyld's lock, seen only on busy Macs, and permanent.
+
 ## Diagnostics bundles
 
 A badly starting Wine game leaves a diagnostics bundle in

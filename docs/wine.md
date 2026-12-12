@@ -608,6 +608,65 @@ AppKit's takes the title bar off).
 | [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | The Way Things Work runs on build 6 |
 | [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | 11.23-macfixes.6 (`win32u-noredraw-keep-surface-bits`) | The Way Things Work runs on build 6 |
 | [An 8-bit screen with no palette](#an-8-bit-screen-with-no-palette) | Our builds' `ColorDepth` 8 before build 7 | 11.23-macfixes.7 | I SPY Spooky Mansion runs on build 7 |
+| [Steam's web helper deadlock](#steams-web-helper-deadlock) | Every Wine (WineHQ's master too) | Not yet (a fix, `ntdll-unixlib-load-no-suspend`, is being tried) | Steam's sign-in watch looks for it and ends the web helper (`SteamWebHelperDeadlock`) |
+
+### Steam's web helper deadlock
+
+Steam sometimes sat at "Starting Steam" for good, its logs still being
+written (SECOND-CHANCE-9 and -11, and three of about 25 Steam builds in an
+integration run on 2026-12-06). It was put down to load at first, because it
+happened on busy Macs, but it doesn't clear up when the load drops. It is a
+lock cycle in `steamwebhelper.exe`, Steam's Chromium, which a diagnostics
+bundle's `sample` of it shows:
+
+1. The main thread (`CrBrowserMain`) is loading one of Wine's Unix
+   libraries by name (`NtQueryVirtualMemory(MemoryWineLoadUnixLibByName)`
+   → `load_unixlib_by_name` in `dlls/ntdll/unix/loader.c`: mmdevapi
+   loading `winecoreaudio.so`), so it is inside `dlopen`, holding dyld's
+   lock. Chromium's stack sampler (`StackSamplingProfiler`), which Steam
+   has run since its client update of 2026-11-21, suspends it there:
+   `SuspendThread` sends SIGUSR1, and Wine parks the thread in
+   `usr1_handler` → `wait_suspend`, still holding dyld's lock.
+2. The GPU thread (`Chrome_InProcGpuThread`) holds Wine's `virtual_mutex`
+   (`load_builtin_unixlib` in `virtual.c`) and waits in `dlopen` for dyld's
+   lock.
+3. The sampler, before it resumes the main thread, asks about memory
+   (`VirtualQuery` → `get_basic_memory_info`) and waits for
+   `virtual_mutex`.
+
+None of the three can move, however idle the Mac becomes. Load only makes
+the window wider: the main thread has to be suspended while it is inside
+dyld. `load_builtin_unixlib` keeps the suspend away while it holds
+`virtual_mutex` (`server_enter_uninterrupted_section` blocks the signal);
+`load_unixlib_by_name` leaves it open. The code is the same in WineHQ's
+master.
+
+Reproducing it took a stand-in for a starved Mac. Plain load didn't do it
+in 9 launches of Secrets Can Kill Remastered through Steam (busy loops on
+every core, at the priority that slows Wine). With a library in its place
+that held dyld's lock for 20 s while `winecoreaudio.so` was added in the
+main web helper, 4 of 13 launches deadlocked, with no load, in exactly the
+pattern the reports show. None came unstuck after 60 to 120 s of an idle
+Mac. Ending just that process (the web helper with no `--type=` among its
+arguments) got Steam going: `steam.exe` started a new web helper 12 s later
+and signed in 30 s after the kill, both times it was tried.
+
+**What we do:** while Steam stays starting or connecting, its sign-in watch
+has the web helper looked at 45 s in and every minute after
+(`SteamSignInWatch.webHelperCheckAfter`). `SteamWebHelperDeadlock` samples
+the main web helper twice, 5 s apart, as the sampler suspends threads for a
+moment many times a second, and ends it only if both samples show the
+cycle. The build and the wrapp both do this ([steam.md](steam.md#building)).
+It reads the same as the diagnostics bundles of both 2.x reports, and finds
+nothing in any other sample of a web helper we have.
+
+**The fix:** keep the suspend away across `load_unixlib_by_name`'s
+`dlopen`, the `dlsym` after it and the `dlclose` when that fails, and across
+`MemoryWineUnloadUnixLib`'s `dlclose`, as `load_builtin_unixlib` does. The
+suspend then waits until dyld's lock is free. The library's own init still
+runs with signals open, as there dyld's lock isn't held. The wine-mac-builds
+patch is `ntdll-unixlib-load-no-suspend`, not yet in a published build, and
+it's a candidate for WineHQ.
 
 ### WMI deadlock
 

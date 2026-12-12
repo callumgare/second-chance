@@ -41,6 +41,11 @@ public nonisolated struct SteamSignInWatch: Sendable {
         /// `stageLimit` while its logs still changed: stuck all the same.
         /// Once per start, and only if `stuck` hasn't come first.
         case stalled(stage: SteamStartupStage, for: TimeInterval)
+        /// Steam has stayed starting or connecting for `webHelperCheckAfter`,
+        /// and again every `webHelperCheckInterval` after: time to look
+        /// whether its web helper is deadlocked (`SteamWebHelperDeadlock`),
+        /// which no amount of waiting gets out of.
+        case webHelperCheckDue
     }
 
     /// How long Steam may write nothing to its logs, before it has signed in
@@ -62,6 +67,14 @@ public nonisolated struct SteamSignInWatch: Sendable {
     /// signs in (SECOND-CHANCE-9). An update's download is a new stage at
     /// each figure, so isn't held to it.
     public static let stageLimit: TimeInterval = 240
+    /// How long Steam may stay starting or connecting before its web helper
+    /// is looked at for the deadlock that keeps it there for good. A healthy
+    /// start is connecting well before this; the deadlock shows within 25 s
+    /// of Steam starting (2026-12-12), and the look is certain, so it
+    /// doesn't wait on the Mac's load.
+    public static let webHelperCheckAfter: TimeInterval = 45
+    /// How often it's looked at again while Steam stays there.
+    public static let webHelperCheckInterval: TimeInterval = 60
     /// How often a "still waiting" line is logged while nothing changes.
     static let waitingLogInterval: TimeInterval = 60
     /// Logged as a watch starts, and once Steam has signed in: the
@@ -99,6 +112,8 @@ public nonisolated struct SteamSignInWatch: Sendable {
     /// The slow notice is up because Steam has stayed at its stage, not
     /// because its logs are quiet: a write doesn't take it back.
     private var reportedSlowStage = false
+    /// When the web helper was last looked at, in this stage.
+    private var lastWebHelperCheck: Date?
     /// Whether the Mac was heavily loaded when last read, and when.
     private var heavyLoad: (heavy: Bool, at: Date)?
 
@@ -168,6 +183,7 @@ public nonisolated struct SteamSignInWatch: Sendable {
             }
             stage = next
             stageSince = now
+            lastWebHelperCheck = nil
             events.append(.startup(next))
             if reportedSlowStage, !reportedStuck {
                 reportedSlowStage = false
@@ -211,16 +227,22 @@ public nonisolated struct SteamSignInWatch: Sendable {
         return events
     }
 
-    /// Steam held at starting or connecting for `stageLimit`, whatever its
-    /// logs do: quiet at half, then stalled.
+    /// Steam held at starting or connecting: its web helper due a look
+    /// (`webHelperCheckAfter`), and for `stageLimit`, whatever its logs do,
+    /// quiet at half, then stalled.
     private mutating func checkStage(now: Date) -> [Event] {
-        guard !askedForSignIn, !reportedStuck, let limit = stageLimit else { return [] }
+        guard !askedForSignIn, !reportedStuck else { return [] }
         let current = stage ?? .starting
         guard current == .starting || current == .connecting else { return [] }
         let held = now.timeIntervalSince(stageSince)
-        guard held >= limit / 2 else { return [] }
-        let factor = loadFactor(now: now)
         var events: [Event] = []
+        let checkDue = lastWebHelperCheck.map { now.timeIntervalSince($0) >= Self.webHelperCheckInterval } ?? true
+        if held >= Self.webHelperCheckAfter, checkDue {
+            lastWebHelperCheck = now
+            events.append(.webHelperCheckDue)
+        }
+        guard let limit = stageLimit, held >= limit / 2 else { return events }
+        let factor = loadFactor(now: now)
         if !reportedSlowStage, !reportedQuiet, held >= limit / 2 * factor {
             reportedSlowStage = true
             let stuckAt = stageSince.addingTimeInterval(limit * factor)
@@ -255,7 +277,18 @@ public nonisolated struct SteamSignInWatch: Sendable {
         reportedQuiet = false
         reportedStuck = false
         reportedSlowStage = false
+        lastWebHelperCheck = nil
         logger.notice("[Sign-in] Steam started again")
+    }
+
+    /// Steam's deadlocked web helper was ended, and Steam starts a new one:
+    /// its stage starts afresh, so it isn't counted stuck for the time the
+    /// deadlock held it.
+    public mutating func webHelperEnded(now: Date = Date()) {
+        stageSince = now
+        lastLogActivity = now
+        lastWebHelperCheck = nil
+        logger.notice("[Sign-in] Waiting for Steam's new web helper")
     }
 
     /// How much longer Steam gets for being quiet while the Mac is heavily

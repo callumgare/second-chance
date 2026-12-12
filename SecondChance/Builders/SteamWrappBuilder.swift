@@ -592,6 +592,11 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                 case .restart:
                     logger.warning("Steam got stuck signing in; starting it again")
                     try await startAgain("Steam got stuck, so it's being started again")
+                case .unstickWebHelper:
+                    if await client.unstickWebHelper() {
+                        watch.webHelperEnded()
+                        deadline = Date().addingTimeInterval(Self.startTimeout)
+                    }
                 case .fail:
                     await logStall(client: client, watch: watch)
                     throw WrappBuildError.steamStoppedResponding
@@ -639,7 +644,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                         await bus.publishWrappBuild(.stepProgress(StepProgress(
                             fraction: Double(download.doneKB) / Double(download.totalKB), text: text)))
                     }
-                case .quiet, .active, .stuck, .stalled:
+                case .quiet, .active, .stuck, .stalled, .webHelperCheckDue:
                     break
                 case .exited:
                     guard !restarted else {

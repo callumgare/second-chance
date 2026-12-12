@@ -73,6 +73,10 @@ public nonisolated struct SteamStallPolicy: Sendable {
         case restart
         /// Give up: Steam is stuck, and there's nothing more to try.
         case fail
+        /// Look whether Steam's web helper is deadlocked, and end it if so
+        /// (`SteamClientDriving.unstickWebHelper`); then, if it was,
+        /// `webHelperEnded()` the watch.
+        case unstickWebHelper
     }
 
     private let canOfferFreshSignIn: Bool
@@ -102,6 +106,8 @@ public nonisolated struct SteamStallPolicy: Sendable {
             return show(nil) + [.fail]
         case .signedIn, .needsSignIn:
             return show(nil)
+        case .webHelperCheckDue:
+            return [.unstickWebHelper]
         case .startup, .exited:
             return []
         }
