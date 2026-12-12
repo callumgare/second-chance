@@ -728,6 +728,7 @@ class GameLauncher {
         if let exitCode { tags["exit_code"] = String(exitCode) }
         if let signal { tags["signal"] = SubprocessWatch.signalName(signal) }
         if let reason = startupDiagnostics?.lastReason { tags["diagnostics"] = reason.rawValue }
+        if let place = startupDiagnostics?.lockCycle { tags["wine_lock_cycle"] = place }
         if let copyProtection { tags["copy_protection"] = copyProtection.rawValue }
         for module in modules.all {
             tags.merge(module.reportTags()) { ours, _ in ours }

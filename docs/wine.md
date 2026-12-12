@@ -660,6 +660,16 @@ cycle. The build and the wrapp both do this ([steam.md](steam.md#building)).
 It reads the same as the diagnostics bundles of both 2.x reports, and finds
 nothing in any other sample of a web helper we have.
 
+Nothing about the cycle is Steam's. Only mmdevapi loads a Unix library by
+name, so the window is when any program first opens sound (or closes it);
+what's rarer is a thread of the same program suspending that one then and
+waiting on dyld's lock or `virtual_mutex` before it resumes it: Chromium's
+sampler (Steam, and maybe Big Fish's Game Manager), a garbage collector
+that stops the world (.NET, Mono, Java), or a crash reporter writing a
+minidump. Old DirectDraw games suspend no threads. So every diagnostics
+bundle's samples are read for it too, whatever the program
+([wrapp-launch.md](wrapp-launch.md#diagnostics-bundles)).
+
 **The fix:** keep the suspend away across `load_unixlib_by_name`'s
 `dlopen`, the `dlsym` after it and the `dlclose` when that fails, and across
 `MemoryWineUnloadUnixLib`'s `dlclose`, as `load_builtin_unixlib` does. The

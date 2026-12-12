@@ -492,7 +492,11 @@ own: `sample` stops a process while it reads it, and another session's
 programs), `top`, the process
 list (taken first, before a crashing game can exit),
 display/lock/screen-sharing state, the game's system log, the last 300 Wine
-output lines and the wrapp's whole log so far; the newest 10 are kept (none
+output lines and the wrapp's whole log so far. Each sample is read for a
+program stuck for good on a thread suspended inside dyld (`WineLockCycle`,
+the cycle [Steam's web helper](wine.md#steams-web-helper-deadlock) met):
+one found is logged as an error, listed in the bundle's `lock-cycle.txt`,
+and tagged on the launch's report (`wine_lock_cycle`). The newest 10 are kept (none
 under 15 minutes old, which may be another game's still being written) and the
 wrapp log names the folder. **No `winedbg` in a capture:** it attaches to every
 program in the session, and one stopped while attached (it took minutes on a

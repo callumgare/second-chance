@@ -100,7 +100,10 @@ program's `WineError.executionFailed` or `.terminatedBySignal`) its
 couldn't be run at all (126) from one that failed. For a
 game run it is how the run ended: `quit-unexpectedly`, `never-started`,
 `killed-by-signal`, `exit-code` or `no-window`, with `exit_code`, `signal` and
-`diagnostics` tags, and `copy_protection` (`securom`, `safedisc`,
+`diagnostics` tags, `wine_lock_cycle` (`game`, or `other` for another
+program of its session) when a diagnostics bundle's sample showed one stuck
+for good on a thread suspended inside dyld
+([wrapp-launch.md](wrapp-launch.md#diagnostics-bundles)), and `copy_protection` (`securom`, `safedisc`,
 `starforce`) when the game's `.exe` is wrapped in disc copy protection
 (`CopyProtection`). That is only a tag: whether such a wrapper is why a game
 failed is for the report to show, and the launch and the build log it too.

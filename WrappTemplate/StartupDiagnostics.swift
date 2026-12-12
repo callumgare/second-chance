@@ -90,6 +90,10 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
     private let wine: Wine
     /// What other modules add to each bundle, into its folder: Steam's logs.
     private let additions = Mutex<[@Sendable (URL) -> Void]>([])
+    /// Where a sample showed a Wine program stuck for good on a thread
+    /// suspended inside dyld (`WineLockCycle`): `game`, or `other` for
+    /// another program of its session. Nil when none has.
+    private let lockCycleWhere = Mutex<String?>(nil)
 
     init(gameSlug: String, gameTitle: String, wine: Wine) {
         self.gameSlug = gameSlug
@@ -188,6 +192,14 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
         queue.sync { latestReason }
     }
 
+    /// Whether any sample so far showed a program of the game's session stuck
+    /// for good on a thread suspended inside dyld: `game` when it was the
+    /// game, `other` when another program, nil when none. For a report's
+    /// `wine_lock_cycle` tag.
+    var lockCycle: String? {
+        lockCycleWhere.withLock { $0 }
+    }
+
     /// The most recent bundle, once every capture under way has finished —
     /// for a detailed failure report, which should carry the samples too.
     /// Bounded by the capture's own command timeouts.
@@ -281,9 +293,10 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
             (every other Wine process, sampled at the same moment), top.txt (CPU/memory),
             processes.txt, session.txt (display/lock/screen-sharing), log.txt (system
             log for the game process), wine-output.txt (last \(recentLineLimit) Wine lines),
-            wrapp-log.txt (this launch's whole log so far, every level), and for a game
+            wrapp-log.txt (this launch's whole log so far, every level), for a game
             that needs Steam, steam-logs.txt (Steam's logs by when each was last written,
-            and the end of the busiest).
+            and the end of the busiest), and lock-cycle.txt when a sample shows a program
+            stuck for good on a thread suspended inside dyld.
 
             """
         write(summary, to: dir.appendingPathComponent("summary.txt"))
@@ -327,6 +340,7 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
                          timeout: 15, into: dir.appendingPathComponent("top.txt"))
             }
             group.wait()
+            self.checkLockCycles(in: dir, samples: targets, gamePid: pid)
 
             self.captureSession(into: dir.appendingPathComponent("session.txt"))
             for write in self.additions.withLock({ $0 }) { write(dir) }
@@ -337,6 +351,42 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
             self.logger.error("[Diagnostics] \(reason.rawValue) bundle complete: \(dir.path)")
         }
         return dir
+    }
+
+    /// Look in each sample for a program stuck for good on a thread
+    /// suspended inside dyld (`WineLockCycle`), which no wait gets it out
+    /// of: say so in the log and in the bundle's `lock-cycle.txt`, and
+    /// remember it for the report's tag. Off `queue`.
+    private func checkLockCycles(in dir: URL, samples: [(pid: Int32, file: String)], gamePid: Int32?) {
+        var found: [String] = []
+        for sample in samples {
+            let file = dir.appendingPathComponent(sample.file)
+            let text: String
+            do {
+                text = try String(contentsOf: file, encoding: .utf8)
+            } catch {
+                // A process that exited before it could be sampled leaves none.
+                logger.debug("[Diagnostics] no sample to check in \(sample.file): \(error.localizedDescription)")
+                continue
+            }
+            let finding = WineLockCycle.analyse(sample: text)
+            guard finding.isDeadlock else { continue }
+            logger.error("""
+                [Diagnostics] \(sample.file) (pid \(sample.pid)) is stuck for good on a thread suspended inside dyld \
+                (\(finding)): docs/wine.md#steams-web-helper-deadlock
+                """)
+            found.append("\(sample.file) (pid \(sample.pid)): \(finding)")
+            let place = sample.pid == gamePid ? "game" : "other"
+            lockCycleWhere.withLock { current in
+                if current != "game" { current = place }
+            }
+        }
+        guard !found.isEmpty else { return }
+        write("""
+            Stuck for good on a thread suspended inside dyld (docs/wine.md#steams-web-helper-deadlock):
+            \(found.joined(separator: "\n"))
+
+            """, to: dir.appendingPathComponent("lock-cycle.txt"))
     }
 
     /// The Wine processes of `wine`'s session: its prefix's programs, and
