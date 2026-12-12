@@ -608,7 +608,7 @@ AppKit's takes the title bar off).
 | [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | The Way Things Work runs on build 6 |
 | [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | 11.23-macfixes.6 (`win32u-noredraw-keep-surface-bits`) | The Way Things Work runs on build 6 |
 | [An 8-bit screen with no palette](#an-8-bit-screen-with-no-palette) | Our builds' `ColorDepth` 8 before build 7 | 11.23-macfixes.7 | I SPY Spooky Mansion runs on build 7 |
-| [Steam's web helper deadlock](#steams-web-helper-deadlock) | Every Wine (WineHQ's master too) | Not yet (a fix, `ntdll-unixlib-load-no-suspend`, is being tried) | Steam's sign-in watch looks for it and ends the web helper (`SteamWebHelperDeadlock`) |
+| [Steam's web helper deadlock](#steams-web-helper-deadlock) | Every Wine (WineHQ's master too) | Not yet published (`ntdll-unixlib-load-no-suspend` works in a test build) | Steam's sign-in watch looks for it and ends the web helper (`SteamWebHelperDeadlock`) |
 
 ### Steam's web helper deadlock
 
@@ -666,7 +666,9 @@ nothing in any other sample of a web helper we have.
 suspend then waits until dyld's lock is free. The library's own init still
 runs with signals open, as there dyld's lock isn't held. The wine-mac-builds
 patch is `ntdll-unixlib-load-no-suspend`, not yet in a published build, and
-it's a candidate for WineHQ.
+it's a candidate for WineHQ. On a quick build with it, the same 20 s hold
+deadlocked none of 16 launches (12 with no load, 4 with every core busy),
+where it had deadlocked 8 of 18 on build 4 (2026-12-12).
 
 ### WMI deadlock
 
