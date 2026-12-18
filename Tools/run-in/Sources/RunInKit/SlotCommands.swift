@@ -17,7 +17,12 @@ struct SCNeeds: Equatable {
         case "app", "wrapp", "puppet", "screenshot": needs.build = "app"
         default: needs.build = "none"
         }
-        let sources = option("--source", in: arguments)?.split(separator: ",").map(String.init) ?? []
+        var sources = option("--source", in: arguments)?.split(separator: ",").map(String.init) ?? []
+        // A wrapp built from Steam, or as Big Fish's test account, needs them as a test of that source does.
+        if arguments.prefix(2) == ["wrapp", "build"], let from = option("--from", in: arguments),
+           from != "big-fish" || !arguments.contains("--big-fish-trial") {
+            sources.append(from)
+        }
         if sources.contains("steam") || sources.contains("all") { needs.environment.append("steam") }
         if sources.contains("big-fish") || sources.contains("all") { needs.environment.append("big-fish") }
         return needs

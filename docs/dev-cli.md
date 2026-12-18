@@ -667,7 +667,8 @@ sc) that uses sc only through its command line, and Screen Slots only through
   (`sc runtime check`) and brings `test-results/` and `DerivedData/sc-logs/`
   back. run-in sets `SC_RUNTIME_BUILD` from the command (`tests` for `test`,
   `app` for `app`, `wrapp`, `puppet` and `screenshot`, otherwise `none`) and
-  `SC_RUNTIME_ENV` from `--source` (`steam`, `big-fish`). A slot is a
+  `SC_RUNTIME_ENV` from `--source` (`steam`, `big-fish`), or from
+  `wrapp build`'s `--from` (`big-fish` only without `--big-fish-trial`). A slot is a
   screen nobody works at, so run-in sets `SECOND_CHANCE_SHOW_UI=1` there too
   (`--debug show-ui`): a build shows Second Chance's window, for whoever
   watches the slot. `SECOND_CHANCE_SHOW_UI=0 ./run-in …` keeps it hidden.

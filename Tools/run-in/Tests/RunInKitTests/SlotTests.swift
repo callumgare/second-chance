@@ -66,6 +66,9 @@ struct SlotTests {
         (["test", "integration", "--source", "steam,big-fish"], "tests", "steam,big-fish"),
         (["test", "scenario", "old-clock"], "app", nil),
         (["wrapp", "build", "iji"], "app", nil),
+        (["wrapp", "build", "white-wolf", "--from", "big-fish"], "app", "big-fish"),
+        (["wrapp", "build", "white-wolf", "--from=big-fish", "--big-fish-trial"], "app", nil),
+        (["wrapp", "build", "white-wolf", "--from", "steam"], "app", "steam"),
         (["puppet", "start", "x"], "app", nil),
         (["bundle", "check"], "none", nil),
     ] as [([String], String, String?)])
