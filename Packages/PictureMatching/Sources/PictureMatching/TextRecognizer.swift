@@ -9,6 +9,7 @@ import AppKit
 import CoreGraphics
 import Vision
 import Logging
+import Synchronization
 
 private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.WrappPuppeteer.TextRecognizer")
 
@@ -35,16 +36,7 @@ nonisolated public enum TextRecognizer {
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
 
-        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-
-        let observations: [VNRecognizedTextObservation]
-        do {
-            try handler.perform([request])
-            observations = request.results ?? []
-        } catch {
-            logger.error("⚠️  OCR failed: \(error)")
-            return [:]
-        }
+        guard let observations = recognize(request, in: cgImage) else { return [:] }
 
         let shouldLogDetected = app.map { NSWorkspace.shared.frontmostApplication?.processIdentifier == $0.processIdentifier } ?? true
         if shouldLogDetected {
@@ -88,6 +80,72 @@ nonisolated public enum TextRecognizer {
         }
 
         return foundTexts
+    }
+
+    /// How long one recognition may take. It takes a second or two, under
+    /// load too; on 2026-12-18 one never returned (Vision's request waiting
+    /// on a semaphore its worker never signalled), and the run sat in it for
+    /// 45 minutes until its overall limit ended it, though the game was up.
+    static let recognitionTimeout: TimeInterval = 60
+    /// Recognitions in a row that ran out of time, after which Vision is
+    /// taken to be stuck in this process and no longer asked.
+    static let timeoutsBeforeGivingUp = 2
+    private static let timeouts = Mutex(0)
+
+    /// The text Vision reads in `image`, or nil if it failed, ran out of
+    /// time (`recognitionTimeout`), or has run out of time too often to ask.
+    private static func recognize(_ request: VNRecognizeTextRequest, in image: CGImage) -> [VNRecognizedTextObservation]? {
+        guard timeouts.withLock({ $0 }) < timeoutsBeforeGivingUp else {
+            logger.error("⚠️  OCR skipped: Vision has run out of time \(timeoutsBeforeGivingUp) times in a row in this run")
+            return nil
+        }
+        // Vision's request and results aren't Sendable; the box goes to one
+        // thread, and is read here only once that thread has finished.
+        final class Recognition: @unchecked Sendable {
+            let request: VNRecognizeTextRequest
+            let image: CGImage
+            var outcome: Result<[VNRecognizedTextObservation], Error>?
+            init(_ request: VNRecognizeTextRequest, _ image: CGImage) {
+                self.request = request
+                self.image = image
+            }
+        }
+        let recognition = Recognition(request, image)
+        let finished = withDeadline(recognitionTimeout) {
+            do {
+                try VNImageRequestHandler(cgImage: recognition.image, options: [:]).perform([recognition.request])
+                recognition.outcome = .success(recognition.request.results ?? [])
+            } catch {
+                recognition.outcome = .failure(error)
+            }
+        }
+        let outcome = finished ? recognition.outcome : nil
+        switch outcome {
+        case nil:
+            request.cancel()
+            let count = timeouts.withLock { $0 += 1; return $0 }
+            logger.error("⚠️  OCR ran out of time: Vision gave no answer in \(Int(recognitionTimeout)) s (\(count) in a row)")
+            return nil
+        case .failure(let error)?:
+            timeouts.withLock { $0 = 0 }
+            logger.error("⚠️  OCR failed: \(error)")
+            return nil
+        case .success(let observations)?:
+            timeouts.withLock { $0 = 0 }
+            return observations
+        }
+    }
+
+    /// Run `work` on a thread of its own, and whether it finished within
+    /// `seconds`. If it didn't, it's left to finish (or not) by itself, as
+    /// a call stuck inside a framework can't be stopped.
+    static func withDeadline(_ seconds: TimeInterval, _ work: @escaping @Sendable () -> Void) -> Bool {
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            work()
+            done.signal()
+        }
+        return done.wait(timeout: .now() + seconds) == .success
     }
 
     /// Whether a line read off the screen holds `searchText`, as a `text`

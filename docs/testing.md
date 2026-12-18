@@ -612,7 +612,13 @@ then fails, killing the wrapp, so a wedged game can't hold up the whole
 integration run, and the test gives up waiting for WrappPuppeteer two minutes
 after that. Before it does, it samples its own threads for 3 s and logs its
 main thread's stack, so a run stuck in a step of WrappPuppeteer's says which
-(the whole sample is in its temporary folder, named in the log). WrappPuppeteer writes its exit code to the file the test names
+(the whole sample is in its temporary folder, named in the log). Reading
+the screen's text (Vision, `TextRecognizer`) is given 60 s a time, as one
+read once never returned and held a run until `--max-runtime`: a read that
+runs out finds nothing, so the step waiting on it fails as it would on a
+screen without the text, and after two in a row the run stops asking.
+
+WrappPuppeteer writes its exit code to the file the test names
 (`--exit-code-file`), as the test, which launched it through LaunchServices,
 isn't its parent and can't read its exit status; no file reads as a failure. The wrapp's "save
 regularly" warning counts as dismissed only once the wrapp says it has gone
