@@ -280,6 +280,17 @@ since the download's size isn't known beforehand:
   session never helped. Each start uses up one of the trial's launches,
   which stop working after three or four.
 
+**Only one account on a Mac runs Big Fish at a time** (`BigFishMacLock`).
+Big Fish's DRM ends without starting the game whenever another account on
+the same Mac has the Game Manager running: two trials at once in two Screen
+Slots slots both failed every attempt, each having passed alone, and in a
+three-slot run every trial whose build or launch overlapped another slot's
+failed. Within one account, trials building side by side pass. So the test
+process with a Big Fish game in hand holds a lock in `/tmp`, which every
+account shares, and another slot's Big Fish games wait for it; their other
+games carry on. A player is unlikely to meet this: it takes two people
+logged in to one Mac playing Big Fish games at once.
+
 Both download the Game Manager's installer once, before the first build
 (`IntegrationStages.bigFishInstaller`), so builds side by side don't each
 fetch it and race to save it. `sc clean downloads` deletes it with the rest
