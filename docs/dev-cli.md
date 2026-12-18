@@ -52,7 +52,7 @@ nearest command's help.
 
 **sc runs where it's started**: on a Mac's console, in a background login, in
 a VM or in CI, it does the same thing in its own session. It never runs itself
-anywhere else, takes no claim or lease, and knows nothing of SSH or VMs.
+anywhere else, claims no slot or screen, and knows nothing of SSH or VMs.
 Running it somewhere else is [`./run-in`](#run-in)'s.
 
 ## Shape of the API
@@ -725,8 +725,8 @@ gets past its save warning, muted unless started with `--debug sound`
 ([testing.md](testing.md#muted)), and stops it when asked (`stop`), when it's been
 idle (`--idle`, 10 minutes) or after `--max` (2 hours). Stopping asks the game
 to quit, then ends the wrapp and anything left in its Wine prefix
-(`WineServer.kill`), and says when the screen was in use. It takes no
-lease: run it in a background login (a slot) to leave a screen free, and on
+(`WineServer.kill`), and says when the screen was in use. It claims no
+screen itself: run it in a slot (`./run-in puppet`) to leave a screen free, and on
 a screen someone is using it starts only with `--here`
 ([below](#someone-using-the-screen)). Each session keeps
 its files in `~/Library/Caches/SecondChance/puppet/<name>/`: its logs, its

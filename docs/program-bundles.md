@@ -448,9 +448,10 @@ the working tree clean. The other side of that is that a wrapp built from
 an extra bundle only finds it again while the variable is set: updating it
 from Second Chance started any other way finds no bundle for it.
 
-Over `--on`, a folder under `.local` is sent with the run, as any `.local`
-path a command names is
-([dev-cli.md](dev-cli.md#runtime-copies)), so name it from the repo's root.
+A runtime copy carries no `.local`, so a run in a slot doesn't have the
+folder: `./run-in` copies a `--bundle` outside `Bundles/` into the slot's
+home first, in `run-in-bundles/`, and points the argument there
+([dev-cli.md](dev-cli.md#run-in)).
 
 ## Commands
 
