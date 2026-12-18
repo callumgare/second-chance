@@ -27,8 +27,8 @@ import Logging
 import ProcessKit
 
 nonisolated extension Wine {
-    /// The GStreamer framework this Wine decodes media with: the engine's own
-    /// (a WineHQ build's) or the wrapper template's.
+    /// The GStreamer framework this Wine decodes media with: the engine's own,
+    /// inside Wine.
     public var gstreamerFramework: URL {
         gstreamerPlugins.deletingLastPathComponent().deletingLastPathComponent()
     }

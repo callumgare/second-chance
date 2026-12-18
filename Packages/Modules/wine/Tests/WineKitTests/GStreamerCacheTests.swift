@@ -26,15 +26,9 @@ struct GStreamerCacheTests {
         #expect(wine.variables["GST_REGISTRY"] == wine.gstreamerRegistry.path)
     }
 
-    @Test func theTemplatesGStreamerUnlessWineBringsItsOwn() throws {
-        let wrapp = FileManager.default.temporaryDirectory.appendingPathComponent("gst-\(UUID().uuidString).app")
-        defer { try? FileManager.default.removeItem(at: wrapp) }
-        let wine = Wine(wrapp: wrapp)
-        #expect(wine.gstreamerFramework.path.hasSuffix("Contents/Frameworks/GStreamer.framework"))
-        // A WineHQ build's GStreamer, inside Wine's own lib folder.
-        let own = wrapp.appendingPathComponent("Contents/SharedSupport/wine/lib/GStreamer.framework/Libraries/gstreamer-1.0")
-        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
-        #expect(Wine(wrapp: wrapp).gstreamerFramework.path.hasSuffix("SharedSupport/wine/lib/GStreamer.framework"))
+    @Test func theGStreamerIsWinesOwn() {
+        let wine = Wine(wrapp: URL(fileURLWithPath: "/tmp/Iji.app"))
+        #expect(wine.gstreamerFramework.path.hasSuffix("Contents/SharedSupport/wine/lib/GStreamer.framework"))
     }
 
     @Test func aCacheAlreadyThereIsLeftAlone() async throws {
