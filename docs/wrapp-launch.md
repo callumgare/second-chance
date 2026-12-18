@@ -460,8 +460,9 @@ during a build or wrapp run, and a failure summary gives the load now and over
 the last ten minutes; a wrapp's loading window says so while the Mac is heavily
 loaded (`SystemLoadMonitor`), and gives the launch three times as long before
 it says it may have failed ([docs/wrapp-launch.md](docs/wrapp-launch.md)); and
-the integration test reports such a game as `overloaded` rather than testing
-it, unless run with `--ignore-load`.
+the integration test gives such a Mac a minute to ease before each build and
+launch, then tests the game anyway, noting the load
+([testing.md](testing.md)).
 
 Slow isn't stuck. A Wine program that stays stuck once the load has gone
 isn't held by the load: the load made a race wider, and a lock cycle closed

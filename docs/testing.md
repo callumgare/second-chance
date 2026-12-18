@@ -571,17 +571,17 @@ Its exit codes (`Packages/PuppeteerCore/Sources/PuppeteerCore/PuppetResult.swift
 | 1 | failed |
 | 2 | forced quit |
 
-**A game the Mac was too busy to test is `overloaded`, not failed.** Before
-a game's build, and again before its launch, the test checks `SystemLoad`,
-leaving out the test host and everything it started, so the run's own
-builds don't count; while other programs keep all but one
-performance core busy it waits up to a minute (ten seconds after a game
-already held back) for that to ease, and if it doesn't, records why and moves
-on rather than spending half an hour on a build Wine can't start. The table
-shows those games as `overloaded` and `sc` says to quit the busy programs and
-rerun them. `--ignore-load` tests them anyway, for deliberate stress runs; the
-run then only notes the load. The run itself still fails, since those games
-went untested.
+**A heavily loaded Mac gets a minute to ease, and the game is tested
+anyway.** Before a game's build, and again before its launch, the test checks
+`SystemLoad`, leaving out the test host and everything it started, so the
+run's own builds don't count; while other programs keep all but one
+performance core busy it waits up to a minute (ten seconds after a game that
+already waited it out) for that to ease, then goes ahead whatever the load,
+and lists it among the game's warnings under the table (`LoadGate`). Games
+used to be held back as `overloaded` instead, but in a run sharded across
+slots the other slots' games are the load, so every slot added made more
+games go untested: a game slow under load is for the waits below to allow,
+and one stuck for good for them to notice. `--ignore-load` skips the minute.
 
 **A game the screen kept from the front is `locked`, not failed.** No app can
 come to the front while the screen is locked (the frontmost app is then
@@ -592,8 +592,8 @@ why and moves on without launching it; the build, which needs no screen, has
 still been tested. The table shows those games as `locked`,
 and `sc` says to keep the Mac awake and unlocked (`caffeinate -d`) and rerun
 them. If the screen locks during a game, WrappPuppeteer's wait for focus stops
-at once with "Game window couldn't become active: the screen is locked". As
-with `overloaded`, the run itself still fails.
+at once with "Game window couldn't become active: the screen is locked". The
+run itself still fails, since those games went untested.
 
 The scenario's waits are sized for a machine with every core busy, where Wine
 runs many times slower; each ends as soon as what it waits for happens, so

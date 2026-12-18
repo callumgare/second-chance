@@ -77,9 +77,9 @@ command that takes it.
   none exists); `test integration` defaults to `full`, because the wrapp build is
   what it tests.
 
-`test integration --ignore-load` tests every game even on a heavily loaded Mac,
-which it otherwise reports as `overloaded` without testing
-([testing.md](testing.md)). `--build-concurrency <n>` builds that many games at
+`test integration --ignore-load` doesn't give a heavily loaded Mac a minute to
+ease before each game's build and launch, as it otherwise does before testing
+the game anyway ([testing.md](testing.md)). `--build-concurrency <n>` builds that many games at
 once (they still launch one at a time; by default one per four performance
 cores), as far as the disk has room, leaving
 `--disk-margin <GB>` (10) free

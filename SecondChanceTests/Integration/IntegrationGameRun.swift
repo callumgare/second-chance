@@ -84,7 +84,7 @@ struct IntegrationGameRun {
                 outcome.expect(false, "Not building \(label): \(error)")
                 return
             }
-            guard await loadAllows(outcome) else { return }
+            await waitForRoom(outcome)
 
             let dir = FileManager.default.temporaryDirectory.appendingPathComponent("sc-\(source)-integration-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -115,7 +115,8 @@ struct IntegrationGameRun {
         let waitingSince = Date()
         try await IntegrationStages.launch.withLock {
             outcome.add(.queued, Date().timeIntervalSince(waitingSince))
-            guard screenAllows(outcome), await loadAllows(outcome) else { return }
+            guard screenAllows(outcome) else { return }
+            await waitForRoom(outcome)
             outcome.phase("launching")
             let exitCode = try await outcome.timed(.launch) {
                 try await AppPuppetRunner.run(wrappURL: wrapp, game: game) { outcome.warn($0) }
@@ -161,24 +162,20 @@ struct IntegrationGameRun {
 
     // MARK: - Whether the Mac can test it
 
-    /// Whether the Mac is calm enough to build or launch the game fairly: one
-    /// too busy for Wine to start would make this a test of the load, not the
-    /// game (see `LoadGate`). Checked before the build and again before the
-    /// launch. Other games' builds in this run don't count as load.
-    private func loadAllows(_ outcome: GameOutcome) async -> Bool {
-        if LoadGate.ignoringLoad {
-            if let load = LoadGate.heavyReadingNow() {
-                progress?.write(["event": "load", "message": "Testing \(label) on a heavily loaded Mac (--ignore-load): \(load.summary)."])
-            }
-            return true
-        }
-        guard let load = await LoadGate.overloadedReading() else { return true }
-        let message = "Not testing \(label): the Mac is heavily loaded — \(load.summary). "
-            + "Wine would take minutes to start, or never start; quit the busy programs, or pass --ignore-load to test anyway."
+    /// Give a heavily loaded Mac a minute to ease before the game's build
+    /// or launch (`LoadGate`), then go ahead whatever it does, noting the
+    /// load. A game is never held back for load: in a run sharded across
+    /// slots, the other slots' games are the load, and holding games back
+    /// for them made more slots mean more untested games. Slow under load
+    /// is for the waits to allow; stuck is for them to notice.
+    /// `--ignore-load` skips the minute. Other games' builds in this run
+    /// don't count as load.
+    private func waitForRoom(_ outcome: GameOutcome) async {
+        let load = LoadGate.ignoringLoad ? LoadGate.heavyReadingNow() : await LoadGate.heavyAfterWaiting()
+        guard let load else { return }
+        let message = "Testing \(label) on a heavily loaded Mac: \(load.summary)."
         progress?.write(["event": "load", "message": message])
-        outcome.overloaded = true
-        Issue.record(Comment(rawValue: message))
-        return false
+        outcome.warn(message)
     }
 
     /// Whether the game can come to the front: launched while the screen is
@@ -385,8 +382,6 @@ final class GameOutcome: @unchecked Sendable {
     /// Set once the test has run to its end without throwing.
     var completed = false
     var puppeteerExit: Int32?
-    /// Held back because the Mac was too busy to test the game fairly.
-    var overloaded = false
     /// Held back because nothing could come to the front (`ScreenState`):
     /// the screen was locked or the display asleep.
     var locked = false
@@ -451,9 +446,7 @@ final class GameOutcome: @unchecked Sendable {
 
     func finish() {
         let result: String
-        if overloaded {
-            result = "overloaded"
-        } else if locked {
+        if locked {
             result = "locked"
         } else if skipped != nil && failedExpectations == 0 {
             // Never over a failed expectation: a build that failed its

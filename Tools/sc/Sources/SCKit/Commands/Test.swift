@@ -31,9 +31,9 @@ struct IntegrationOptions: ParsableArguments {
     var refreshWrapp: WrappRefresh = .full
 
     @Flag(help: ArgumentHelp(
-        "Test each game even when the Mac is heavily loaded.",
-        discussion: "Normally a game is reported as overloaded, not tested, when other programs keep all but one performance core busy for a minute: "
-            + "Wine then takes minutes to start, or never does, so the result would say more about the load than the game."
+        "Don't wait for a heavily loaded Mac to ease before each game's build and launch.",
+        discussion: "Normally, while other programs keep all but one performance core busy, each build and launch waits up to a minute for that to ease, "
+            + "then goes ahead anyway, with the load noted as a warning on the game."
     ))
     var ignoreLoad = false
 

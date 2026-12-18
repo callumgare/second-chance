@@ -287,10 +287,6 @@ struct TestRunner {
             let listed = lines.map { "  ▸ \($0)" }.joined(separator: "\n")
             ui.warning("Passing or not, these games had something to look into:\n\(listed)")
         }
-        if board.hasOverloadedGames {
-            ui.warning("Some games weren't tested: the Mac was heavily loaded, so Wine would have taken minutes to start, or never started.",
-                       next: "Quit the busy programs and run those games again, or pass --ignore-load to test them anyway.")
-        }
         if board.hasLockedGames {
             ui.warning("Some games weren't tested: the screen was locked or the display asleep, so they couldn't come to the front.",
                        next: "Keep the Mac awake and unlocked for the run (caffeinate -d), and run those games again.")
@@ -543,10 +539,6 @@ final class GameBoard: @unchecked Sendable {
         lock.withLock {
             rowsByKey.compactMapValues(\.peakBytes)
         }
-    }
-
-    var hasOverloadedGames: Bool {
-        lock.withLock { rowsByKey.values.contains { $0.status == "overloaded" } }
     }
 
     var hasLockedGames: Bool {
