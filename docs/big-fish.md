@@ -285,7 +285,8 @@ Armadillo's child processes (gmActivator's and the game's launcher's)
 decrypt themselves in place: a loop `xor`s or `add`s each byte of the next
 layer on the image page it runs from, and each layer does the same to the
 one after it. Under Rosetta every write to a page being run makes the code
-be translated again, so this runs perhaps a thousand times slower than
+be translated again, about 0.1 ms per byte on an M-series Mac, the same
+with or without Wine, so this runs perhaps a thousand times slower than
 natively: one core busy in the child, its parent idle, waiting on debug
 events. On a quiet Mac an activation reaches the game in 20 to 55 s
 (newer games' in about 20 s); when it runs past the Game Manager's limit,
@@ -294,7 +295,7 @@ the Game Manager gives up, logging `HandleError <SKU> 802` in
 without starting the game, 85 s or more in. Another activation at the same
 time, in the same account or another one on the Mac, makes that far more
 likely, and on some days every activation on a Mac runs over, overlap or
-not. Until Wine makes that loop fast, the test process with a Big Fish game
+not. It's Rosetta's cost, not Wine's, so the test process with a Big Fish game
 in hand holds a lock in `/tmp`, which every account shares, so another
 slot's Big Fish games wait for it while their other games carry on. A test
 process already launches its games one at a time.
