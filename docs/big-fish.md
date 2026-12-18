@@ -281,21 +281,23 @@ since the download's size isn't known beforehand:
   which stop working after three or four.
 
 **Only one account on a Mac runs Big Fish at a time** (`BigFishMacLock`).
-Armadillo writes `jmp $` over its child's entry point, waits for the child to
-reach it, then writes the real bytes back. Under Rosetta, Wine has to make
-the child notice code written from another process
-(`ntdll-rosetta-cross-process-code-writes`), and it doesn't always manage:
-the child then spins on the stale `jmp $` (one core busy, its parent idle)
-until the Game Manager gives up, logging `HandleError <SKU> 802` in
+Armadillo's child processes (gmActivator's and the game's launcher's)
+decrypt themselves in place: a loop `xor`s or `add`s each byte of the next
+layer on the image page it runs from, and each layer does the same to the
+one after it. Under Rosetta every write to a page being run makes the code
+be translated again, so this runs perhaps a thousand times slower than
+natively: one core busy in the child, its parent idle, waiting on debug
+events. On a quiet Mac an activation reaches the game in 20 to 55 s
+(newer games' in about 20 s); when it runs past the Game Manager's limit,
+the Game Manager gives up, logging `HandleError <SKU> 802` in
 `BigFishCache/GameManager/log/bfglog.txt`, and the wrapp says the DRM ended
-without starting the game. Activations that succeed reach the game in under
-a minute; failed ones end after 85 s or more. Losing that race is far more
-likely when another activation overlaps, in the same account or another one
-on the Mac, and on some days it happens to every activation on a Mac,
-overlap or not. Until Wine wins it every time, the test process with a Big
-Fish game in hand holds a lock in `/tmp`, which every account shares, so
-another slot's Big Fish games wait for it while their other games carry on.
-A test process already launches its games one at a time.
+without starting the game, 85 s or more in. Another activation at the same
+time, in the same account or another one on the Mac, makes that far more
+likely, and on some days every activation on a Mac runs over, overlap or
+not. Until Wine makes that loop fast, the test process with a Big Fish game
+in hand holds a lock in `/tmp`, which every account shares, so another
+slot's Big Fish games wait for it while their other games carry on. A test
+process already launches its games one at a time.
 
 Both download the Game Manager's installer once, before the first build
 (`IntegrationStages.bigFishInstaller`), so builds side by side don't each

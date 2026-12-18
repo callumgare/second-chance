@@ -2,17 +2,17 @@
 //  BigFishMacLock.swift
 //  SecondChanceTests
 //
-//  Big Fish's games, one Mac account at a time. Its DRM (Armadillo) writes
-//  "jmp $" over its child's entry point and writes the real bytes back once
-//  the child is there; under Rosetta the child sometimes never sees them and
-//  spins until the Game Manager gives up (error 802), which the wine
-//  module's Wine works around but doesn't always win (docs/big-fish.md).
-//  Whether it wins depends on timing: activations that overlap another's,
-//  in this account or another, fail far more often. A test process launches
-//  its games one at a time, so the overlap that's left is between accounts:
-//  the test process running Big Fish holds a lock every account shares, and
-//  other accounts' Big Fish games wait their turn; their other sources'
-//  games don't. It makes a pass likelier, not certain.
+//  Big Fish's games, one Mac account at a time. Its DRM (Armadillo)
+//  decrypts itself in place, layer by layer, each layer rewriting the page
+//  it runs from, and under Rosetta every such write makes the code be
+//  translated again: an activation that takes 20 to 55 s on a quiet Mac can
+//  run past the Game Manager's limit (error 802) on a busy one
+//  (docs/big-fish.md). Activations overlapping another's, in this account
+//  or another, fail far more often. A test process launches its games one
+//  at a time, so the overlap that's left is between accounts: the test
+//  process running Big Fish holds a lock every account shares, and other
+//  accounts' Big Fish games wait their turn; their other sources' games
+//  don't. It makes a pass likelier, not certain.
 
 import Foundation
 import Logging
