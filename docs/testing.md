@@ -625,6 +625,17 @@ The test attaches the stacks and the bundle's summary, and names the
 bundle, which stays in the slot's `~/Library/Logs/SecondChance/diagnostics`.
 Without it, a wrapp that stopped answering left no sign of why.
 
+**A wrapp that freezes is launched again** (`WrappHeartbeat`). The wrapp
+answers `info` on its socket from its main thread, so one that goes 45 s
+without answering is stuck for good: WrappPuppeteer asks every 5 s while it
+waits for the game's process, window and fullscreen Space, and again
+whenever a wait or the scenario fails. A frozen wrapp is caught as above,
+force quit, and the whole test run again from the launch, its saves and
+fixture laid afresh, up to twice; the test passes with a warning saying so,
+and fails only if the third launch freezes too. Wrapps hosting a game's
+windows have frozen this way a moment after showing them, about once in
+fifty launches of a sharded run.
+
 WrappPuppeteer writes its exit code to the file the test names
 (`--exit-code-file`), as the test, which launched it through LaunchServices,
 isn't its parent and can't read its exit status; no file reads as a failure. The wrapp's "save
@@ -712,8 +723,10 @@ dependency only runs one way:
   - `Run/`: launching the wrapp and bringing its program up — the save
     warning, its window found, in front and fullscreen or not — then its
     test's scenario, and seeing the program end (`ProgramRun`), the program
-    up and what every part of a run does with it (`Session`), and what
-    happened, for its result (`RunJournal`);
+    up and what every part of a run does with it (`Session`), what
+    happened, for its result (`RunJournal`), whether the wrapp still
+    answers (`WrappHeartbeat`), and what a failed run catches before it
+    force quits (`FailureCapture`);
   - `Scenario/`: running the scenario's stages (`ScenarioRunner`), its
     actions (`ScenarioRunner+Actions`), the menu check (`MenuCheck`) and
     goals that don't need the window (`GoalWatch`);

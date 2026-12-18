@@ -1,0 +1,63 @@
+//
+//  WrappHeartbeat.swift
+//  WrappPuppeteer
+//
+//  Whether the wrapp still answers on its socket. Its `info` is answered on
+//  its main thread (WrappTemplate/PuppetServer.swift), so a wrapp that stops
+//  answering has a main thread stuck for good: twice in one sharded run a
+//  wrapp hosting a Direct3D game's window froze a fraction of a second after
+//  showing it, taking the game with it, and the run waited out its window
+//  checks before failing. A frozen wrapp is caught, then relaunched
+//  (`ProgramRun`), rather than failing the game.
+
+import Foundation
+import Logging
+import PuppeteerCore
+
+private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.WrappPuppeteer.WrappHeartbeat")
+
+final class WrappHeartbeat {
+    /// How long the wrapp may go without answering before it counts as
+    /// frozen. Long enough that a main thread a loaded Mac holds up for a
+    /// while isn't taken for one stuck for good; a relaunch costs a minute,
+    /// not the game.
+    static let frozenAfter: TimeInterval = 45
+    /// How often to ask, and how long each ask waits.
+    static let interval: TimeInterval = 5
+    static let askTimeout: TimeInterval = 5
+
+    let socket: ControlSocket
+    private var lastAnswer = Date()
+    private var lastAsked = Date.distantPast
+
+    init(socket: ControlSocket) {
+        self.socket = socket
+    }
+
+    /// Asks the wrapp, at most every `interval`; true once it has gone
+    /// `frozenAfter` without answering. Cheap to call in a wait's loop.
+    func isFrozen() -> Bool {
+        if Date().timeIntervalSince(lastAsked) >= Self.interval {
+            lastAsked = Date()
+            if socket.request(.info, timeout: Self.askTimeout) != nil { lastAnswer = Date() }
+        }
+        let quiet = Date().timeIntervalSince(lastAnswer)
+        if quiet >= Self.frozenAfter {
+            logger.error("❌ The wrapp hasn't answered on \(socket.path) for \(Int(quiet))s: it's frozen")
+            return true
+        }
+        return false
+    }
+
+    /// Whether the wrapp is frozen, asking until it answers or has gone
+    /// `frozenAfter` without: for a wait that has already failed, to tell a
+    /// frozen wrapp from a game that simply didn't do what was waited for.
+    func confirmFrozen() -> Bool {
+        while true {
+            lastAsked = .distantPast
+            if isFrozen() { return true }
+            if Date().timeIntervalSince(lastAnswer) < Self.interval { return false }
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+}

@@ -117,31 +117,50 @@ struct ProgramRun {
         // change theirs. A test that starts from saved games has them laid
         // in first (`tests.runs[].fixtures`, docs/testing.md#fixtures).
         let dataDirectory = directory + "/data"
-        if let fixture = test.fixture {
-            do {
-                try fixture.lay(into: URL(fileURLWithPath: dataDirectory, isDirectory: true), bundleID: wrapp.bundleID)
-                logger.notice("   Fixture: \(fixture.id) (\(fixture.info.description)), laid into \(fixture.stores.joined(separator: ", "))")
-            } catch {
-                return .failed("Couldn't lay the test's fixture \(fixture.id) in: \(error)")
+        // A wrapp that freezes (`WrappHeartbeat`) is caught, its stacks taken
+        // (`FailureCapture`), and launched again from the start, its data
+        // laid afresh, rather than failing the game: a freeze is ours to
+        // find, and the warning says it happened.
+        var session: Session?
+        var relaunches = 0
+        while session == nil {
+            if let failure = layData(into: dataDirectory, fixture: test.fixture) { return failure }
+            let frozen: String
+            switch bringUp(directory: directory, dataDirectory: dataDirectory, test: test) {
+            case .up(let up):
+                if let seconds = options.watchOnlySeconds {
+                    defer { up.recorder?.stop() }
+                    return watchOnly(up, seconds: seconds)
+                }
+                let runner = ScenarioRunner(session: up, test: test)
+                guard let failure = runner.run() else {
+                    session = up
+                    continue
+                }
+                let wrappFrozen = !up.app.isTerminated && WrappHeartbeat(socket: up.wrappSocket).confirmFrozen()
+                FailureCapture.capture(wrappPid: up.app.processIdentifier, gamePid: up.gamePid)
+                guard wrappFrozen else {
+                    up.recorder?.stop()
+                    return .failed(failure)
+                }
+                up.recorder?.stop()
+                up.forceQuit()
+                frozen = "The wrapp froze (\(failure))"
+            case .over(let result):
+                return result
+            case .frozen(let reason):
+                frozen = reason
             }
+            guard relaunches < Self.relaunchesAfterFreezing else {
+                return .failed("\(frozen), and again after \(relaunches) relaunch\(relaunches == 1 ? "" : "es")")
+            }
+            relaunches += 1
+            let warning = "\(frozen): launched it again (\(relaunches) of \(Self.relaunchesAfterFreezing))"
+            logger.warning("WRAPP_PUPPETEER: warning: \(warning)")
+            journal.warned(warning)
         }
-
-        let session: Session
-        switch bringUp(directory: directory, dataDirectory: dataDirectory, test: test) {
-        case .up(let up): session = up
-        case .over(let result): return result
-        }
+        guard let session else { return .failed("No session") }
         defer { session.recorder?.stop() }
-
-        if let seconds = options.watchOnlySeconds {
-            return watchOnly(session, seconds: seconds)
-        }
-
-        let runner = ScenarioRunner(session: session, test: test)
-        if let failure = runner.run() {
-            FailureCapture.capture(wrappPid: session.app.processIdentifier, gamePid: session.gamePid)
-            return .failed(failure)
-        }
 
         logger.notice("⏳ Waiting for game to exit...")
         let quitTimeout = options.quitFromMenu ? options.menuQuitTimeout : options.quitTimeout
@@ -167,6 +186,30 @@ struct ProgramRun {
             return .forcedQuit
         }
         return .failed("Failed to quit game even after force-quit")
+    }
+
+    /// How many times a run launches a frozen wrapp again before failing.
+    static let relaunchesAfterFreezing = 2
+
+    /// The saves and settings directory for a launch, emptied, with the
+    /// test's fixture laid in (`tests.runs[].fixtures`,
+    /// docs/testing.md#fixtures). The failure, if it couldn't be.
+    private func layData(into dataDirectory: String, fixture: Fixture?) -> PuppetResult? {
+        if FileManager.default.fileExists(atPath: dataDirectory) {
+            do {
+                try FileManager.default.removeItem(atPath: dataDirectory)
+            } catch {
+                return .failed("Couldn't empty \(dataDirectory) for the launch: \(error)")
+            }
+        }
+        guard let fixture else { return nil }
+        do {
+            try fixture.lay(into: URL(fileURLWithPath: dataDirectory, isDirectory: true), bundleID: wrapp.bundleID)
+            logger.notice("   Fixture: \(fixture.id) (\(fixture.info.description)), laid into \(fixture.stores.joined(separator: ", "))")
+            return nil
+        } catch {
+            return .failed("Couldn't lay the test's fixture \(fixture.id) in: \(error)")
+        }
     }
 
     /// Click nothing but the clicks asked for, record, then quit

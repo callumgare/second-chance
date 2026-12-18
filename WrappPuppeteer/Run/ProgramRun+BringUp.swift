@@ -21,6 +21,9 @@ extension ProgramRun {
         case up(Session)
         /// The run is over before the scenario: failed, the wrapp ended.
         case over(PuppetResult)
+        /// The wrapp froze (`WrappHeartbeat`), and has been force quit: worth
+        /// launching again.
+        case frozen(String)
     }
 
     /// Launch the wrapp with its control sockets in `directory` and its app
@@ -58,6 +61,14 @@ extension ProgramRun {
             FailureCapture.capture(wrappPid: app.processIdentifier, gamePid: GameSockets(directory: directory).pids().first)
             ProcessControl.forceQuit(app) { wrapp.endEngine() }
         }
+        // A wait that fails because the wrapp froze is a freeze, not the
+        // game failing: told apart before the force quit.
+        let heartbeat = WrappHeartbeat(socket: wrappSocket)
+        let fail = { (reason: String) -> BringUp in
+            let frozen = !app.isTerminated && heartbeat.confirmFrozen()
+            forceQuit()
+            return frozen ? .frozen("The wrapp froze (\(reason))") : .over(.failed(reason))
+        }
 
         let appName = app.localizedName ?? "WrappTemplate"
         logger.notice("ℹ️  Game process: \(appName) (PID: \(app.processIdentifier))")
@@ -66,20 +77,18 @@ extension ProgramRun {
             logger.notice("ℹ️  Wine game - checking for info window...")
             Thread.sleep(forTimeInterval: 1)
             guard InfoWindow.dismiss(wrapp: wrappSocket, timeout: options.infoWindowTimeout) else {
-                forceQuit()
-                return .over(.failed("Failed to dismiss info window"))
+                return fail("Failed to dismiss info window")
             }
         }
 
         let gamePid: Int32
         let windowPid: Int32
-        switch waitForGameWindow(directory: directory, launchedAt: launchedAt) {
+        switch waitForGameWindow(directory: directory, launchedAt: launchedAt, heartbeat: heartbeat) {
         case .found(let pid, let shownBy, _):
             gamePid = pid
             windowPid = shownBy
         case .failed(let reason):
-            forceQuit()
-            return .over(.failed(reason))
+            return fail(reason)
         }
 
         logger.notice("ℹ️  Game process PID: \(gamePid)")
@@ -95,9 +104,9 @@ extension ProgramRun {
         recorder?.start()
         let session = Session(wrapp: wrapp, options: options, app: app, directory: directory, wrappSocket: wrappSocket, game: game,
                               gamePid: gamePid, windowPid: windowPid, journal: journal, recorder: recorder)
-        let over = { (result: PuppetResult) -> BringUp in
+        let over = { (reason: String) -> BringUp in
             recorder?.stop()
-            return .over(result)
+            return fail(reason)
         }
 
         // Checked before waiting for focus: a wrapp that missed the game
@@ -106,19 +115,18 @@ extension ProgramRun {
         // first and hide the cause.
         guard InfoWindow.waitForClose(wrapp: wrappSocket, timeout: options.infoWindowCloseTimeout) else {
             session.optionalScreenshot(prefix: "info-window-still-open")
-            forceQuit()
-            return over(.failed("The wrapp's info window was still open \(Int(options.infoWindowCloseTimeout))s after the game's window appeared"))
+            return over("The wrapp's info window was still open \(Int(options.infoWindowCloseTimeout))s after the game's window appeared")
         }
 
         switch waitForGameFocus(session) {
         case .focused:
             break
         case .timedOut:
-            forceQuit()
-            return over(.failed("Game window did not become active in time"))
+            return over("Game window did not become active in time")
         case .blocked(let reason):
+            recorder?.stop()
             forceQuit()
-            return over(.failed("Game window couldn't become active: \(reason)"))
+            return .over(.failed("Game window couldn't become active: \(reason)"))
         }
 
         // What window the bundle's test expects (`tests.window`): a game
@@ -130,12 +138,13 @@ extension ProgramRun {
         let expectsFullscreen = test.window.map { $0 == "fullscreen" } ?? !wrapp.keepsWindowed
         if !expectsFullscreen {
             if !staysWindowed(session) {
-                forceQuit()
-                return over(.failed("Game window went into a fullscreen Space, but its test expects it windowed"))
+                return over("Game window went into a fullscreen Space, but its test expects it windowed")
             }
-        } else if !waitForFullScreen(session) {
-            forceQuit()
-            return over(.failed("Game window did not go into a fullscreen Space within \(Int(options.fullScreenTimeout))s"))
+        } else {
+            let waited = Date()
+            if !waitForFullScreen(session, heartbeat: heartbeat) {
+                return over("Game window did not go into a fullscreen Space within \(Int(Date().timeIntervalSince(waited)))s")
+            }
         }
         return .up(session)
     }
@@ -156,7 +165,7 @@ extension ProgramRun {
     /// the same name — most Nancy Drew games are `Game.exe` — started by
     /// someone else meanwhile is never taken for it, as it could be when the
     /// game was found by its name.
-    private func waitForGameWindow(directory: String, launchedAt: Date) -> GameWindowWait {
+    private func waitForGameWindow(directory: String, launchedAt: Date, heartbeat: WrappHeartbeat) -> GameWindowWait {
         let processName = wrapp.gameProcessName
         let games = GameSockets(directory: directory)
         logger.notice("⏳ Waiting for game process (timeout: \(Int(options.processDetectTimeout))s), then its window...")
@@ -168,7 +177,7 @@ extension ProgramRun {
         var lastLog = start
         var first = games.pids()
         while first.isEmpty {
-            guard Date() < processDeadline else {
+            guard Date() < processDeadline, !heartbeat.isFrozen() else {
                 return .failed(noSocket(processName: processName, launchedAt: launchedAt) ?? timedOut)
             }
             if Date().timeIntervalSince(lastLog) >= 5 {
@@ -213,7 +222,7 @@ extension ProgramRun {
             where: { $0.ownerPid == shownBy ? showsScreen($0) : games.pids().contains($0.ownerPid) },
             giveUp: {
                 if !games.pids().isEmpty { lastAlive = Date() }
-                return Date().timeIntervalSince(lastAlive) > 10
+                return Date().timeIntervalSince(lastAlive) > 10 || heartbeat.isFrozen()
             })
         guard let windows else {
             if games.pids().isEmpty {
@@ -318,12 +327,12 @@ extension ProgramRun {
     /// take it over, which is a failure. Asked of the game itself, so the
     /// display's shape doesn't come into it (on a display with a notch, a
     /// fullscreen Space's window sits below its strip).
-    private func waitForFullScreen(_ session: Session) -> Bool {
+    private func waitForFullScreen(_ session: Session, heartbeat: WrappHeartbeat) -> Bool {
         logger.notice("[Step 4] Waiting for the game's window to go fullscreen...")
         let start = Date()
         var lastLog = Date.distantPast
         var everAnswered = false
-        while Date().timeIntervalSince(start) < options.fullScreenTimeout {
+        while Date().timeIntervalSince(start) < options.fullScreenTimeout, !heartbeat.isFrozen() {
             let state = session.game.state()
             if state != nil { everAnswered = true }
             if let state, state.native {
