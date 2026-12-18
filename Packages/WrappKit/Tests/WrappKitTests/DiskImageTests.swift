@@ -1,5 +1,6 @@
 import Foundation
 @testable import ProcessKit
+import Synchronization
 import Testing
 
 @Suite("Disk images")
@@ -24,6 +25,39 @@ struct DiskImageTests {
         ])
         #expect(DiskImage.helpers(of: image, infoPlist: plist, user: 501) == [10, 14])
         #expect(DiskImage.helpers(of: image, infoPlist: Data("not a plist".utf8), user: 501).isEmpty)
+    }
+
+    @Test("A lost disk is attached again until it goes through, while patience lasts")
+    func lostDiskRetries() async throws {
+        let image = URL(fileURLWithPath: "/store/disc-1.iso")
+        // Lost four times, then through: more than the three tries there used to be.
+        let tries = Mutex(0)
+        let result = try await DiskImage.retryingLostDisks(patience: .seconds(10), pause: .milliseconds(1)) {
+            let n = tries.withLock { $0 += 1; return $0 }
+            if n <= 4 { throw DiskImage.LostDiskError(image: image) }
+            return n
+        }
+        #expect(result == 5)
+
+        // Lost every time: gives up once another try would outlast patience.
+        let lostTries = Mutex(0)
+        await #expect(throws: DiskImage.LostDiskError.self) {
+            try await DiskImage.retryingLostDisks(patience: .milliseconds(200), pause: .milliseconds(50)) {
+                lostTries.withLock { $0 += 1 }
+                throw DiskImage.LostDiskError(image: image)
+            }
+        }
+        #expect((2...5).contains(lostTries.withLock { $0 }))
+
+        // Any other failure isn't retried.
+        let otherTries = Mutex(0)
+        await #expect(throws: CancellationError.self) {
+            try await DiskImage.retryingLostDisks(patience: .seconds(10), pause: .milliseconds(1)) {
+                otherTries.withLock { $0 += 1 }
+                throw CancellationError()
+            }
+        }
+        #expect(otherTries.withLock { $0 } == 1)
     }
 
     @Test("An attach hdiutil gave up on itself is told from one it turned down")

@@ -183,7 +183,13 @@ mounted, and the same image attached again went straight through. So from
 10 s into an attach, `DiskImage.attach` looks every 2 s for its image's
 attachment having disks the disk service has no description of and nothing
 mounted; one that has is stopped, its image released, and the attach made
-again, three tries in all, before it fails with `DiskImage.LostDiskError`.
+again 15 s later, and again, for up to 15 minutes
+(`DiskImage.lostDiskPatience`), before it fails with
+`DiskImage.LostDiskError`. Three tries used to be enough, but the disk
+service can lose every disk on the Mac for minutes on end: as three slots'
+integration runs started together, every attach was lost for 7 minutes and
+two builds failed after their third, and a minute later an attach took a
+third of a second.
 An attach hdiutil gave up on itself is treated the same way, rather than
 being taken for an image that won't open.
 

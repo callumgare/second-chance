@@ -57,18 +57,48 @@ nonisolated public enum DiskImage {
     ///
     /// A disk the disk service loses on arrival (`lostOnArrival`) is noticed
     /// while hdiutil waits, its attach stopped and its image released, and
-    /// the attach made again, up to `attempts` times in all: the next attach
-    /// of the same image has always gone through at once.
+    /// the attach made again, for as long as `patience` allows
+    /// (`retryingLostDisks`).
     public static func attach(_ image: URL, options: [String], timeout: Duration = attachTimeout,
-                              attempts: Int = 3) async throws -> ProcessOutput {
-        for attempt in 1...max(attempts, 1) {
+                              patience: Duration = lostDiskPatience) async throws -> ProcessOutput {
+        try await retryingLostDisks(patience: patience, pause: lostDiskPause) {
+            try await attachOnce(image, options: options, timeout: timeout)
+        }
+    }
+
+    /// How long an attach whose disk keeps being lost on arrival goes on
+    /// trying. Usually the next attach goes straight through, but the disk
+    /// service can lose every disk for minutes on end: on 2026-12-18, as
+    /// three slots' integration runs started together, every attach on the
+    /// Mac was lost for 7 minutes (each hdiutil waiting out its 120 s), and
+    /// two builds failed after three tries; a minute later attaching took a
+    /// third of a second. A Mac whose disk service is broken for good fails
+    /// after this long instead.
+    public static let lostDiskPatience: Duration = .seconds(900)
+    /// How long to wait between attaches whose disk was lost.
+    static let lostDiskPause: Duration = .seconds(15)
+
+    /// Run `attempt` until it doesn't fail with `LostDiskError`, waiting
+    /// `pause` between tries, and giving up with the last one once another
+    /// try would start more than `patience` after the first.
+    static func retryingLostDisks<T: Sendable>(patience: Duration, pause: Duration,
+                                               _ attempt: () async throws -> T) async throws -> T {
+        let started = ContinuousClock.now
+        var tries = 1
+        while true {
             do {
-                return try await attachOnce(image, options: options, timeout: timeout)
-            } catch let error as LostDiskError where attempt < attempts {
-                logger.warning("\(error.localizedDescription); attaching it again (attempt \(attempt + 1) of \(attempts))")
+                return try await attempt()
+            } catch let error as LostDiskError {
+                let elapsed = ContinuousClock.now - started
+                guard elapsed + pause < patience else {
+                    logger.error("\(error.localizedDescription), \(tries) times in \(elapsed); giving up")
+                    throw error
+                }
+                logger.warning("\(error.localizedDescription); attaching it again in \(pause) (try \(tries + 1), \(elapsed) since the first)")
+                try await Task.sleep(for: pause)
+                tries += 1
             }
         }
-        throw LostDiskError(image: image)
     }
 
     /// The disk service lost an attach's disk on arrival, and it was released.
