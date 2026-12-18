@@ -139,6 +139,7 @@ struct ProgramRun {
 
         let runner = ScenarioRunner(session: session, test: test)
         if let failure = runner.run() {
+            FailureCapture.capture(wrappPid: session.app.processIdentifier, gamePid: session.gamePid)
             return .failed(failure)
         }
 
@@ -153,6 +154,7 @@ struct ProgramRun {
         if options.quitFromMenu {
             logger.error("❌ Quitting from the game's menu didn't close it within \(Int(quitTimeout))s")
             session.diagnosticCapture(prefix: "menu-quit")
+            FailureCapture.capture(wrappPid: session.app.processIdentifier, gamePid: session.gamePid)
             session.forceQuit()
             return .failed("Quitting from the game's menu (as ⌘⌥Q does) didn't close the game within \(Int(quitTimeout))s")
         }

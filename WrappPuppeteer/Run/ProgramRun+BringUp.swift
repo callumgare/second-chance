@@ -52,7 +52,12 @@ extension ProgramRun {
             return .over(.failed("Failed to launch game"))
         }
         ProcessCleanup.track(appPid: app.processIdentifier, helperPid: nil)
-        let forceQuit = { ProcessControl.forceQuit(app) { wrapp.endEngine() } }
+        // Every way out of the bring-up from here is a failure: catch what
+        // the wrapp and the game were doing first (`FailureCapture`).
+        let forceQuit = {
+            FailureCapture.capture(wrappPid: app.processIdentifier, gamePid: GameSockets(directory: directory).pids().first)
+            ProcessControl.forceQuit(app) { wrapp.endEngine() }
+        }
 
         let appName = app.localizedName ?? "WrappTemplate"
         logger.notice("ℹ️  Game process: \(appName) (PID: \(app.processIdentifier))")

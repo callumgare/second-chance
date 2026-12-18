@@ -618,6 +618,13 @@ read once never returned and held a run until `--max-runtime`: a read that
 runs out finds nothing, so the step waiting on it fails as it would on a
 screen without the text, and after two in a row the run stops asking.
 
+**A failed run catches what the wrapp and the game were doing before it
+force quits them** (`FailureCapture`): 3 s of each one's stacks (`sample`),
+then the wrapp's own diagnostics bundle (SIGUSR1), waited for up to 45 s.
+The test attaches the stacks and the bundle's summary, and names the
+bundle, which stays in the slot's `~/Library/Logs/SecondChance/diagnostics`.
+Without it, a wrapp that stopped answering left no sign of why.
+
 WrappPuppeteer writes its exit code to the file the test names
 (`--exit-code-file`), as the test, which launched it through LaunchServices,
 isn't its parent and can't read its exit status; no file reads as a failure. The wrapp's "save

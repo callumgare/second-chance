@@ -510,6 +510,7 @@ enum AppPuppetRunner {
             // a log of its own for each launch.
             let gameLogData = SystemLogReader.gameLog(slug: gameSlug, since: launchTime)
             attachScreenshots(loggedIn: String(decoding: logData, as: UTF8.self), gameSlug: gameSlug, attemptLabel: attemptLabel)
+            attachFailureCaptures(loggedIn: String(decoding: logData, as: UTF8.self), gameSlug: gameSlug, attemptLabel: attemptLabel)
             var warned = false
             let result: ProgramTestResult?
             do {
@@ -719,6 +720,41 @@ enum AppPuppetRunner {
             } catch {
                 Attachment.record(Data("Couldn't read \(path): \(error.localizedDescription)\n".utf8),
                                   named: "screenshot-\(attemptLabel)-\(gameSlug)-\(url.lastPathComponent).txt")
+            }
+        }
+    }
+
+    /// The paths a failed run logged after `marker` (`🧵 ` for thread
+    /// stacks, `📦 ` for a diagnostics bundle: WrappPuppeteer's
+    /// `FailureCapture`).
+    static func capturedPaths(in log: String, marker: String) -> [String] {
+        log.components(separatedBy: "\n").compactMap { line in
+            guard let found = line.range(of: marker) else { return nil }
+            let path = line[found.upperBound...].components(separatedBy: ": ").last?
+                .trimmingCharacters(in: .whitespaces) ?? ""
+            return path.hasPrefix("/") ? path : nil
+        }
+    }
+
+    /// Attach what a failed run caught of the wrapp and the game before
+    /// force quitting them: their stacks, and the diagnostics bundle's
+    /// summary and any lock cycle it found (the whole bundle stays in
+    /// `~/Library/Logs/SecondChance/diagnostics`, named in the attachment).
+    private static func attachFailureCaptures(loggedIn log: String, gameSlug: String, attemptLabel: String) {
+        var files = capturedPaths(in: log, marker: "🧵 ").map { URL(fileURLWithPath: $0) }
+        for bundle in capturedPaths(in: log, marker: "📦 ") {
+            let folder = URL(fileURLWithPath: bundle, isDirectory: true)
+            Attachment.record(Data("\(bundle)\n".utf8), named: "diagnostics-bundle-\(attemptLabel)-\(gameSlug).txt")
+            files += ["summary.txt", "lock-cycle.txt"].map { folder.appendingPathComponent($0) }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        for file in files {
+            do {
+                let name = file.deletingLastPathComponent().lastPathComponent + "-" + file.lastPathComponent
+                Attachment.record(try Data(contentsOf: file), named: "failure-\(attemptLabel)-\(gameSlug)-\(name)")
+            } catch {
+                Attachment.record(Data("Couldn't read \(file.path): \(error.localizedDescription)\n".utf8),
+                                  named: "failure-\(attemptLabel)-\(gameSlug)-\(file.lastPathComponent).txt")
             }
         }
     }
