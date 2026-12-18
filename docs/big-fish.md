@@ -281,15 +281,21 @@ since the download's size isn't known beforehand:
   which stop working after three or four.
 
 **Only one account on a Mac runs Big Fish at a time** (`BigFishMacLock`).
-Big Fish's DRM ends without starting the game whenever another account on
-the same Mac has the Game Manager running: two trials at once in two Screen
-Slots slots both failed every attempt, each having passed alone, and in a
-three-slot run every trial whose build or launch overlapped another slot's
-failed. Within one account, trials building side by side pass. So the test
-process with a Big Fish game in hand holds a lock in `/tmp`, which every
-account shares, and another slot's Big Fish games wait for it; their other
-games carry on. A player is unlikely to meet this: it takes two people
-logged in to one Mac playing Big Fish games at once.
+Armadillo writes `jmp $` over its child's entry point, waits for the child to
+reach it, then writes the real bytes back. Under Rosetta, Wine has to make
+the child notice code written from another process
+(`ntdll-rosetta-cross-process-code-writes`), and it doesn't always manage:
+the child then spins on the stale `jmp $` (one core busy, its parent idle)
+until the Game Manager gives up, logging `HandleError <SKU> 802` in
+`BigFishCache/GameManager/log/bfglog.txt`, and the wrapp says the DRM ended
+without starting the game. Activations that succeed reach the game in under
+a minute; failed ones end after 85 s or more. Losing that race is far more
+likely when another activation overlaps, in the same account or another one
+on the Mac, and on some days it happens to every activation on a Mac,
+overlap or not. Until Wine wins it every time, the test process with a Big
+Fish game in hand holds a lock in `/tmp`, which every account shares, so
+another slot's Big Fish games wait for it while their other games carry on.
+A test process already launches its games one at a time.
 
 Both download the Game Manager's installer once, before the first build
 (`IntegrationStages.bigFishInstaller`), so builds side by side don't each

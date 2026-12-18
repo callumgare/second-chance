@@ -2,16 +2,17 @@
 //  BigFishMacLock.swift
 //  SecondChanceTests
 //
-//  Big Fish's games, one Mac account at a time. Its DRM (gmActivator.exe)
-//  ends without starting the game whenever another account on the same Mac
-//  has Big Fish's Game Manager running: two trials at once in two accounts
-//  both failed, each having passed alone, and in a run sharded across three
-//  accounts every trial whose build or launch overlapped another account's
-//  failed all its attempts, some in the same second as the other's. Within
-//  one account, trials building side by side have always passed. So the
-//  test process running Big Fish holds a lock every account shares, and
+//  Big Fish's games, one Mac account at a time. Its DRM (Armadillo) writes
+//  "jmp $" over its child's entry point and writes the real bytes back once
+//  the child is there; under Rosetta the child sometimes never sees them and
+//  spins until the Game Manager gives up (error 802), which the wine
+//  module's Wine works around but doesn't always win (docs/big-fish.md).
+//  Whether it wins depends on timing: activations that overlap another's,
+//  in this account or another, fail far more often. A test process launches
+//  its games one at a time, so the overlap that's left is between accounts:
+//  the test process running Big Fish holds a lock every account shares, and
 //  other accounts' Big Fish games wait their turn; their other sources'
-//  games don't.
+//  games don't. It makes a pass likelier, not certain.
 
 import Foundation
 import Logging
