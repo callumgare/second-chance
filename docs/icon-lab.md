@@ -125,7 +125,11 @@ A program goes through four stages, each a route of the page
   `IconLabAPI`. A package of its own, so Hummingbird and SwiftNIO never reach
   the app's package graph.
 - **`SecondChance/IconLab/`**: the window. `IconLabHost` makes one engine for
-  the app's life, the first time the window opens; `IconLabSchemeHandler`
+  the app's life, the first time the window opens, and when the window closes
+  has it free what it keeps in memory (`Lab.releaseMemory`: the loaded models,
+  gigabytes of mostly GPU memory, the decoded pictures and the part picker's
+  recent encodings), all of which come back from disk when next needed;
+  `IconLabSchemeHandler`
   answers `iconlab://`; `IconLabWebView` holds the web view and the bridge;
   `IconLabWindow` the move-in offer.
 

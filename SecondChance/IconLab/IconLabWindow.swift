@@ -15,6 +15,7 @@ struct IconLabWindow: View {
     var body: some View {
         IconLabWebView(host: host)
             .onAppear { host.startIfNeeded() }
+            .onDisappear { host.releaseMemory() }
             .frame(minWidth: 900, minHeight: 600)
     }
 }

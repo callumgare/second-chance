@@ -148,7 +148,7 @@ public actor ModelStore {
         await changed(name)
     }
 
-    /// The loaded model, on the Neural Engine or GPU where Core ML can. Kept loaded once asked for.
+    /// The loaded model, on the Neural Engine or GPU where Core ML can. Kept loaded once asked for, until `unloadAll`.
     public func model(_ name: String, jobs: Jobs) async throws -> LoadedModel {
         if let m = loaded[name] { return m }
         let url = try await ensure(name, jobs: jobs)
@@ -167,6 +167,14 @@ public actor ModelStore {
         let lm = LoadedModel(name: name, model: m)
         loaded[name] = lm
         return lm
+    }
+
+    /// Lets go of every loaded model, freeing the memory (much of it the GPU's) it holds; the next use loads it again.
+    /// A prediction already under way keeps its model until it finishes.
+    public func unloadAll() {
+        guard !loaded.isEmpty else { return }
+        logger.notice("Unloading \(loaded.count) model(s): \(loaded.keys.sorted().joined(separator: ", "))")
+        loaded.removeAll()
     }
 
     /// Removes a model's files (it downloads again when next needed).

@@ -107,8 +107,10 @@ nonisolated extension Models {
         _ = try await samEncoding(image, key: key)
     }
 
+    var samCache: SAMCache { SAMCache.shared(store.root.deletingLastPathComponent().appendingPathComponent("cache/sam")) }
+
     func samEncoding(_ image: Bitmap, key: String) async throws -> SAMEncoding {
-        let cache = SAMCache.shared(store.root.deletingLastPathComponent().appendingPathComponent("cache/sam"))
+        let cache = samCache
         if let e = await cache.get(key) { return e }
         let ie = try await store.model(Segmenter.imageEncoder, jobs: jobs).model
         let pb = try ModelIO.pixelBuffer(image.flattened().resized(width: Int(Segmenter.side), height: Int(Segmenter.side)))
@@ -250,6 +252,9 @@ actor SAMCache {
         remember(key, e)
         return e
     }
+
+    /// Lets go of the encodings kept in memory; the files stay, so the next click reads one back.
+    func forgetRecent() { recent.removeAll() }
 
     func put(_ key: String, _ e: SAMEncoding) {
         remember(key, e)

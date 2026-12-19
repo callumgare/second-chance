@@ -2,7 +2,7 @@ import CoreImage
 import Foundation
 
 /// A program's images as the renderers need them: the picture, its subject mask, and the cut-out (cropped to the
-/// subject). Loaded once and kept in memory.
+/// subject). Loaded once and kept in memory, until `forgetAll`.
 public actor Assets {
     let store: Store
     private var images: [String: Bitmap] = [:]
@@ -61,6 +61,12 @@ public actor Assets {
         let c = Cutout(bitmap: img.cropped(x: box.x, y: box.y, width: box.w, height: box.h), box: box)
         cutouts[key] = c
         return c
+    }
+
+    /// Empties the cache of every program's pictures and cut-outs; they're read again when next drawn.
+    public func forgetAll() {
+        images.removeAll()
+        cutouts.removeAll()
     }
 
     public func forget(_ program: String, _ id: String) {

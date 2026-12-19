@@ -117,6 +117,9 @@ nonisolated public final class IconLabAPI: Sendable {
 
     /// Every event the engine sends (jobs, media, scans, searches, models), each a JSON object, for as long as the
     /// stream is listened to. Each listener gets its own stream, as each page's WebSocket did.
+    /// Frees the engine's memory while nobody is using it (`Lab.releaseMemory`).
+    public func releaseMemory() async { await lab.releaseMemory() }
+
     public func events() async -> AsyncStream<Data> {
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         let jobs = lab.jobs

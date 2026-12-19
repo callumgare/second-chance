@@ -3,7 +3,8 @@
 //  SecondChance
 //
 //  Icon Lab's engine for the app (Debug ▸ Icon Lab…): one for the app's
-//  life, made the first time the window opens. The window's web view
+//  life, made the first time the window opens, its models and decoded
+//  pictures let go of whenever the window closes. The window's web view
 //  reaches it only through `IconLabAPI.handle`, so every request is
 //  answered off the main actor (Packages/IconLab/README.md).
 
@@ -109,5 +110,14 @@ final class IconLabHost {
         started = true
         let api = api
         Task.detached { await api.start(importingV1From: nil, refreshingLocalCopies: true) }
+    }
+
+    /// Frees what the engine keeps in memory (its models, gigabytes once loaded, and the pictures it has decoded),
+    /// for when the window closes: they're read from disk again when it next opens. Background work the engine
+    /// started keeps running, and loads what it needs.
+    func releaseMemory() {
+        guard let made else { return }
+        logger.notice("Icon Lab's window closed: freeing its models and pictures")
+        Task.detached { await made.releaseMemory() }
     }
 }
