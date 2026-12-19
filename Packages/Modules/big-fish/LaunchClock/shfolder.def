@@ -1,0 +1,5 @@
+; shfolder.dll's two functions, each passed on to Wine's own (launch_clock.c).
+LIBRARY shfolder.dll
+EXPORTS
+    SHGetFolderPathA
+    SHGetFolderPathW

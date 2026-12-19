@@ -6,8 +6,9 @@
 //  decrypts itself in place, layer by layer, each layer rewriting the page
 //  it runs from, and under Rosetta every such write makes the code be
 //  translated again: an activation that takes 20 to 55 s on a quiet Mac can
-//  run past the Game Manager's limit (error 802) on a busy one
-//  (docs/big-fish.md). Activations overlapping another's, in this account
+//  answer after Big Fish's game service has stopped waiting (error 802) on
+//  a busy one, though the launch clock gives it more time
+//  (docs/big-fish.md#the-launch-clock). Activations overlapping another's, in this account
 //  or another, fail far more often. A test process launches its games one
 //  at a time, so the overlap that's left is between accounts: the test
 //  process running Big Fish holds a lock every account shares, and other

@@ -105,6 +105,8 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         var environment = Wine.hiddenWindowsVariables(exe: gameExe == nil ? "*" : "bfgclient.exe", showFile: showWindowFile)
         if let gameExe {
             environment.merge(Wine.inProcessHelperVariables(gameExe: gameExe, game: game, launch: launch)) { _, game in game }
+            // A trial's game service is the Game Manager's child, so it reads the launch clock from here.
+            environment.merge(BigFishLaunchClock.variables(gameExe: gameExe)) { _, clock in clock }
         }
         return environment
     }

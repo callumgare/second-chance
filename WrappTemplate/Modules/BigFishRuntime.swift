@@ -74,6 +74,9 @@ final class BigFishRuntime: GameStarting {
         // The service starts the game with no output of the wrapp's, so its
         // helpers' reports come through a file (`WineRuntime.prepare`).
         variables[HelperReportFile.variable] = HelperReportFile.url().path
+        // Big Fish's game service waits ~60 s for the launcher, which Rosetta
+        // and a busy Mac can make slower: its clock is slowed until the game runs.
+        variables.merge(BigFishLaunchClock.variables(gameExe: URL(fileURLWithPath: gameExe))) { _, clock in clock }
         return variables
     }
 

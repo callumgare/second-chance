@@ -21,3 +21,13 @@ WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\bfgclient.exe\M
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\bfgprocess.exe\Mac Driver:ActivationPolicy" accessory
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\bfggameservices.exe\Mac Driver:ActivationPolicy" accessory
 WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\bfgipcmonitor.exe\Mac Driver:ActivationPolicy" accessory
+# The launch clock: a proxy shfolder.dll in the Game Manager's folder, which
+# its client library loads, slows the clock that library reads while a game
+# starts, so Big Fish's game service still takes the Armadillo launcher's
+# answer when Rosetta and a busy Mac make it slower than the ~60 s the
+# service waits; it's real time again once the game runs. Only when the
+# wrapp names the game (SECOND_CHANCE_LAUNCH_CLOCK_GAME); built from
+# Packages/Modules/big-fish/LaunchClock (docs/big-fish.md#the-launch-clock).
+COPY assets/launch-clock/shfolder.dll "C:/Program Files (x86)/bfgclient/shfolder.dll"
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\bfggameservices.exe\DllOverrides:shfolder" native,builtin
+WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\AppDefaults\bfgclient.exe\DllOverrides:shfolder" native,builtin

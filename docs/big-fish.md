@@ -289,8 +289,10 @@ be translated again, about 0.1 ms per byte on an M-series Mac, the same
 with or without Wine, so this runs perhaps a thousand times slower than
 natively: one core busy in the child, its parent idle, waiting on debug
 events. On a quiet Mac an activation reaches the game in 20 to 55 s
-(newer games' in about 20 s); when it runs past the Game Manager's limit,
-the Game Manager gives up, logging `HandleError <SKU> 802` in
+(newer games' in about 20 s); when the launcher answers after the game
+service has stopped waiting, about 60 s
+([the launch clock](#the-launch-clock)), the game is never started, the
+Game Manager logs `HandleError <SKU> 802` in
 `BigFishCache/GameManager/log/bfglog.txt`, and the wrapp says the DRM ended
 without starting the game, 85 s or more in. Another activation at the same
 time, in the same account or another one on the Mac, makes that far more
@@ -304,6 +306,54 @@ Both download the Game Manager's installer once, before the first build
 (`IntegrationStages.bigFishInstaller`), so builds side by side don't each
 fetch it and race to save it. `sc clean downloads` deletes it with the rest
 of `~/Library/Caches/SecondChance`'s downloads.
+
+## The launch clock
+
+Between Play Now and the game's window, three of Big Fish's programs hand
+the launch along. The game service, `bfggameservices.exe` (started by the
+Game Manager for a trial and by `bfgprocess.exe` for an owned game), makes a
+token from the time, `TID#BFG_DRM_…::<GetTickCount>`, and starts the game's
+Armadillo launcher with it. The launcher decrypts itself (slow under
+Rosetta: [Armadillo under Rosetta](#armadillo-under-rosetta)), checks the
+licence, sends the answer back to the service's window in one
+`WM_COPYDATA`, and quits; the service then starts the game's `.exe` itself.
+The service's IPC code (`bfgcommon.dll`, which the Game Manager also
+loads) times each request by its clock and drops an answer that comes too
+late, silently, logging nothing: Wine traces showed an answer 36 s after the
+token starting the game and an identical one 61 s after it doing nothing,
+the launcher's work and its answer the same in both. A launch that fails
+like that fails from the time alone, the licence answered.
+
+So the big-fish module slows that clock while the launch is under way, as
+compensation for a Mac slower at this than the PCs it was written for. Its
+`manager` stage puts a small DLL beside the Game Manager,
+`C:/Program Files (x86)/bfgclient/shfolder.dll`, a proxy for Windows'
+`shfolder.dll` that `bfgcommon.dll` imports, and sets `shfolder` to
+`native,builtin` in `AppDefaults` for `bfggameservices.exe` and
+`bfgclient.exe` (built from `Packages/Modules/big-fish/LaunchClock/` by its
+`regenerate.sh`, with an i686 MinGW compiler; the `.dll` is checked in as
+the module's asset). When it is loaded, and only when
+`SECOND_CHANCE_LAUNCH_CLOCK_GAME` names the game's `.exe`, it points
+`bfgcommon.dll`'s imports of `GetTickCount`, `QueryPerformanceCounter` and
+`timeGetTime` at clocks that run at a quarter of the real rate
+(`SECOND_CHANCE_LAUNCH_CLOCK_RATE`, above 0 and at most 1), so the service's
+60 s becomes 240 s of real time. Once a process of that name is running, or
+after 15 minutes, its clocks jump to real time and stay there, so nothing
+measured after the game starts, such as a trial's minutes, runs slow. No
+other module, program or clock is touched, and Big Fish's files are left as
+they are: an unlicensed launch fails just as before.
+
+The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
+session and the Game Manager's environment sets it for a trial
+(`BigFishLaunchClock`); `SECOND_CHANCE_LAUNCH_CLOCK=0` (`--debug
+no-launch-clock` on `sc wrapp run`) leaves it unset, so
+the clock runs at its real rate. The proxy logs to the wrapp's log as
+`[launch-clock]`, with how far ahead the clock jumped when the game started.
+
+The clock doesn't make up for a launcher that gets almost no CPU: on a Mac
+whose cores are all taken by other logins' work at normal priority, the
+launcher of a background login can be held to a few percent of a core and
+run past even 240 s.
 
 ## Armadillo under Rosetta
 
