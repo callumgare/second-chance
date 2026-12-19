@@ -21,8 +21,8 @@ extension ProgramRun {
         case up(Session)
         /// The run is over before the scenario: failed, the wrapp ended.
         case over(PuppetResult)
-        /// The wrapp froze (`WrappHeartbeat`), and has been force quit: worth
-        /// launching again.
+        /// The wrapp froze (`WrappHeartbeat`), and has been force quit, its
+        /// stacks taken: the test fails saying so.
         case frozen(String)
     }
 

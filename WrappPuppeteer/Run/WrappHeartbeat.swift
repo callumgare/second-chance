@@ -7,8 +7,8 @@
 //  answering has a main thread stuck for good: twice in one sharded run a
 //  wrapp hosting a Direct3D game's window froze a fraction of a second after
 //  showing it, taking the game with it, and the run waited out its window
-//  checks before failing. A frozen wrapp is caught, then relaunched
-//  (`ProgramRun`), rather than failing the game.
+//  checks before failing. A frozen wrapp is caught, and the test fails
+//  as a freeze (`ProgramRun`) rather than as the wait it was in.
 
 import Foundation
 import Logging

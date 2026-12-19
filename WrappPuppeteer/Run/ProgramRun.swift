@@ -118,48 +118,31 @@ struct ProgramRun {
         // in first (`tests.runs[].fixtures`, docs/testing.md#fixtures).
         let dataDirectory = directory + "/data"
         // A wrapp that freezes (`WrappHeartbeat`) is caught, its stacks taken
-        // (`FailureCapture`), and launched again from the start, its data
-        // laid afresh, rather than failing the game: a freeze is ours to
-        // find, and the warning says it happened.
-        var session: Session?
-        var relaunches = 0
-        while session == nil {
-            if let failure = layData(into: dataDirectory, fixture: test.fixture) { return failure }
-            let frozen: String
-            switch bringUp(directory: directory, dataDirectory: dataDirectory, test: test) {
-            case .up(let up):
-                if let seconds = options.watchOnlySeconds {
-                    defer { up.recorder?.stop() }
-                    return watchOnly(up, seconds: seconds)
-                }
-                let runner = ScenarioRunner(session: up, test: test)
-                guard let failure = runner.run() else {
-                    session = up
-                    continue
-                }
+        // (`FailureCapture`), and the test fails saying so: a freeze is a
+        // fault to find and fix, not one to launch past.
+        if let failure = layData(into: dataDirectory, fixture: test.fixture) { return failure }
+        let session: Session
+        switch bringUp(directory: directory, dataDirectory: dataDirectory, test: test) {
+        case .up(let up):
+            if let seconds = options.watchOnlySeconds {
+                defer { up.recorder?.stop() }
+                return watchOnly(up, seconds: seconds)
+            }
+            let runner = ScenarioRunner(session: up, test: test)
+            if let failure = runner.run() {
                 let wrappFrozen = !up.app.isTerminated && WrappHeartbeat(socket: up.wrappSocket).confirmFrozen()
                 FailureCapture.capture(wrappPid: up.app.processIdentifier, gamePid: up.gamePid)
-                guard wrappFrozen else {
-                    up.recorder?.stop()
-                    return .failed(failure)
-                }
                 up.recorder?.stop()
+                guard wrappFrozen else { return .failed(failure) }
                 up.forceQuit()
-                frozen = "The wrapp froze (\(failure))"
-            case .over(let result):
-                return result
-            case .frozen(let reason):
-                frozen = reason
+                return .failed("The wrapp froze (\(failure))")
             }
-            guard relaunches < Self.relaunchesAfterFreezing else {
-                return .failed("\(frozen), and again after \(relaunches) relaunch\(relaunches == 1 ? "" : "es")")
-            }
-            relaunches += 1
-            let warning = "\(frozen): launched it again (\(relaunches) of \(Self.relaunchesAfterFreezing))"
-            logger.warning("WRAPP_PUPPETEER: warning: \(warning)")
-            journal.warned(warning)
+            session = up
+        case .over(let result):
+            return result
+        case .frozen(let reason):
+            return .failed(reason)
         }
-        guard let session else { return .failed("No session") }
         defer { session.recorder?.stop() }
 
         logger.notice("⏳ Waiting for game to exit...")
@@ -187,9 +170,6 @@ struct ProgramRun {
         }
         return .failed("Failed to quit game even after force-quit")
     }
-
-    /// How many times a run launches a frozen wrapp again before failing.
-    static let relaunchesAfterFreezing = 2
 
     /// The saves and settings directory for a launch, emptied, with the
     /// test's fixture laid in (`tests.runs[].fixtures`,

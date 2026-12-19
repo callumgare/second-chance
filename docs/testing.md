@@ -625,16 +625,15 @@ The test attaches the stacks and the bundle's summary, and names the
 bundle, which stays in the slot's `~/Library/Logs/SecondChance/diagnostics`.
 Without it, a wrapp that stopped answering left no sign of why.
 
-**A wrapp that freezes is launched again** (`WrappHeartbeat`). The wrapp
-answers `info` on its socket from its main thread, so one that goes 45 s
-without answering is stuck for good: WrappPuppeteer asks every 5 s while it
-waits for the game's process, window and fullscreen Space, and again
-whenever a wait or the scenario fails. A frozen wrapp is caught as above,
-force quit, and the whole test run again from the launch, its saves and
-fixture laid afresh, up to twice; the test passes with a warning saying so,
-and fails only if the third launch freezes too. Wrapps hosting a game's
-windows have frozen this way a moment after showing them, about once in
-fifty launches of a sharded run.
+**A wrapp that freezes fails the test, saying so** (`WrappHeartbeat`). The
+wrapp answers `info` on its socket from its main thread, so one that goes
+45 s without answering is stuck for good: WrappPuppeteer asks every 5 s
+while it waits for the game's process, window and fullscreen Space, and
+again whenever a wait or the scenario fails. A frozen wrapp is caught as
+above and force quit, and the test fails with "The wrapp froze", not as
+the wait it was in: a freeze is a fault to find, so it isn't launched again.
+Wrapps hosting a game's windows have frozen this way a moment after showing
+them, about once in fifty launches of a sharded run.
 
 WrappPuppeteer writes its exit code to the file the test names
 (`--exit-code-file`), as the test, which launched it through LaunchServices,
