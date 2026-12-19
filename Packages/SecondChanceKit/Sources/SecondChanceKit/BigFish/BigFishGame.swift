@@ -32,13 +32,20 @@ nonisolated public struct BigFishGameStatus: Codable, Equatable, Sendable {
     public let downloadSize: Double
     /// 0–100.
     public let installProgress: Double
+    /// The code of the last error the Game Manager's page put up for a person
+    /// to read (`"803"`, `"1402-500"`), whatever the game's state says. Its
+    /// own code raises some (an activation that failed, 803) only as that
+    /// message, leaving the game installing at 100% for ever.
+    public let pageError: String?
 
-    public init(state: Int, errorCode: Int = 0, downloadProgress: Double = 0, downloadSize: Double = 0, installProgress: Double = 0) {
+    public init(state: Int, errorCode: Int = 0, downloadProgress: Double = 0, downloadSize: Double = 0, installProgress: Double = 0,
+                pageError: String? = nil) {
         self.state = state
         self.errorCode = errorCode
         self.downloadProgress = downloadProgress
         self.downloadSize = downloadSize
         self.installProgress = installProgress
+        self.pageError = pageError
     }
 
     public enum Phase: Equatable, Sendable {
@@ -60,6 +67,21 @@ nonisolated public struct BigFishGameStatus: Codable, Equatable, Sendable {
     }
 
     public var phase: Phase {
+        guard let pageError else { return progress }
+        // Its activation errors are 801–811, and 1401–1402 when it couldn't
+        // ask Big Fish for a key; any other is the step it was on failing.
+        let code = Int(pageError.prefix { $0.isNumber }) ?? 0
+        if (800..<900).contains(code) || (1401...1402).contains(code) { return .activationFailed }
+        switch progress {
+        case .waiting, .downloading: return .downloadFailed
+        case .installing: return .installFailed
+        case .activating, .ready: return .activationFailed
+        case let failed: return failed
+        }
+    }
+
+    /// Where it has got to by its state alone.
+    private var progress: Phase {
         switch state {
         case 5: .ready
         case 1, 16: .downloading(downloadSize > 0 ? min(1, downloadProgress / downloadSize) : nil)

@@ -167,7 +167,17 @@ account owns as `INSTALL` runs. Step by step:
    wait after installing, and a ready state before the game's folder has its
    `bfgstate.xml`. A failed state fails
    the build as a download, install or activation failure, and so does the
-   Game Manager quitting. Meanwhile, as `--decline-directx` says,
+   Game Manager quitting. So does an error its page puts up for a person
+   (`BigFishGameStatus.pageError`), which the status script notes by
+   wrapping `GM.overlay.open` on its first look: some errors exist only as
+   that overlay. An activation its own code fails (error 803, "This game
+   could not be activated") leaves the game installing at 100% for ever,
+   and a build waited out the test's timeout on one (December 2026). The
+   codes 801–811 and 1401–1402 are activation's; any other fails the step
+   the game was on. A failed build's log ends with the last 40 lines of the
+   Game Manager's own, `bfglog.txt` (`GAME_LOCAL_ACTIVATION_BEGIN` without
+   its `END` is an activation that failed), as its prefix goes with the
+   build. Meanwhile, as `--decline-directx` says,
    `big-fish-directx-cancel.au3` cancels Microsoft's DirectX web setup, which
    each game's installer starts and would otherwise sit on its licence page.
    Then `--into` is made a link to the folder the game went in.

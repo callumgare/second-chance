@@ -43,6 +43,9 @@ nonisolated public protocol BigFishGameManaging: Sendable {
     /// The game once installed.
     func installedGame(_ sku: BigFishSKU) -> BigFishInstalledGame?
     func isRunning() -> Bool
+    /// The last `lines` lines of its own log (`bfglog.txt`), for a build's
+    /// log when it fails; empty when there's none.
+    func recentLog(lines: Int) -> [String]
     func signOut() async throws
     /// For test harnesses only (`BIG_FISH_TEST_SIGN_IN`): fill in and send the
     /// Game Manager's own sign-in form. A person always signs in themselves.
@@ -212,6 +215,21 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
 
     public func isRunning() -> Bool { ProcessList.isRunning("bfgclient.exe") }
 
+    /// Where it logs what it does, inside the prefix.
+    static let logInPrefix = "drive_c/BigFishCache/GameManager/log/bfglog.txt"
+
+    public func recentLog(lines: Int) -> [String] {
+        let file = wine.prefix.appendingPathComponent(Self.logInPrefix)
+        let text: String
+        do {
+            text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        } catch {
+            logger.notice("No Game Manager log to show (\(file.lastPathComponent)): \(error.localizedDescription)")
+            return []
+        }
+        return text.split(whereSeparator: \.isNewline).suffix(lines).map(String.init)
+    }
+
     public func signOut() async throws {
         try await currentPage().run(Script.signOut)
         logger.notice("Signed the Game Manager out")
@@ -337,14 +355,35 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             "GM.extendedFunctions.playGame(\(quoted(sku)), 'second-chance'); true"
         }
 
+        /// The game's entry, and the last error the page put up. An error
+        /// it is told of (`ErrorMessage`, such as an activation's 803) is
+        /// only ever an overlay, which the next overlay replaces, so the
+        /// first look has `GM.overlay.open` note each error's code as it
+        /// opens, as the overlay works it out, and then open it as before.
         static func status(sku: String) -> String {
             """
             (() => {
+              if (!window.__secondChanceErrors) {
+                window.__secondChanceErrors = [];
+                const open = GM.overlay.open;
+                GM.overlay.open = function (type, params) {
+                  try {
+                    if (type === 'error') {
+                      const p = params || {}, g = p.wrappingID && (GM.data.installedGames || {})[p.wrappingID];
+                      const code = (g && g.gameState && g.gameState.errorCode > 0 && g.gameState.errorCode) || p.errorCode || GM.data.errorCode;
+                      window.__secondChanceErrors.push(String(code || 'unknown'));
+                    }
+                  } catch (e) {}
+                  return open.apply(this, arguments);
+                };
+              }
               const g = (GM.data.installedGames || {})[\(quoted(sku))];
               if (!g || !g.gameState) return null;
+              const errors = window.__secondChanceErrors;
               return {state: Number(g.gameState.state), errorCode: Number(g.gameState.errorCode || 0),
                       downloadProgress: Number(g.downloadProgress || 0), downloadSize: Number(g.downloadSize || 0),
-                      installProgress: Number(g.installProgress || 0)};
+                      installProgress: Number(g.installProgress || 0),
+                      pageError: errors.length ? errors[errors.length - 1] : null};
             })()
             """
         }

@@ -31,6 +31,18 @@ struct BigFishGameManagerTests {
         #expect(BigFishGameStatus(state: state).phase == phase)
     }
 
+    @Test func anErrorThePageShowedFailsTheStepItWasOn() {
+        // Activation's codes, whatever the state says.
+        #expect(BigFishGameStatus(state: 4, installProgress: 40, pageError: "803").phase == .activationFailed)
+        #expect(BigFishGameStatus(state: 1, pageError: "1402-500").phase == .activationFailed)
+        // Any other, the step it was on.
+        #expect(BigFishGameStatus(state: 1, pageError: "1400").phase == .downloadFailed)
+        #expect(BigFishGameStatus(state: 4, installProgress: 40, pageError: "905").phase == .installFailed)
+        #expect(BigFishGameStatus(state: 4, installProgress: 100, pageError: "unknown").phase == .activationFailed)
+        #expect(BigFishGameStatus(state: 5, pageError: "900").phase == .activationFailed)
+        #expect(BigFishGameStatus(state: 9, pageError: "900").phase == .installFailed)
+    }
+
     @Test func downloadAndInstallProgress() {
         #expect(BigFishGameStatus(state: 1, downloadProgress: 25, downloadSize: 100).phase == .downloading(0.25))
         #expect(BigFishGameStatus(state: 16, downloadProgress: 5, downloadSize: 0).phase == .downloading(nil))

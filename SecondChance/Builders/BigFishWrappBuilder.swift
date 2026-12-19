@@ -807,7 +807,7 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
         let deadline = Date().addingTimeInterval(timeout)
         var missingChecks = 0
         while Date() < deadline {
-            missingChecks = manager.isRunning() ? 0 : missingChecks + 1
+            missingChecks = await Blocking.run { manager.isRunning() } ? 0 : missingChecks + 1
             if missingChecks >= managerExitedChecks {
                 logger.error("The Game Manager quit while waiting for a sign-in")
                 throw WrappBuildError.bigFishGameManagerQuit
@@ -853,11 +853,12 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
         var lastSubstep: String?
         var lastPercent: Int?
         var lastState: Int?
+        var lastPageError: String?
         var sawInstalling = false
         var missingChecks = 0
         var statusFailures = 0
         while Date() < deadline {
-            missingChecks = manager.isRunning() ? 0 : missingChecks + 1
+            missingChecks = await Blocking.run { manager.isRunning() } ? 0 : missingChecks + 1
             if missingChecks >= managerExitedChecks {
                 logger.error("The Game Manager quit while it was getting the game (\(lastSubstep ?? "before it started"))")
                 throw WrappBuildError.bigFishGameManagerQuit
@@ -879,7 +880,14 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
                 lastState = status.state
                 logger.notice("The Game Manager's state for \(sku): \(status.state) (error code \(status.errorCode))")
             }
+            if let pageError = status?.pageError, pageError != lastPageError {
+                lastPageError = pageError
+                logger.error("The Game Manager showed error \(pageError) while getting \(sku) (state \(status?.state ?? 0))")
+            }
             let phase = status?.phase ?? .waiting
+            if [.downloadFailed, .installFailed, .activationFailed, .failed].contains(phase) {
+                logGameManagerLog(manager)
+            }
             switch phase {
             case .ready:
                 if let installed = manager.installedGame(sku) {
@@ -914,6 +922,15 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
         }
         logger.error("The Game Manager was still getting \(sku) after \(Int(Self.installTimeout / 3600)) hours")
         throw WrappBuildError.bigFishDownloadFailed
+    }
+
+    /// The end of the Game Manager's own log, which says what it was doing
+    /// when it failed (`GAME_LOCAL_ACTIVATION_BEGIN` without its `END`):
+    /// the prefix it's in goes with the failed build.
+    private func logGameManagerLog(_ manager: BigFishGameManaging) {
+        let lines = manager.recentLog(lines: 40)
+        guard !lines.isEmpty else { return }
+        logger.notice("The Game Manager's log ends:\n\(lines.joined(separator: "\n"))")
     }
 
     /// What the progress line says while the Game Manager gets the game.

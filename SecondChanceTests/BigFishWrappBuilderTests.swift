@@ -71,6 +71,7 @@ final class FakeGameManager: BigFishGameManaging, @unchecked Sendable {
     }
     func installedGame(_ sku: BigFishSKU) -> BigFishInstalledGame? { BigFishInstalledGame.find(sku: sku, in: programFiles) }
     func isRunning() -> Bool { lock.withLock { running } }
+    func recentLog(lines: Int) -> [String] { [] }
     func signOut() async throws {
         record("signOut")
         lock.withLock { signedIn = false }
@@ -400,6 +401,16 @@ struct BigFishWrappBuilderTests {
     func activationFails() async throws {
         defer { try? FileManager.default.removeItem(at: base) }
         let run = try await build(game: Self.whiteWolf) { $0.states = [BigFishGameStatus(state: 4), BigFishGameStatus(state: 8)] }
+        #expect(throws: WrappBuildError.bigFishActivationFailed) { try run.result.get() }
+    }
+
+    @Test("An activation error the Game Manager only shows fails the build, though its state stays installing")
+    func activationErrorOnlyShown() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let run = try await build(game: Self.whiteWolf) {
+            $0.states = [BigFishGameStatus(state: 4, installProgress: 90),
+                         BigFishGameStatus(state: 4, installProgress: 100, pageError: "803")]
+        }
         #expect(throws: WrappBuildError.bigFishActivationFailed) { try run.result.get() }
     }
 

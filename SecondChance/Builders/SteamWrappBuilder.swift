@@ -767,7 +767,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                 }
             }
 
-            missingChecks = client.isRunning() ? 0 : missingChecks + 1
+            missingChecks = await Blocking.run { client.isRunning() } ? 0 : missingChecks + 1
             if missingChecks >= steamExitedChecks {
                 logger.error("Steam exited while installing the game (\(substep))")
                 throw WrappBuildError.steamExitedWhileInstalling
