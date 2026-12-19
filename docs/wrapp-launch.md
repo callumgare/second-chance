@@ -36,7 +36,13 @@ ScummVM each do in them, [below](#modules)), `LastSession.swift` (the first of t
    gives up after 5 s (`ProcessList.psTimeLimit`) and is tried again: `ps`
    blocks while the kernel is busy with any process, and on a Mac where
    something else crashed every few seconds every listing stalled for a
-   minute, leaving a game that was running behind "Starting…".
+   minute, leaving a game that was running behind "Starting…". A listing
+   that gave up tells nothing: when Steam or Big Fish's service starts the
+   game, the wrapp stops waiting once that launcher is missing from three
+   listings in a row, and a listing that couldn't be taken isn't one of
+   them. Counted as empty, three given up on together took a Big Fish
+   trial's launcher for gone while its DRM was still running (December
+   2026).
 5. **Its window.** Once the game's first window is on screen the loading
    window closes and the game is brought to the front. For ScummVM too: it
    used to close after a fixed two seconds.

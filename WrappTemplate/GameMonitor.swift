@@ -63,7 +63,8 @@ class GameMonitor {
     /// `launcher` is the `wine start` process: if it exits before the game's
     /// exe appears, the game never started and there is nothing to wait for.
     /// Without one (Steam starts the game), `abandonIf` says when there is
-    /// nothing left to wait for: it sees each check's Wine processes, and
+    /// nothing left to wait for: it sees each check's Wine processes (never a
+    /// check whose listing couldn't be taken), and
     /// returns why when the game can no longer start. There is no time limit:
     /// a launch that may still work is waited for until the player gives up.
     /// `connected` gives the game's pid once it has connected to the wrapp's
@@ -118,11 +119,14 @@ class GameMonitor {
     // MARK: - Process Detection (Wine Games)
 
     /// Wine's processes, the game among them. Listed off the main thread.
-    func getAllWineProcesses() async -> Set<ProcessList.Entry> {
+    /// Nil when no listing could be taken (`ps` held up by the kernel, which
+    /// a busy Mac does for half a minute at a time): unknown, not none, so a
+    /// wait doesn't take the launcher for gone.
+    func getAllWineProcesses() async -> Set<ProcessList.Entry>? {
         // Checked twice a second while waiting for the game: no staler.
         guard let processes = await Blocking.run({ ProcessList.recent(maxAge: .milliseconds(500)) }) else {
-            logger.error("[Wine Processes] Couldn't list processes")
-            return []
+            logger.warning("[Wine Processes] Couldn't list processes")
+            return nil
         }
         let wine = Set(processes.wine)
         let pids = wine.map { String($0.pid) }.sorted().joined(separator: ", ")
@@ -160,7 +164,12 @@ class GameMonitor {
                 logger.error("[Game Monitor] Wine's launcher \(how) after \(ran) and \(gameExeName) never appeared — the game did not start")
                 return nil
             }
-            let processes = await getAllWineProcesses()
+            guard let processes = await getAllWineProcesses() else {
+                // No listing: nothing known, so nothing decided on it.
+                whileWaiting?()
+                try? await Task.sleep(for: .milliseconds(500))
+                continue
+            }
 
             // Not another session's copy of the game: one a killed session
             // left behind, or another copy of this wrapp's.
@@ -227,7 +236,7 @@ class GameMonitor {
             var owners: Set<Int32> = [pid]
             if let exeName {
                 let server = config.wine.server
-                for process in await getAllWineProcesses()
+                for process in await getAllWineProcesses() ?? []
                     where process.name.lowercased() == exeName.lowercased() && !server.isElsewhere(process.pid) {
                     owners.insert(process.pid)
                 }
