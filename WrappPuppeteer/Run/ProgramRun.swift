@@ -25,10 +25,18 @@ struct ProgramRun {
 
         /// How long to wait for the game's window once its process is up.
         var windowDetectTimeout: TimeInterval = 300
-        /// How long to wait for the game's process to appear. A Wine wrapp
-        /// waits up to 600 s for Wine's desktop before it starts the game
-        /// (`GameLauncher.prepareDesktop`), so this has to outlast that.
-        var processDetectTimeout: TimeInterval = 900
+        /// The longest to wait for the game's process to appear, however
+        /// the launch is going: under `--max-runtime`. What ends a launch
+        /// that has stopped is `noProgressTimeout`: a launch on a busy Mac
+        /// keeps showing progress for as long as it takes, which for a Big
+        /// Fish trial's copy protection has been 12 minutes, and a Wine
+        /// wrapp may wait up to 600 s for Wine's desktop first
+        /// (`GameLauncher.prepareDesktop`).
+        var processDetectTimeout: TimeInterval = 2400
+        /// How long the wrapp's launch may go without a sign of progress,
+        /// as its loading window judges it (`WrappInfo.quiet`), before the
+        /// wait for the game's process gives up.
+        var noProgressTimeout: TimeInterval = 600
         var infoWindowTimeout: TimeInterval = 60
         /// How long the info window may stay up once the game's window is.
         /// The wrapp closes it as soon as it sees that window, so this is

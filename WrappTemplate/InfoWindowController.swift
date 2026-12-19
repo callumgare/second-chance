@@ -225,6 +225,10 @@ class InfoWindowController: NSWindowController {
         }
     }
 
+    /// How long the launch has gone without a sign of progress, while it
+    /// loads (`InfoWindowViewModel.secondsWithoutProgress`). Main thread only.
+    var secondsWithoutProgress: TimeInterval? { viewModel.secondsWithoutProgress }
+
     /// A sign the launch is getting somewhere. Safe from any thread.
     nonisolated func noteProgress(_ sign: LaunchProgressSign) {
         DispatchQueue.main.async {

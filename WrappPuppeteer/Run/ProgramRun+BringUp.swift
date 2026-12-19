@@ -168,7 +168,7 @@ extension ProgramRun {
     private func waitForGameWindow(directory: String, launchedAt: Date, heartbeat: WrappHeartbeat) -> GameWindowWait {
         let processName = wrapp.gameProcessName
         let games = GameSockets(directory: directory)
-        logger.notice("⏳ Waiting for game process (timeout: \(Int(options.processDetectTimeout))s), then its window...")
+        logger.notice("⏳ Waiting for game process (while the launch shows progress, at most \(Int(options.processDetectTimeout))s), then its window...")
         let start = Date()
         let timedOut = "Game process or window did not appear in time"
 
@@ -180,8 +180,14 @@ extension ProgramRun {
             guard Date() < processDeadline, !heartbeat.isFrozen() else {
                 return .failed(noSocket(processName: processName, launchedAt: launchedAt) ?? timedOut)
             }
+            if let quiet = heartbeat.secondsWithoutProgress, quiet >= options.noProgressTimeout {
+                logger.critical("❌ The wrapp's launch has shown no sign of progress for \(Int(quiet))s")
+                return .failed(noSocket(processName: processName, launchedAt: launchedAt)
+                    ?? "The launch showed no sign of progress for \(Int(quiet))s, and \(processName) never appeared")
+            }
             if Date().timeIntervalSince(lastLog) >= 5 {
-                logger.notice("   [\(Int(Date().timeIntervalSince(start)))s] Waiting for \(processName)...")
+                let quiet = heartbeat.secondsWithoutProgress.map { ", last sign of progress \(Int($0))s ago" } ?? ""
+                logger.notice("   [\(Int(Date().timeIntervalSince(start)))s] Waiting for \(processName)\(quiet)...")
                 lastLog = Date()
             }
             Thread.sleep(forTimeInterval: 0.5)

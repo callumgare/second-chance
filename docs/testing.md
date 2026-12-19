@@ -597,9 +597,15 @@ run itself still fails, since those games went untested.
 
 The scenario's waits are sized for a machine with every core busy, where Wine
 runs many times slower; each ends as soon as what it waits for happens, so
-they only lengthen a failing run. It waits up to 900 s for the game's process
-to appear (the wrapp may first spend up to 600 s waiting for Wine's desktop),
-then 300 s for its window, 120 s for that window to come to the front, 180 s
+they only lengthen a failing run. It waits for the game's process for as long
+as the wrapp's launch keeps showing signs of progress, as its loading window
+judges them (CPU used, programs started: `quiet` in the wrapp's `info`,
+[wine-in-process-helpers.md](wine-in-process-helpers.md#puppet-control)), and
+fails once it has shown none for 600 s, or after 2400 s however it's going.
+A fixed limit was wrong both ways: a Big Fish trial's copy protection has taken
+12 minutes on a Mac with every core busy, still working, and the wrapp may
+first spend up to 600 s waiting for Wine's desktop. Then it waits 300 s for
+its window, 120 s for that window to come to the front, 180 s
 for the wrapp's cursor lock to finish before the first click, 300 s
 to find and click Exit and 300 s for the game to quit. The wait for the
 window ends early if the game's process exits first: after 10 s more to see

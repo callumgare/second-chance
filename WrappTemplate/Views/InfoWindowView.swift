@@ -208,6 +208,14 @@ class InfoWindowViewModel: ObservableObject {
         clock?.note(sign)
     }
 
+    /// How long the launch has gone without a sign of progress that counts
+    /// in the current stage (`LoadingClock`), a new stage being one: nil
+    /// before the loading content shows and once the game has loaded.
+    var secondsWithoutProgress: TimeInterval? {
+        guard let clock, !gameHasLoaded else { return nil }
+        return Date().timeIntervalSince(clock.lastProgress)
+    }
+
     /// Set while the Mac is too busy for the game to start promptly: the
     /// stage gets longer before it may count as failed.
     @Published var heavyLoad: SystemLoadReading? {

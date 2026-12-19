@@ -189,11 +189,15 @@ nonisolated public struct PuppetWindow: Sendable, Equatable {
 nonisolated public struct WrappInfo: Sendable, Equatable {
     public let open: Bool
     public let warning: Bool
+    /// While the game loads, how long the launch has gone without a sign of
+    /// progress, in seconds: nil before loading starts and once it's done.
+    public let quiet: TimeInterval?
 
     public init?(_ reply: PuppetReply) {
         let fields = reply.fields
         guard reply.isOK, let open = fields["open"], let warning = fields["warning"] else { return nil }
         self.open = open == "1"
         self.warning = warning == "1"
+        quiet = fields["quiet"].flatMap(TimeInterval.init)
     }
 }

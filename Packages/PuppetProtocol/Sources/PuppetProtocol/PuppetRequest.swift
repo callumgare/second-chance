@@ -271,7 +271,9 @@ nonisolated public enum PuppetRequest: Sendable, Equatable {
 
 /// A request to the wrapp's own socket, wrapp.sock, about its info window.
 nonisolated public enum WrappRequest: String, Sendable {
-    /// `ok open=0|1 warning=0|1`: whether the info window and its save warning show.
+    /// `ok open=0|1 warning=0|1 [quiet=<s>]`: whether the info window and its
+    /// save warning show, and while the game loads, the seconds since its
+    /// launch last showed a sign of progress.
     case info
     /// Click I Understand on the save warning: `ok clicked`, or `ok pressed`
     /// when the click didn't take and the wrapp did what the button does.

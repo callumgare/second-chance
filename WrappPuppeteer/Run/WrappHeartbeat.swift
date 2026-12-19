@@ -29,6 +29,9 @@ final class WrappHeartbeat {
     let socket: ControlSocket
     private var lastAnswer = Date()
     private var lastAsked = Date.distantPast
+    /// What the last answer said of the launch's progress: how long it had
+    /// gone without a sign, and when that was said (`WrappInfo.quiet`).
+    private var lastQuiet: (seconds: TimeInterval, at: Date)?
 
     init(socket: ControlSocket) {
         self.socket = socket
@@ -39,7 +42,10 @@ final class WrappHeartbeat {
     func isFrozen() -> Bool {
         if Date().timeIntervalSince(lastAsked) >= Self.interval {
             lastAsked = Date()
-            if socket.request(.info, timeout: Self.askTimeout) != nil { lastAnswer = Date() }
+            if let reply = socket.request(.info, timeout: Self.askTimeout) {
+                lastAnswer = Date()
+                lastQuiet = WrappInfo(reply)?.quiet.map { ($0, Date()) }
+            }
         }
         let quiet = Date().timeIntervalSince(lastAnswer)
         if quiet >= Self.frozenAfter {
@@ -47,6 +53,13 @@ final class WrappHeartbeat {
             return true
         }
         return false
+    }
+
+    /// How long the wrapp's launch has gone without a sign of progress, as
+    /// of the last answer (`isFrozen` asks), counting the time since it was
+    /// given: nil while it isn't loading the game, or hasn't said.
+    var secondsWithoutProgress: TimeInterval? {
+        lastQuiet.map { $0.seconds + Date().timeIntervalSince($0.at) }
     }
 
     /// Whether the wrapp is frozen, asking until it answers or has gone

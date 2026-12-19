@@ -1285,7 +1285,10 @@ macOS 26 doesn't leave the surface undersized.
 The wrapp answers for its own window the same way, on
 `$SECOND_CHANCE_PUPPET_DIR/wrapp.sock` (`WrappTemplate/PuppetServer.swift`):
 `info` replies `ok open=0|1 warning=0|1` for the info window and its save
-warning, and `confirm` clicks **I Understand** where `InfoWindowView` reports
+warning, with `quiet=<s>` while the game loads: how long the launch has gone
+without a sign of progress, as the loading window judges it
+([wrapp-launch.md](wrapp-launch.md)), which WrappPuppeteer's wait for the game
+goes by. And `confirm` clicks **I Understand** where `InfoWindowView` reports
 drawing it — `ok clicked` — or, if the warning is still up two seconds later,
 does what the button does — `ok pressed`. (SwiftUI's accessibility tree,
 which WrappPuppeteer used from outside, doesn't expose the button when read

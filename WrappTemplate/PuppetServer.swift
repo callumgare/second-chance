@@ -12,7 +12,7 @@
 //
 //  One request per connection, one line each way:
 //
-//    info      -> ok open=0|1 warning=0|1
+//    info      -> ok open=0|1 warning=0|1 [quiet=<seconds without progress, while loading>]
 //    confirm   -> ok clicked | ok pressed   (I Understand, on the save warning)
 
 import AppKit
@@ -88,7 +88,9 @@ nonisolated enum PuppetServer {
         onMain {
             let open = globalInfoWindow?.window?.isVisible == true
             let warning = open && globalInfoWindow?.isShowingWarning == true
-            return "ok open=\(open ? 1 : 0) warning=\(warning ? 1 : 0)"
+            // While the game loads: seconds since its last sign of progress.
+            let quiet = globalInfoWindow?.secondsWithoutProgress.map { " quiet=\(Int($0))" } ?? ""
+            return "ok open=\(open ? 1 : 0) warning=\(warning ? 1 : 0)\(quiet)"
         }
     }
 

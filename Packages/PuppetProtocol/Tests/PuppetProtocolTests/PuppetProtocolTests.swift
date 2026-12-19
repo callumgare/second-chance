@@ -128,6 +128,8 @@ struct PuppetReplyTests {
     func info() {
         #expect(WrappInfo(PuppetReply("ok open=1 warning=0")) == WrappInfo(PuppetReply("ok warning=0 open=1")))
         #expect(WrappInfo(PuppetReply("ok open=1 warning=0"))?.open == true)
+        #expect(WrappInfo(PuppetReply("ok open=1 warning=0"))?.quiet == nil)
+        #expect(WrappInfo(PuppetReply("ok open=1 warning=0 quiet=42"))?.quiet == 42)
         #expect(WrappInfo(PuppetReply("error")) == nil)
     }
 }
