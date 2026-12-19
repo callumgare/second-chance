@@ -1,8 +1,9 @@
 import Foundation
 
 /// The big-fish module's launch clock (docs/big-fish.md#the-launch-clock):
-/// the proxy `shfolder.dll` the manager stage lays in slows the clock Big
-/// Fish's client library reads while a game starts, so its game service still
+/// the proxy `shfolder.dll` the manager stage lays in holds back the clock
+/// Big Fish's client library reads while the game's DRM runs, so its game
+/// service still
 /// takes the Armadillo launcher's answer when Rosetta and a busy Mac make the
 /// launcher slower than the ~60 s the service waits for it. The proxy acts
 /// only in processes whose environment names the game's program, as it

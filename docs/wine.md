@@ -587,7 +587,7 @@ AppKit's takes the title bar off).
 
 | Fault | Affects | Fixed in | What we do |
 | ----- | ------- | -------- | ---------- |
-| [WMI deadlock](#wmi-deadlock) | 9.3 to 10.4 | 10.5 (11.0 stable) | None needed on 11.x; a Big Fish trial is still started again in a fresh session if its DRM ends without the game |
+| [WMI deadlock](#wmi-deadlock) | 9.3 to 10.4 | 10.5 (11.0 stable) | None needed on 11.x |
 | [Big Fish's programs crash](#big-fishs-programs-crash-on-wine-11) | WineHQ's 11.21 under Rosetta | Our 11.22 builds | Big Fish runs on our 11.23 build |
 | [Iji crashes at start](#iji-crashes-on-wine-11) | 11.6 onwards (WineHQ's) | Our 11.x builds | Iji runs on our 11.23 build |
 | [DirectMusic's slow stop](#directmusics-slow-stop) | 10.0 | 11.2 | Iji runs on 11.x |
@@ -702,10 +702,10 @@ err:sync:RtlpWaitForCriticalSection section … "…/dlls/wbemprox/builtin.c: ta
 after which the DRM's launcher and `gmActivator` exit without starting the
 game, leaving the Game Manager waiting. A bought game's launch, which has no
 `gmActivator`, hasn't been seen to hit it. Pressing Play Now again in the
-same session didn't help, so a trial's wrapp ends the session and starts it
-again in a fresh one ([big-fish.md](big-fish.md#testing)). Big Fish now runs
-on 11.22, which has the fix; the restart is kept for any other stall of the
-DRM's.
+same session didn't help; until 2026-12 a trial's wrapp ended the session
+and started it again in a fresh one. Big Fish now runs on 11.22, which has
+the fix, and the restart is gone: a trial whose DRM ends without the game
+is a failure to find the cause of ([big-fish.md](big-fish.md#testing)).
 
 ### Big Fish's programs crash on Wine 11
 

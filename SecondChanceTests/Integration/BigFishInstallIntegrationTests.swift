@@ -42,10 +42,8 @@ struct BigFishOwnedInstallIntegrationTests {
         // One owned game at a time (IntegrationStages.bigFish): every build
         // signs in to the one account and out again. Other sources' games,
         // and the trials, build alongside.
-        try await BigFishMacLock.shared.withLock(for: "\(game.id) (big-fish)") {
-            try await IntegrationStages.bigFish.withLock {
-                try await buildAndLaunch(game)
-            }
+        try await IntegrationStages.bigFish.withLock {
+            try await buildAndLaunch(game)
         }
     }
 
@@ -111,13 +109,10 @@ struct BigFishTrialInstallIntegrationTests {
     static var selectedGames: [GameInfo] { TestGameFilter.selectedGames.filter(\.isOnBigFish) }
 
     /// Trials build side by side, as other sources' games do: each has a
-    /// prefix and a Game Manager of its own, and none signs in. Not beside
-    /// another account's on the same Mac, though (`BigFishMacLock`).
+    /// prefix and a Game Manager of its own, and none signs in.
     @Test("Each game's Big Fish free trial builds and launches", arguments: selectedGames)
     func game(_ game: GameInfo) async throws {
-        try await BigFishMacLock.shared.withLock(for: "\(game.id) (big-fish-trial)") {
-            try await buildAndLaunch(game)
-        }
+        try await buildAndLaunch(game)
     }
 
     private func buildAndLaunch(_ game: GameInfo) async throws {

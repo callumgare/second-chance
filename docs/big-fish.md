@@ -273,34 +273,31 @@ since the download's size isn't known beforehand:
   wrapp records `BigFishTrial` and the English edition's SKU. On Wine 10, about one
   launch in five deadlocked in Big Fish's DRM's WMI queries
   ([wine.md](wine.md#wmi-deadlock)), which then ended without starting the
-  game, and 11.22 has the fix; still, once the DRM (`gmActivator.exe` and the game's launcher) has run
-  and been gone for 20 s, the trial's wrapp ends the Wine session, starts
-  the Game Manager again and presses Play Now, up to twice
-  (`BigFishRuntime.whileWaitingForGame`). Pressing it again in the same
-  session never helped. Each start uses up one of the trial's launches,
-  which stop working after three or four.
+  game, and 11.22 has the fix. Once the DRM (`gmActivator.exe` and the
+  game's launcher) has run and been gone for 20 s without the game, the
+  trial's wrapp says the launch failed (`BigFishRuntime.whileWaitingForGame`)
+  rather than waiting on the Game Manager, which stays open. It doesn't
+  start it again: until 2026-12 it did, up to twice, which hid failures
+  whose cause was still to find. Each start uses up one of the trial's
+  launches, which stop working after three or four.
 
-**Only one account on a Mac runs Big Fish at a time** (`BigFishMacLock`).
-Armadillo's child processes (gmActivator's and the game's launcher's)
-decrypt themselves in place: a loop `xor`s or `add`s each byte of the next
-layer on the image page it runs from, and each layer does the same to the
-one after it. Under Rosetta every write to a page being run makes the code
-be translated again, about 0.1 ms per byte on an M-series Mac, the same
-with or without Wine, so this runs perhaps a thousand times slower than
-natively: one core busy in the child, its parent idle, waiting on debug
-events. On a quiet Mac an activation reaches the game in 20 to 55 s
-(newer games' in about 20 s); when the launcher answers after the game
-service has stopped waiting, about 60 s
-([the launch clock](#the-launch-clock)), the game is never started, the
-Game Manager logs `HandleError <SKU> 802` in
-`BigFishCache/GameManager/log/bfglog.txt`, and the wrapp says the DRM ended
-without starting the game, 85 s or more in. Another activation at the same
-time, in the same account or another one on the Mac, makes that far more
-likely, and on some days every activation on a Mac runs over, overlap or
-not. It's Rosetta's cost, not Wine's, so the test process with a Big Fish game
-in hand holds a lock in `/tmp`, which every account shares, so another
-slot's Big Fish games wait for it while their other games carry on. A test
-process already launches its games one at a time.
+**Armadillo is slow under Rosetta.** Its child processes (gmActivator's and
+the game's launcher's) decrypt themselves in place: a loop `xor`s or `add`s
+each byte of the next layer on the image page it runs from, and each layer
+does the same to the one after it. Under Rosetta every write to a page being
+run makes the code be translated again, about 0.1 ms per byte on an M-series
+Mac, the same with or without Wine, so this runs perhaps a thousand times
+slower than natively: one core busy in the child, its parent idle, waiting
+on debug events. On a quiet Mac an activation reaches the game in 20 to
+55 s (newer games' in about 20 s), and a busy Mac, or several activations at
+once in one account or several, makes it far longer. Big Fish's game service
+gives up on an answer that comes after about 60 s, logging `HandleError
+<SKU> 802` in `BigFishCache/GameManager/log/bfglog.txt`, and never starts
+the game, so the launch clock holds its clock back while the DRM runs
+([the launch clock](#the-launch-clock)). Until 2026-12 the tests also let
+only one account on a Mac run Big Fish at a time (`BigFishMacLock`), which
+the clock made unneeded: games are run on busy Macs, and the tests run them
+as they'd be run.
 
 Both download the Game Manager's installer once, before the first build
 (`IntegrationStages.bigFishInstaller`), so builds side by side don't each
@@ -324,7 +321,7 @@ token starting the game and an identical one 61 s after it doing nothing,
 the launcher's work and its answer the same in both. A launch that fails
 like that fails from the time alone, the licence answered.
 
-So the big-fish module slows that clock while the launch is under way, as
+So the big-fish module holds that clock back while the DRM is at work, as
 compensation for a Mac slower at this than the PCs it was written for. Its
 `manager` stage puts a small DLL beside the Game Manager,
 `C:/Program Files (x86)/bfgclient/shfolder.dll`, a proxy for Windows'
@@ -335,25 +332,30 @@ compensation for a Mac slower at this than the PCs it was written for. Its
 the module's asset). When it is loaded, and only when
 `SECOND_CHANCE_LAUNCH_CLOCK_GAME` names the game's `.exe`, it points
 `bfgcommon.dll`'s imports of `GetTickCount`, `QueryPerformanceCounter` and
-`timeGetTime` at clocks that run at a quarter of the real rate
-(`SECOND_CHANCE_LAUNCH_CLOCK_RATE`, above 0 and at most 1), so the service's
-60 s becomes 240 s of real time. Once a process of that name is running, or
-after 15 minutes, its clocks jump to real time and stay there, so nothing
-measured after the game starts, such as a trial's minutes, runs slow. No
-other module, program or clock is touched, and Big Fish's files are left as
-they are: an unlicensed launch fails just as before.
+`timeGetTime` at a clock of its own, and its `SetTimer` and `timeSetEvent`
+for timers of 5 s or more at timers counted on that clock: besides its
+60 s, the service gives up on a launch after 300 s with a window timer,
+which a launcher starved of CPU on a busy Mac was seen to outlast (741 s).
+Shorter timers, used for polling, keep real time. The clock keeps real time, except
+while a program the process started is still running, other than Big Fish's
+own `bfg` programs and the game: the game's launcher in the game service,
+`gmActivator.exe` in the Game Manager. Then it creeps, at a fiftieth of real
+time (`SECOND_CHANCE_LAUNCH_CLOCK_RATE`, from 0 to 1), so the service waits
+as long as the DRM is working, however slow the Mac, and a DRM that ends
+without answering is timed out as quickly as before. Once a process of the
+game's name is running, or after 30 minutes, the clock jumps to real time
+and stays there, so nothing measured after the game starts, such as a
+trial's minutes, runs slow. No other module, program or clock is touched,
+and Big Fish's files are left as they are: an unlicensed launch fails just
+as before.
 
 The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
 session and the Game Manager's environment sets it for a trial
 (`BigFishLaunchClock`); `SECOND_CHANCE_LAUNCH_CLOCK=0` (`--debug
 no-launch-clock` on `sc wrapp run`) leaves it unset, so
 the clock runs at its real rate. The proxy logs to the wrapp's log as
-`[launch-clock]`, with how far ahead the clock jumped when the game started.
-
-The clock doesn't make up for a launcher that gets almost no CPU: on a Mac
-whose cores are all taken by other logins' work at normal priority, the
-launcher of a background login can be held to a few percent of a core and
-run past even 240 s.
+`[launch-clock]`: when the DRM started and ended, and how far ahead the
+clock jumped when the game started.
 
 ## Armadillo under Rosetta
 
