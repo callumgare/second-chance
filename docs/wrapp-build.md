@@ -363,6 +363,16 @@ nothing recognises is. Cancelling the build answers it with nothing. Only the
 open panels, the Rosetta question before a build starts, and replacing an app
 that's already there stay as panels and alerts.
 
+Each question has a `kind` and each button an `id`, fixed words that stay
+the same whatever language the text is in (`BuildQuestion.Kind`,
+`Action.ID`: `unrecognised-disc`, `choose-another`). Callers test the
+button's `id` rather than its index or role, and log nothing of their own
+about the answer: the view model logs every question, at notice, when it's
+shown and how it went (the button's id, or `cancelled`, `withdrawn` or
+`replaced`), with the time it took and the choice picked, and keeps the
+latest as a failure report tag
+([failure-reports.md](failure-reports.md#the-builds-questions)).
+
 The `environment` dictionary is a constructor parameter defaulting to
 `ProcessInfo.processInfo.environment` — which is what makes the table above a
 seam rather than a hard dependency on the real process environment.

@@ -61,24 +61,36 @@ nonisolated public enum ProgramSampleReport {
     /// Whether a sample can be sent in this run.
     @MainActor public static var canSend: Bool { FailureReporter.isEnabled }
 
+    /// What came of offering a sample, in fixed words (the `last_question`
+    /// tag's last part).
+    public enum Offer: String, CaseIterable, Sendable {
+        /// Reports can't be sent in this run, so nothing was shown.
+        case unavailable
+        /// The person saw what would go, and chose not to send it.
+        case declined
+        case sent
+        /// They chose to send it, and it couldn't be.
+        case failed
+    }
+
     /// Show what a sample of `program` would send, and send it if the person
-    /// says so, with what they wrote about it. True once it has been sent.
+    /// says so, with what they wrote about it.
     @MainActor
-    public static func offer(_ program: UnrecognisedProgram) async -> Bool {
-        guard canSend else { return false }
+    public static func offer(_ program: UnrecognisedProgram) async -> Offer {
+        guard canSend else { return .unavailable }
         let tags = tags(of: program)
         // The preview's staged folder is what's zipped, so what goes is
         // what was seen.
         guard let answer = await ReportPreviewWindow.askToSend(making: { await preview(program, tags: tags) }) else {
             logger.notice("Unrecognised \(program.source): the person chose not to send a sample")
-            return false
+            return .declined
         }
-        guard let staged = answer.preview.directory?.appendingPathComponent(folderName, isDirectory: true) else { return false }
+        guard let staged = answer.preview.directory?.appendingPathComponent(folderName, isDirectory: true) else { return .failed }
         let outcome = await send(staged: staged, tags: tags)
         answer.preview.removeFiles()
-        guard case .sent(let eventID, _) = outcome else { return false }
+        guard case .sent(let eventID, _) = outcome else { return .failed }
         FailureReporter.sendComment(answer.note, email: nil, about: eventID)
-        return true
+        return .sent
     }
 
     /// The sample put together, redacted, in a folder of its own, as it

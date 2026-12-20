@@ -85,6 +85,7 @@ What each report contains:
 | In the zip, for a crash: macOS's crash report (the `.ips`) | | ✓ |
 | In the zip, for a failure: screenshots of the process's own windows (a build's as it failed) | | ✓ |
 | `startup_files` (tag): whether the game's start-up files are there and whole (`ok`, `missing`, `unreadable`) | ✓ | ✓ |
+| `last_question` (tag): the latest question a build asked and how it went, below | ✓ | ✓ |
 | In the zip, a wrapp's: the game's start-up files listed (path, size, date, SHA-256, whether whole) | | ✓ |
 | In the zip, for a start that failed before the game drew: those files themselves, up to 1 MB | | ✓ |
 | A comment and an email address, if the person adds them | ✓ | ✓ |
@@ -153,6 +154,27 @@ when it crashed.
 Grouping is `[process, what, kind, stage]`. The game is a tag rather than part
 of the fingerprint, so one Wine problem across many games is one Sentry issue,
 and that issue can still be filtered by game.
+
+### The build's questions
+
+`last_question` is the latest question a build in this run asked and how it
+went, in fixed words, `<kind>:<outcome>` (`WrappBuildViewModel.noteQuestion`,
+`FailureReporter.setLastQuestion`): the question's `BuildQuestion.Kind`
+(`unrecognised-disc`, `disc-2`, `steam-game`, …) and the id of the button it
+was answered with (`choose-another`, `cancel`, `send-info`, …), or `asked`
+while it's shown, `cancelled` when the build was cancelled meanwhile,
+`withdrawn` when something else answered it (disc 2 going in), `replaced`
+when another took its place. Sending installer info adds what came of it:
+`unrecognised-disc:send-info:previewed` as the preview opens, then
+`declined`, `sent` or `failed` (`ProgramSampleReport.Offer`), or
+`unavailable` when reports can't be sent. It's set on the scope, so every
+report after it carries it, a basic one included, and it isn't cleared
+between builds: choosing another disc or cancelling starts the next build,
+whose report then says what was done about the last one's question. The
+log has the same, with the time each answer took and the choice picked.
+Titles are never sent: they're translated, and can name a game or a file.
+`setLastQuestion` refuses anything but lowercase letters, digits, hyphens
+and colons.
 
 ### The game's start-up files
 
@@ -594,7 +616,10 @@ and the tags `source`, `report_kind: sample` and the near miss's
 (`near_miss`, `near_bundle`, `near_series`, or `tied`); the note goes as
 Sentry feedback on it. It's sent at any report level, Off included: the
 person asked for it, having seen exactly what goes. A run that can't report
-at all (a Debug or headless build) doesn't offer it.
+at all (a Debug or headless build) doesn't offer it. What came of the offer
+(`ProgramSampleReport.Offer`) is the end of the `last_question` tag
+([above](#the-builds-questions)), so a report after it says whether the
+preview was turned down even when no sample came.
 
 A process on its way out waits for reports under way: `FailureReporter.wait`
 in the wrapp's exit and quit paths and in the app's `finishTerminating`. A

@@ -241,6 +241,27 @@ nonisolated public enum FailureReporter {
         }
     }
 
+    /// The latest question a build asked and how it went, as the
+    /// `last_question` tag every report after it carries, basic ones
+    /// included: `unrecognised-disc:choose-another`. Fixed words only
+    /// (`isFixedWords`): anything else is logged and left out, as a basic
+    /// report carries no text that could hold a name or a path.
+    public static func setLastQuestion(_ tag: String) {
+        guard isFixedWords(tag) else {
+            logger.error("Not fixed words, so not tagged as the last question: \(tag)")
+            return
+        }
+        guard isEnabled else { return }
+        SentrySDK.configureScope { $0.setTag(value: tag, key: "last_question") }
+    }
+
+    /// Whether `tag` is made of fixed words: lowercase letters, digits,
+    /// hyphens and colons, and no more than Sentry keeps of a tag's value.
+    public static func isFixedWords(_ tag: String) -> Bool {
+        !tag.isEmpty && tag.count <= 200
+            && tag.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == ":" }
+    }
+
     // MARK: Report
 
     /// Report a failure at the detail the setting asks for. Nothing is sent

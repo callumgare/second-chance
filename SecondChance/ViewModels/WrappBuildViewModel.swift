@@ -95,6 +95,37 @@ class WrappBuildViewModel {
     /// game to get from a store, what to do about a disc it doesn't
     /// recognise, putting in disc 2, and the rest (`WrappBuildInput`).
     struct BuildQuestion {
+        /// Which question it is, in fixed words that stay the same whatever
+        /// language its text is in: what the log and the `last_question`
+        /// report tag name it by.
+        enum Kind: String, CaseIterable {
+            case steamGame = "steam-game"
+            case steamLaunchMode = "steam-launch-mode"
+            case disc2 = "disc-2"
+            case macROM = "mac-rom"
+            case downloadGame = "download-game"
+            case reinstall
+            case confirmDownload = "confirm-download"
+            case steamInUse = "steam-in-use"
+            case bigFishGame = "big-fish-game"
+            case notSaved = "not-saved"
+            case patchFailed = "patch-failed"
+            case unrecognisedDisc = "unrecognised-disc"
+            case unrecognisedDownload = "unrecognised-download"
+            case noInstaller = "no-installer"
+            case gameProgram = "game-program"
+        }
+        /// How a question went other than by one of its buttons.
+        enum Outcome: String, CaseIterable {
+            /// It's being asked.
+            case asked
+            /// The build was cancelled while it was asked.
+            case cancelled
+            /// Something else answered it (disc 2 going in).
+            case withdrawn
+            /// Another question took its place.
+            case replaced
+        }
         /// One of a list to pick from.
         struct Choice {
             let title: String
@@ -103,6 +134,26 @@ class WrappBuildViewModel {
         }
         /// A button along the bottom.
         struct Action {
+            /// Which button it is, in fixed words, as `Kind` is.
+            enum ID: String, CaseIterable {
+                case cancel
+                case `continue`
+                case ejectDisc1 = "eject-disc-1"
+                case chooseDisc2 = "choose-disc-2"
+                case findROM = "find-rom-online"
+                case chooseROM = "choose-rom"
+                case installAgain = "install-again"
+                case download
+                case tryAgain = "try-again"
+                case quitOtherGame = "quit-other-game"
+                case startOver = "start-over"
+                case chooseWhereToSave = "choose-where-to-save"
+                case stopInstalling = "stop-installing"
+                case continueWithout = "continue-without"
+                case sendInfo = "send-info"
+                case chooseAnother = "choose-another"
+                case tryIt = "try-it"
+            }
             enum Role {
                 /// The way on: takes Return, and a double-clicked choice.
                 case primary
@@ -115,6 +166,7 @@ class WrappBuildViewModel {
                 /// on the page puts first, taking Return.
                 case invitation
             }
+            let id: ID
             let title: String
             var role: Role = .other
         }
@@ -127,6 +179,7 @@ class WrappBuildViewModel {
             let title: String
             let detail: String
         }
+        let kind: Kind
         let title: String
         let detail: String
         /// What the list of choices is, for VoiceOver: "Games".
@@ -156,6 +209,11 @@ class WrappBuildViewModel {
     /// Set only by `ask`, and by `UIStateCatalog` to picture it.
     var question: BuildQuestion?
     @ObservationIgnored private var questionAnswered: CheckedContinuation<BuildAnswer?, Never>?
+    /// When the question being asked was shown, to log how long it took.
+    @ObservationIgnored private var questionShown: ContinuousClock.Instant?
+    /// The latest question asked and how it went, as the `last_question`
+    /// report tag has it: `unrecognised-disc:choose-another`.
+    @ObservationIgnored private(set) var lastQuestion: String?
 
     /// The failed build's report, for the error screen.
     let failureReport = FailureReportModel()
@@ -424,9 +482,12 @@ class WrappBuildViewModel {
     /// (`withdrawQuestion`) or the build cancelled.
     func ask(_ question: BuildQuestion) async -> BuildAnswer? {
         await withCheckedContinuation { continuation in
-            questionAnswered?.resume(returning: nil)
+            settleQuestion(nil, as: BuildQuestion.Outcome.replaced.rawValue)
             questionAnswered = continuation
             self.question = question
+            questionShown = .now
+            logger.notice("Asking \(question.kind.rawValue): \"\(question.title)\"")
+            noteQuestion(question.kind, BuildQuestion.Outcome.asked.rawValue)
             if question.comesToFront {
                 // The store's window, active as they signed in, would stay in
                 // front of the question otherwise. The plain activate() is
@@ -439,16 +500,52 @@ class WrappBuildViewModel {
         }
     }
 
+    /// Answer the question with one of its buttons; nil when the build was
+    /// cancelled.
     func answerQuestion(_ answer: BuildAnswer?) {
-        question = nil
-        questionAnswered?.resume(returning: answer)
-        questionAnswered = nil
+        let action = answer.flatMap { answer in question?.actions.indices.contains(answer.action) == true ? answer.action : nil }
+        settleQuestion(answer, as: action.flatMap { question?.actions[$0].id.rawValue } ?? BuildQuestion.Outcome.cancelled.rawValue)
     }
 
     /// Take the question away unanswered, as something else has answered
     /// it (disc 2 went in).
     func withdrawQuestion() {
-        answerQuestion(nil)
+        settleQuestion(nil, as: BuildQuestion.Outcome.withdrawn.rawValue)
+    }
+
+    /// Note what came of a question after its answer, in fixed words: what
+    /// sending a description of a disc came to (`unrecognised-disc:send-info:sent`).
+    func noteQuestionFollowUp(_ kind: BuildQuestion.Kind, _ action: BuildQuestion.Action.ID, _ outcome: String) {
+        logger.notice("\(kind.rawValue): \(action.rawValue) \(outcome)")
+        noteQuestion(kind, "\(action.rawValue):\(outcome)")
+    }
+
+    /// The question asked is done with, `outcome` saying how: log it, with
+    /// the time it took and the choice picked, and give the build its answer.
+    private func settleQuestion(_ answer: BuildAnswer?, as outcome: String) {
+        let continuation = questionAnswered
+        questionAnswered = nil
+        defer {
+            question = nil
+            questionShown = nil
+            continuation?.resume(returning: answer)
+        }
+        // A question pictured by `UIStateCatalog` is no one's to log.
+        guard let question, continuation != nil else { return }
+        let seconds = questionShown.map { (ContinuousClock.now - $0) / .seconds(1) } ?? 0
+        var line = "\(question.kind.rawValue): \(outcome) after \(String(format: "%.1f", seconds)) s"
+        if let choice = answer?.choice, question.choices.indices.contains(choice) {
+            line += ", with \"\(question.choices[choice].title)\" chosen"
+        }
+        logger.notice("\(line)")
+        noteQuestion(question.kind, outcome)
+    }
+
+    /// Keep the latest question and how it went, for failure reports.
+    private func noteQuestion(_ kind: BuildQuestion.Kind, _ outcome: String) {
+        let tag = "\(kind.rawValue):\(outcome)"
+        lastQuestion = tag
+        FailureReporter.setLastQuestion(tag)
     }
 
     /// Drive any builder: build → completed, or route the failure. The bus

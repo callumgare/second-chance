@@ -83,8 +83,8 @@ class WrappBuildInput {
 
     /// Cancel and Continue, for a question with a list to pick from.
     static var cancelOrContinue: [Question.Action] {
-        [.init(title: String(localized: "Cancel"), role: .cancel),
-         .init(title: String(localized: "Continue"), role: .primary)]
+        [.init(id: .cancel, title: String(localized: "Cancel"), role: .cancel),
+         .init(id: .continue, title: String(localized: "Continue"), role: .primary)]
     }
 
     /// Ask `question` in the main window, and wait for the answer: nil when
@@ -92,7 +92,7 @@ class WrappBuildInput {
     @MainActor
     private func ask(_ question: Question) async -> WrappBuildViewModel.BuildAnswer? {
         guard let viewModel else {
-            logger.warning("No window to ask \"\(question.title)\" in: taken as cancelled")
+            logger.warning("No window to ask \(question.kind.rawValue) in: taken as cancelled")
             return nil
         }
         return await viewModel.ask(question)
@@ -177,6 +177,7 @@ class WrappBuildInput {
     /// Which game to get from Steam, of the `games` the account owns.
     static func steamGameQuestion(_ games: [GameInfo]) -> Question {
         Question(
+            kind: .steamGame,
             title: String(localized: "Which game do you want from Steam?"),
             detail: String(localized: "These are the Nancy Drew games your Steam account owns. Second Chance installs the one you pick through Steam."),
             choicesLabel: String(localized: "Games"),
@@ -189,6 +190,7 @@ class WrappBuildInput {
     /// How a DRM-free Steam game should start: `.direct`, then `.steam`.
     static func launchModeQuestion(for game: GameInfo) -> Question {
         Question(
+            kind: .steamLaunchMode,
             title: String(localized: "How should \(game.title) start?"),
             detail: String(localized: "Either way it's the same game. They differ in how quickly it starts and where your saves are kept."),
             choicesLabel: String(localized: "Ways to start the game"),
@@ -205,12 +207,13 @@ class WrappBuildInput {
     /// Put in disc 2, with which of its buttons ejects disc 1 (offered once
     /// that has failed) and which chooses disc 2 in an open panel.
     static func disc2Question(for gameInfo: GameInfo, ejectFailed: Bool) -> (Question, eject: Int?, choose: Int) {
-        var actions: [Question.Action] = [.init(title: String(localized: "Cancel"), role: .cancel)]
+        var actions: [Question.Action] = [.init(id: .cancel, title: String(localized: "Cancel"), role: .cancel)]
         let eject = ejectFailed ? actions.count : nil
-        if ejectFailed { actions.append(.init(title: String(localized: "Eject Disc 1"))) }
+        if ejectFailed { actions.append(.init(id: .ejectDisc1, title: String(localized: "Eject Disc 1"))) }
         let choose = actions.count
-        actions.append(.init(title: String(localized: "Choose Disc 2…"), role: .primary))
+        actions.append(.init(id: .chooseDisc2, title: String(localized: "Choose Disc 2…"), role: .primary))
         let question = Question(
+            kind: .disc2,
             title: String(localized: "Now put in disc 2"),
             detail: ejectFailed
                 ? String(localized: """
@@ -355,10 +358,11 @@ class WrappBuildInput {
                 """)
         for _ in 0..<20 {
             let question = Question(
+                kind: .macROM,
                 title: String(localized: "This Game Needs a Mac's ROM"), detail: detail,
-                actions: [.init(title: String(localized: "Cancel"), role: .cancel),
-                          .init(title: String(localized: "Find One at the Internet Archive")),
-                          .init(title: String(localized: "Choose the ROM File…"), role: .primary)])
+                actions: [.init(id: .cancel, title: String(localized: "Cancel"), role: .cancel),
+                          .init(id: .findROM, title: String(localized: "Find One at the Internet Archive")),
+                          .init(id: .chooseROM, title: String(localized: "Choose the ROM File…"), role: .primary)])
             guard let answer = await ask(question), answer.action != 0 else { throw WrappBuildError.userCancelled }
             if answer.action == 1 {
                 if let page = URL(string: Self.macROMPage) { NSWorkspace.shared.open(page) }
@@ -424,6 +428,7 @@ class WrappBuildInput {
         guard !editions.isEmpty else { throw WrappBuildError.internalError("No shipped bundle has a download edition") }
 
         let question = Question(
+            kind: .downloadGame,
             title: String(localized: "Which game do you want?"),
             detail: String(localized: "These games are free: their makers give them away. Second Chance downloads the one you pick."),
             choicesLabel: String(localized: "Games"),
@@ -456,10 +461,11 @@ class WrappBuildInput {
         case .download: String(localized: "There's nothing new for it. You can install the game again from the start, by downloading it again.")
         }
         let question = Question(
+            kind: .reinstall,
             title: String(localized: "The app for \(game.title) is already up to date"),
             detail: detail,
-            actions: [.init(title: String(localized: "Cancel"), role: .cancel),
-                      .init(title: String(localized: "Install Again"), role: .primary)])
+            actions: [.init(id: .cancel, title: String(localized: "Cancel"), role: .cancel),
+                      .init(id: .installAgain, title: String(localized: "Install Again"), role: .primary)])
         guard await ask(question)?.action == 1 else {
             // Nothing has changed yet: back to the welcome screen.
             throw cancelledBeforeStart()
@@ -472,9 +478,10 @@ class WrappBuildInput {
     func confirmDownload(_ notice: DownloadNotice) async throws {
         if isHeadlessRun { return }
         let question = Question(
+            kind: .confirmDownload,
             title: notice.title, detail: notice.body,
-            actions: [.init(title: String(localized: "Cancel"), role: .cancel),
-                      .init(title: String(localized: "Download"), role: .primary)],
+            actions: [.init(id: .cancel, title: String(localized: "Cancel"), role: .cancel),
+                      .init(id: .download, title: String(localized: "Download"), role: .primary)],
             step: .source)
         guard await ask(question)?.action == 1 else {
             // Nothing has been downloaded yet: back to the welcome screen.
@@ -525,12 +532,23 @@ class WrappBuildInput {
         if isHeadlessRun { return nil }
         let prompt = holder.prompt(blocked: String(localized: "The game you're adding can't be installed until it quits."))
         let question = Question(
+            kind: .steamInUse,
             title: prompt.title, detail: prompt.detail,
             actions: prompt.buttons.map {
-                .init(title: $0.title, role: $0.destructive ? .destructive : $0.choice == .tryAgain ? .primary : $0.choice == .cancel ? .cancel : .other)
+                .init(id: Self.actionID(of: $0.choice), title: $0.title,
+                      role: $0.destructive ? .destructive : $0.choice == .tryAgain ? .primary : $0.choice == .cancel ? .cancel : .other)
             })
         guard let answer = await ask(question) else { return .cancel }
         return prompt.buttons[answer.action].choice
+    }
+
+    /// The fixed words for one of the Steam question's buttons.
+    static func actionID(of choice: SteamLockHolder.Choice) -> Question.Action.ID {
+        switch choice {
+        case .tryAgain: .tryAgain
+        case .cancel: .cancel
+        case .quitHolder: .quitOtherGame
+        }
     }
 
     /// Whether the person has asked, from the progress screen's notice that
@@ -580,6 +598,7 @@ class WrappBuildInput {
     func chooseBigFishGame(from owned: [BigFishGameChoice]) async throws -> BigFishGameChoice {
         if isHeadlessRun { throw WrappBuildError.missingRequiredParameter("BIG_FISH_GAME_SLUG") }
         let question = Question(
+            kind: .bigFishGame,
             title: String(localized: "Which game do you want from Big Fish Games?"),
             detail: String(localized: """
                 These are the Nancy Drew games your Big Fish Games account has. \
@@ -658,10 +677,11 @@ class WrappBuildInput {
     @MainActor
     private func askChooseAgainOrStartOver(_ gameInfo: GameInfo) async -> Bool {
         let question = Question(
+            kind: .notSaved,
             title: String(localized: "\(gameInfo.title) is installed, but not saved yet"),
             detail: String(localized: "Choose where to save the game's app to keep it. Starting over throws away the game that was just installed."),
-            actions: [.init(title: String(localized: "Start Over"), role: .destructive),
-                      .init(title: String(localized: "Choose Where to Save…"), role: .primary)])
+            actions: [.init(id: .startOver, title: String(localized: "Start Over"), role: .destructive),
+                      .init(id: .chooseWhereToSave, title: String(localized: "Choose Where to Save…"), role: .primary)])
         return await ask(question)?.action == 1
     }
 
@@ -737,6 +757,7 @@ class WrappBuildInput {
         if isHeadlessRun { return true }
 
         let question = Question(
+            kind: .patchFailed,
             title: String(localized: "A fix for the game couldn't be added"),
             detail: String(localized: """
                 Her Interactive made a fix for this game, "\(patch.title)", and Second Chance couldn't add it. \
@@ -744,8 +765,8 @@ class WrappBuildInput {
 
                 \(patch.fixes)
                 """),
-            actions: [.init(title: String(localized: "Stop Installing"), role: .cancel),
-                      .init(title: String(localized: "Continue Without It"), role: .primary)])
+            actions: [.init(id: .stopInstalling, title: String(localized: "Stop Installing"), role: .cancel),
+                      .init(id: .continueWithout, title: String(localized: "Continue Without It"), role: .primary)])
         return await ask(question)?.action == 1
     }
 
@@ -769,18 +790,20 @@ class WrappBuildInput {
         while true {
             let question = Self.unrecognisedQuestion(source, canSend: !sent && ProgramSampleReport.canSend, sent: sent)
             let answer = await ask(question)?.action
-            switch answer.map({ question.actions[$0].role }) {
-            case .primary:
-                logger.notice("Unrecognised \(source.rawValue): choosing another")
+            switch answer.map({ question.actions[$0].id }) {
+            case .chooseAnother:
                 return
-            case .invitation:
-                logger.notice("Unrecognised \(source.rawValue): showing what a description of it would send")
-                sent = await ProgramSampleReport.offer(UnrecognisedProgram(
+            case .sendInfo:
+                // Noted before the preview opens, so a report while it's
+                // open says it was being looked at.
+                viewModel?.noteQuestionFollowUp(question.kind, .sendInfo, "previewed")
+                let offer = await ProgramSampleReport.offer(UnrecognisedProgram(
                     root: root, source: source.rawValue, signals: detected?.signals ?? [],
                     nearMiss: detected?.nearMiss, tags: detected?.tags ?? [:],
                     nearTitle: Self.nearTitle(detected?.tags["near_bundle"]), image: image))
+                viewModel?.noteQuestionFollowUp(question.kind, .sendInfo, offer.rawValue)
+                sent = offer == .sent
             default:
-                logger.notice("Unrecognised \(source.rawValue): cancelled")
                 throw cancelledBeforeStart()
             }
         }
@@ -814,7 +837,7 @@ class WrappBuildInput {
         var actions: [Question.Action] = []
         var invitation: Question.Invitation?
         if canSend {
-            actions.append(.init(title: String(localized: "Send Installer Info…"), role: .invitation))
+            actions.append(.init(id: .sendInfo, title: String(localized: "Send Installer Info…"), role: .invitation))
             invitation = Question.Invitation(
                 symbol: "paperplane",
                 title: disc ? String(localized: "Help get this disc working")
@@ -826,10 +849,12 @@ class WrappBuildInput {
                     You'll be shown exactly what info is sent before it's sent.
                     """))
         }
-        actions.append(.init(title: String(localized: "Cancel"), role: .cancel))
-        actions.append(.init(title: disc ? String(localized: "Choose Another Disc…") : String(localized: "Choose Another Download…"),
+        actions.append(.init(id: .cancel, title: String(localized: "Cancel"), role: .cancel))
+        actions.append(.init(id: .chooseAnother,
+                             title: disc ? String(localized: "Choose Another Disc…") : String(localized: "Choose Another Download…"),
                              role: .primary))
         var question = Question(
+            kind: disc ? .unrecognisedDisc : .unrecognisedDownload,
             title: disc ? String(localized: "Second Chance doesn't recognise this disc")
                         : String(localized: "Second Chance doesn't recognise this download"),
             detail: detail, actions: actions)
@@ -859,6 +884,7 @@ class WrappBuildInput {
 
         // With several, which to try is picked from a list.
         let question = Question(
+            kind: .noInstaller,
             title: String(localized: "Second Chance couldn't find this disc's installer"),
             detail: String(localized: """
                 It may be a disc Second Chance doesn't know, such as a special edition or one in another language. \
@@ -866,20 +892,18 @@ class WrappBuildInput {
                 """),
             choicesLabel: String(localized: "Which program should it try?"),
             choices: programs.count > 1 ? programs.map { .init(title: $0) } : [],
-            actions: [.init(title: String(localized: "Choose Another Disc…")),
-                      .init(title: String(localized: "Cancel"), role: .cancel),
-                      .init(title: String(localized: "Try It"), role: .primary)])
+            actions: [.init(id: .chooseAnother, title: String(localized: "Choose Another Disc…")),
+                      .init(id: .cancel, title: String(localized: "Cancel"), role: .cancel),
+                      .init(id: .tryIt, title: String(localized: "Try It"), role: .primary)])
         let answer = await ask(question)
-        switch answer?.action {
-        case 2:
+        switch answer.map({ question.actions[$0.action].id }) {
+        case .tryIt:
             let program = answer?.choice.map { programs[$0] } ?? first
             logger.notice("No installer recognised: trying \(program)")
             return .tryProgram(program)
-        case 0:
-            logger.notice("No installer recognised: choosing another disc")
+        case .chooseAnother:
             return .chooseAnother
         default:
-            logger.notice("No installer recognised: cancelled")
             throw cancelledBeforeStart()
         }
     }
@@ -897,18 +921,16 @@ class WrappBuildInput {
         }
 
         let question = Question(
+            kind: .gameProgram,
             title: String(localized: "Which program starts the game?"),
             detail: String(localized: "The game installed several programs, and Second Chance can't tell which one is the game. The likeliest is chosen for you."),
             choicesLabel: String(localized: "Programs"),
             choices: programs.map { .init(title: $0) },
             actions: Self.cancelOrContinue)
         guard let answer = await ask(question), answer.action == 1, let index = answer.choice else {
-            logger.notice("Choosing the game's program: cancelled")
             throw WrappBuildError.userCancelled
         }
-        let chosen = programs[index]
-        logger.notice("Chosen as the game's program: \(chosen)")
-        return chosen
+        return programs[index]
     }
 
     /// Make sure this Mac can run Wine before the build asks for anything:
