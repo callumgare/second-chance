@@ -206,27 +206,43 @@ struct SecondChanceApp: App {
         // is safe. A raw signal() handler must not touch LogStore — the mutex
         // is not async-signal-safe and would deadlock if the signal lands on a
         // thread already holding the store's lock.
+        // A stopped `sc` stops reading the output it pipes from us before
+        // its SIGINT is handled here, and the log's next line to stderr
+        // would then kill the app with SIGPIPE before it had cleaned up.
+        // Ignored, the write fails with EPIPE, which LogStore drops.
+        // (`Process` gives the programs it starts SIGPIPE's default back.)
+        signal(SIGPIPE, SIG_IGN)
+
         let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
-        sigintSource.setEventHandler {
-            logger.critical("🛑 Received interrupt signal, cleaning up...")
-            WrappBuildHelper.shared.cleanupTemporaryWrapps()
-            LogStore.shared.flush()
-            exit(130)
-        }
+        sigintSource.setEventHandler { Self.stop(after: "interrupt signal", exitCode: 130) }
         sigintSource.resume()
         signal(SIGINT, SIG_IGN)
         signalSources.append(sigintSource)
 
         let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        sigtermSource.setEventHandler {
-            logger.critical("🛑 Received termination signal, cleaning up...")
-            WrappBuildHelper.shared.cleanupTemporaryWrapps()
-            LogStore.shared.flush()
-            exit(143)
-        }
+        sigtermSource.setEventHandler { Self.stop(after: "termination signal", exitCode: 143) }
         sigtermSource.resume()
         signal(SIGTERM, SIG_IGN)
         signalSources.append(sigtermSource)
+    }
+
+    /// Whether a signal has started the app's exit, so the SIGTERM sc sends
+    /// 3 s after a SIGINT doesn't start a second.
+    private static var stopping = false
+
+    /// Exit for a signal: kill the Wine a build is running before deleting
+    /// the temporary wrapp it runs from, or its server and services stay
+    /// running with nothing left to end them.
+    private static func stop(after signalName: String, exitCode: Int32) {
+        guard !stopping else { return }
+        stopping = true
+        logger.critical("🛑 Received \(signalName), cleaning up...")
+        Task { @MainActor in
+            await WrappBuildHelper.killWineInTemporaryWrapps()
+            WrappBuildHelper.shared.cleanupTemporaryWrapps()
+            LogStore.shared.flush()
+            exit(exitCode)
+        }
     }
 
     var body: some Scene {

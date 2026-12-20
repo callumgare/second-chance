@@ -313,6 +313,13 @@ The division that keeps this from re-tangling:
   `applicationShouldTerminate`): each running session is asked to stop and
   forced only if it won't (`shutDown(gracePeriod: 1)`, since an installer
   partway through won't finish by itself), after any Steam is stopped.
+  A SIGINT or SIGTERM (Ctrl-C in `sc`, which sends SIGKILL 3 s after each)
+  can't wait for that: it kills each running session at once
+  (`killWineInTemporaryWrapps`, `wine.server.kill()`) before the temporary
+  wrapps are deleted, so their wineserver and services don't outlive
+  them. The app ignores SIGPIPE so that it
+  lives to do this: a stopped `sc` closes the pipe it reads the app's
+  output from first, and the next log line would otherwise kill the app.
 - **The helper never calls a builder.** One direction only.
 - **Source-specific work stays out of the helper.** Disk layout and CD-ROM
   mounting live in `DiskWrappBuilder` because no other source has disks.

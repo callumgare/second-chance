@@ -852,6 +852,24 @@ class WrappBuildHelper {
         }
     }
 
+    /// For a stop that can't wait, a SIGINT or SIGTERM (sc follows one with
+    /// SIGKILL 3 s later): kill Wine in every temporary wrapp at once, as
+    /// `endWineInTemporaryWrapps` would too slowly, so its server and
+    /// services don't outlive the folder they run from.
+    static func killWineInTemporaryWrapps() async {
+        let wrapps = tracking.withLock { Array($0.wrapps) }.flatMap(trees(in:))
+        await withTaskGroup(of: Void.self) { group in
+            for wrapp in wrapps {
+                group.addTask {
+                    let server = Wine(wrapp: wrapp).server
+                    guard await server.isRunning else { return }
+                    logger.notice("Killing Wine in \(wrapp.lastPathComponent) before exiting")
+                    await server.kill()
+                }
+            }
+        }
+    }
+
     func cleanupTemporaryWrapps() {
         let wrapps = Self.tracking.withLock { tracking in
             defer { tracking.wrapps.removeAll() }
