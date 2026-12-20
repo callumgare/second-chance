@@ -117,7 +117,8 @@ nonisolated public enum FailureReporter {
             options.sendDefaultPii = false
 
             // Failures and crashes, nothing else: no sessions, no tracing,
-            // no automatic breadcrumbs or network capture.
+            // no automatic breadcrumbs or network capture. The only
+            // breadcrumbs are the trail's (`addToTrail`), fixed words.
             options.enableCrashHandler = true
             options.enableUncaughtNSExceptionReporting = true
             options.enableAutoSessionTracking = false
@@ -133,7 +134,7 @@ nonisolated public enum FailureReporter {
             options.enableSwizzling = false
             options.sendClientReports = false
             options.attachStacktrace = false
-            options.maxBreadcrumbs = 0
+            options.maxBreadcrumbs = trailLength
             // ReportBundle keeps its zip well under this.
             options.maxAttachmentSize = 20 * 1024 * 1024
 
@@ -252,6 +253,29 @@ nonisolated public enum FailureReporter {
         }
     }
 
+    /// How many steps of the trail a report carries, the newest: a build
+    /// adds about ten, so this reaches a few builds back.
+    static let trailLength: UInt = 50
+
+    /// Add a step to the run's trail, which every report after it carries,
+    /// basic ones included, as Sentry breadcrumbs with their times: what
+    /// happened in this run, in order, in fixed words and nothing else, so a
+    /// basic report says what led up to it without any text of the
+    /// person's. `category` says what the step is about (`build`,
+    /// `question`, `report`), `step` what happened (`started:disk`,
+    /// `unrecognised-disc:choose-another`). Anything but fixed words
+    /// (`isFixedWords`) is logged and left out.
+    public static func addToTrail(_ category: String, _ step: String) {
+        guard isFixedWords(category), isFixedWords(step) else {
+            logger.error("Not fixed words, so not added to the trail: \(category) \(step)")
+            return
+        }
+        guard isEnabled else { return }
+        let crumb = Breadcrumb(level: .info, category: category)
+        crumb.message = step
+        SentrySDK.addBreadcrumb(crumb)
+    }
+
     /// The latest question a build asked and how it went, as the
     /// `last_question` tag every report after it carries, basic ones
     /// included: `unrecognised-disc:choose-another`. Fixed words only
@@ -266,11 +290,16 @@ nonisolated public enum FailureReporter {
         SentrySDK.configureScope { $0.setTag(value: tag, key: "last_question") }
     }
 
-    /// Whether `tag` is made of fixed words: lowercase letters, digits,
-    /// hyphens and colons, and no more than Sentry keeps of a tag's value.
-    public static func isFixedWords(_ tag: String) -> Bool {
-        !tag.isEmpty && tag.count <= 200
-            && tag.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == ":" }
+    /// Whether `text` is made of fixed words: letters, digits, hyphens,
+    /// dots and colons, no more than Sentry keeps of a tag's value. No
+    /// spaces, so never a sentence, and no slashes, so never a path:
+    /// identifiers, as `unrecognised-disc:choose-another` or an error's
+    /// `WrappBuildError.installIncomplete`.
+    public static func isFixedWords(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 200 && text.unicodeScalars.allSatisfy {
+            ("a"..."z").contains($0) || ("A"..."Z").contains($0) || ("0"..."9").contains($0)
+                || $0 == "-" || $0 == ":" || $0 == "."
+        }
     }
 
     // MARK: Report
@@ -387,6 +416,8 @@ nonisolated public enum FailureReporter {
             if let attachment { scope.addAttachment(attachment) }
         }
         logger.notice("Sent a \(detail.rawValue) failure report: \(id.sentryIdString)")
+        // A later report's trail then points to this one.
+        addToTrail("report", "\(detail.rawValue):\(id.sentryIdString)")
         return .sent(eventID: id.sentryIdString, detail: detail)
     }
 
@@ -718,10 +749,13 @@ nonisolated public enum FailureReporter {
             image.codeFile = image.codeFile.map { redactor.redact($0) }
         }
 
+        // Only the trail's steps, whatever the SDK might add of its own.
+        event.breadcrumbs = event.breadcrumbs?.filter {
+            ReportScrubber.isTrailStep(category: $0.category, message: $0.message, hasData: !($0.data ?? [:]).isEmpty)
+        }
         switch detail {
         case .basic:
             event.extra = nil
-            event.breadcrumbs = nil
         case .detailed:
             event.extra = event.extra.map { redactor.redact(value: $0) as? [String: Any] ?? [:] }
             for crumb in event.breadcrumbs ?? [] {

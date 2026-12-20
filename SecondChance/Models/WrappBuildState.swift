@@ -94,6 +94,21 @@ nonisolated enum WrappBuildState: Equatable {
         return text
     }
 
+    /// The stage's name in the failure reports' trail, in fixed words; nil
+    /// for a state that isn't a stage of a build (its end is added apart,
+    /// with how it ended).
+    var trailStep: String? {
+        switch self {
+        case .detectingGame: "detecting-game"
+        case .settingUpWrapp: "setting-up"
+        case .copyingInstaller: "copying-installer"
+        case .installingGame: "installing"
+        case .configuringWrapp: "configuring"
+        case .savingApp: "saving"
+        case .idle, .selectingWrappSource, .selectingSource, .completed, .error: nil
+        }
+    }
+
     var progress: Double? {
         switch self {
         case .idle, .selectingWrappSource, .selectingSource:

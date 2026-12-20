@@ -333,7 +333,11 @@ above:
   asking first when the setting says to or on the first failure
   (`CrashReportPrompt`). That needed no UI before the SDK starts, and the same
   path attaches the crashed launch's log to a detailed report.
-- **Detailed reports carry no breadcrumbs.** The zipped log covers it.
+- **Detailed reports carry no breadcrumbs.** The zipped log covers it. *(Post-implementation, 2026-12-20, Claude at Callum's request:
+  every report, basic ones included, now carries a trail of the run's
+  steps as breadcrumbs, in fixed words only, so a basic report says what
+  led up to it — docs/failure-reports.md#the-trail. Automatic breadcrumbs
+  stay off.)*
 - **The org and project slugs live in `.sentryclirc`**, and the DSN in
   `FailureReporter.releaseDSN`. Both are left for whoever creates the Sentry
   project to fill in. *(Post-implementation, 2026-10-21, Claude at Callum's

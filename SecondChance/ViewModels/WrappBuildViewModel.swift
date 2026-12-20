@@ -26,6 +26,10 @@ class WrappBuildViewModel {
     var currentState: WrappBuildState = .idle {
         didSet {
             if let step = InstallerStep(currentState) { lastStep = step }
+            // Each stage once, not each second's elapsed time.
+            if let stage = currentState.trailStep, stage != oldValue.trailStep {
+                FailureReporter.addToTrail("build", stage)
+            }
             onStateChangeForTesting?(currentState)
         }
     }
@@ -546,6 +550,7 @@ class WrappBuildViewModel {
         let tag = "\(kind.rawValue):\(outcome)"
         lastQuestion = tag
         FailureReporter.setLastQuestion(tag)
+        FailureReporter.addToTrail("question", tag)
     }
 
     /// Drive any builder: build → completed, or route the failure. The bus
@@ -560,6 +565,7 @@ class WrappBuildViewModel {
         // say it was built from.
         selectedWrappSource = source
         instructions = nil
+        FailureReporter.addToTrail("build", "started:\(source.rawValue)")
         // Its own task, so that Cancel can cancel just the build.
         let task = Task { await self.performBuild(builder) }
         buildTask = task
@@ -597,10 +603,13 @@ class WrappBuildViewModel {
             try await input.ensureRosetta(bus: bus)
             builtWrappURL = try await builder.build(input: input)
             currentState = .completed
+            FailureReporter.addToTrail("build", "completed")
             recordBuild(outcome: SuccessReport.ok)
         } catch {
             lastBuildError = error
             failedOnChosenInstaller = chosenInstaller != nil && WrappBuildError(error).isAboutChosenInstaller
+            // Before its report, which then carries it.
+            FailureReporter.addToTrail("build", Self.trailOutcome(of: error, cancelling: isCancelling))
             if isCancelling { return }
             if !Self.isCancellation(error) {
                 let summary = FailureSummary.log(logger, what: "Building the wrapp", error: error)
@@ -637,6 +646,20 @@ class WrappBuildViewModel {
             event: .build, outcome: outcome, game: detectedGame?.id,
             source: selectedWrappSource?.rawValue, engine: detectedGame?.composition.engineTag
         ))
+    }
+
+    /// How a build that threw ended, as a step of the failure reports' trail:
+    /// `cancelled`, `cancelled-before-start` (a question or panel before
+    /// anything was built), or `failed:` and the error's type and case
+    /// (`ErrorChain.identifier`, a basic report's `kind`), anything but
+    /// fixed words in it made a hyphen.
+    nonisolated static func trailOutcome(of error: Error, cancelling: Bool) -> String {
+        if (error as? WrappBuildError) == .userCancelledBeforeStart { return "cancelled-before-start" }
+        if cancelling || isCancellation(error) { return "cancelled" }
+        let kind = String(ErrorChain.identifier(error).unicodeScalars.map { scalar in
+            FailureReporter.isFixedWords(String(scalar)) ? Character(scalar) : "-"
+        })
+        return "failed:\(kind)"
     }
 
     /// Whether `error` is the user cancelling, which needs no summary.

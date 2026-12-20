@@ -165,6 +165,14 @@ nonisolated enum ReportScrubber {
         "failure": ["kind", "stage", "what", "caused_by"],
     ]
 
+    /// Whether a breadcrumb is one of the trail's steps
+    /// (`FailureReporter.addToTrail`), which both levels keep: a category
+    /// and a step in fixed words, with nothing else.
+    static func isTrailStep(category: String, message: String?, hasData: Bool) -> Bool {
+        guard let message, !hasData else { return false }
+        return FailureReporter.isFixedWords(category) && FailureReporter.isFixedWords(message)
+    }
+
     static func contexts(_ contexts: [String: [String: Any]], detail: ReportDetail,
                          redactor: ReportRedactor) -> [String: [String: Any]] {
         var result: [String: [String: Any]] = [:]

@@ -87,6 +87,7 @@ What each report contains:
 | In the zip, for a failure: screenshots of the process's own windows (a build's as it failed) | | ✓ |
 | `startup_files` (tag): whether the game's start-up files are there and whole (`ok`, `missing`, `unreadable`) | ✓ | ✓ |
 | `last_question` (tag): the latest question a build asked and how it went, below | ✓ | ✓ |
+| The trail: what happened in the run before it, in fixed words with their times (breadcrumbs, below) | ✓ | ✓ |
 | In the zip, a wrapp's: the game's start-up files listed (path, size, date, SHA-256, whether whole) | | ✓ |
 | In the zip, for a start that failed before the game drew: those files themselves, up to 1 MB | | ✓ |
 | A comment and an email address, if the person adds them | ✓ | ✓ |
@@ -180,11 +181,41 @@ when another took its place. Sending installer info adds what came of it:
 `unavailable` when reports can't be sent. It's set on the scope, so every
 report after it carries it, a basic one included, and it isn't cleared
 between builds: choosing another disc or cancelling starts the next build,
-whose report then says what was done about the last one's question. The
-log has the same, with the time each answer took and the choice picked.
-Titles are never sent: they're translated, and can name a game or a file.
-`setLastQuestion` refuses anything but lowercase letters, digits, hyphens
-and colons.
+whose report then says what was done about the last one's question; the
+[trail](#the-trail) says which build asked it. The log has the same, with
+the time each answer took and the choice picked. Titles are never sent:
+they're translated, and can name a game or a file. `setLastQuestion`
+refuses anything but fixed words (`FailureReporter.isFixedWords`: letters,
+digits, hyphens, dots and colons, so no sentence and no path).
+
+### The trail
+
+A basic report carries no log, so on its own it can't say what led up to
+it: whether this was the person's first try or their fifth, or what they
+did about the last one. The trail says so, in fixed words. It's the run's
+newest 50 steps (`FailureReporter.trailLength`), each a category and what
+happened, with its time, carried by every report at either level as
+Sentry breadcrumbs:
+
+| Category | Steps |
+| --- | --- |
+| `build` | `started:<source>`; each stage reached, once (`detecting-game`, `setting-up`, `copying-installer`, `installing`, `configuring`, `saving`: `WrappBuildState.trailStep`); and how it ended: `completed`, `cancelled`, `cancelled-before-start`, or `failed:` and the error's type and case, as a basic report's `kind` has it (`WrappBuildViewModel.trailOutcome`) |
+| `question` | Each question shown and how it went, as [`last_question`](#the-builds-questions) has it |
+| `report` | Each report sent, `<detail>:<event id>`, so a later one points to it |
+
+A near miss's report then reads as a story:
+`build started:disk`, `build detecting-game`,
+`question unrecognised-disc:asked`, `question unrecognised-disc:choose-another`,
+`build detecting-game`, … The trail goes no further than a build's own
+steps: not which game or file (the tags say the game), no text, nothing of
+how the app is used apart from building. Steps are added with
+`FailureReporter.addToTrail`, which refuses anything but fixed words; the
+SDK's automatic breadcrumbs stay off, and the scrubber drops any breadcrumb
+that isn't a trail step (`ReportScrubber.isTrailStep`): a fixed-word
+category and step, with no data. A step something else needs adds a call to
+`addToTrail` where it happens. The trail isn't cleared between builds, so
+it reaches a few builds back; a wrapp has its own, empty until something
+there adds to it.
 
 ### The game's start-up files
 
@@ -223,7 +254,8 @@ Every event, ours or the SDK's, passes through `scrub` in `beforeSend`:
 - it clears the server name, the request and the module list;
 - it keeps only the user's random installation ID;
 - for a basic report, it cuts Sentry's contexts down to the allow-list in
-  `ReportScrubber.basicContextKeys` and drops extras and breadcrumbs;
+  `ReportScrubber.basicContextKeys` and drops extras;
+- at both levels, it keeps only the [trail](#the-trail)'s breadcrumbs;
 - it runs every remaining string through `ReportRedactor`.
 
 `ReportRedactor` first redacts the paths in the text (`PathRedactor`, in
@@ -336,8 +368,8 @@ main thread, which a wrapp on its way out may be blocking while it waits for
 the report, so `capture` gives up after 5 s and the report goes without them.
 
 The SDK runs with everything but crash and failure capture off: no sessions,
-tracing, hang tracking, MetricKit, breadcrumbs or network capture
-(`FailureReporter.start`). Nothing is sent unless something fails, or the
+tracing, hang tracking, MetricKit, automatic breadcrumbs or network capture
+(`FailureReporter.start`); the only breadcrumbs are the [trail](#the-trail)'s. Nothing is sent unless something fails, or the
 person has turned on [success reports](#success-reports).
 
 ## Where failures are reported
