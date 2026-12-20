@@ -102,6 +102,51 @@ struct DownloaderTests {
         }
     }
 
+    @Test("Each URL that failed says why in a fixed word, from its status when it gave no file")
+    func failureKinds() async throws {
+        let (downloader, cache) = try downloader([
+            "https://gone.example/x": [.init(status: 404, body: Data("<html>not found</html>".utf8))],
+            "https://broken.example/x": [.init(status: 500, body: Data())],
+            "https://archive.example/x": [.init(status: 200, body: Data("<html>gone</html>".utf8))],
+            "https://busy.example/x": [.init(status: 503, body: Data(), headers: ["Retry-After": "0"])],
+        ])
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let urls = ["gone", "broken", "archive", "busy"].compactMap { URL(string: "https://\($0).example/x") }
+        let error = try #require(await #expect(throws: DownloadError.self) {
+            _ = try await downloader.fetch(DownloadRequest(urls: urls, sha256: sha))
+        })
+        #expect(error.failures.map(\.kind) == [.http4xx, .http5xx, .hashMismatch, .http5xx])
+    }
+
+    @Test("A URL's error says whether the Mac was offline, the site unreachable or the connection untrusted", arguments: [
+        (URLError.Code.notConnectedToInternet, Download.FailureKind.offline),
+        (.dataNotAllowed, .offline),
+        (.cannotFindHost, .dns),
+        (.dnsLookupFailed, .dns),
+        (.cannotConnectToHost, .connection),
+        (.networkConnectionLost, .connection),
+        (.timedOut, .timeout),
+        (.secureConnectionFailed, .tls),
+        (.serverCertificateUntrusted, .tls),
+        (.cancelled, .cancelled),
+        (.cannotWriteToFile, .disk),
+        (.badServerResponse, .other),
+    ])
+    func errorKinds(code: URLError.Code, kind: Download.FailureKind) {
+        #expect(Download.FailureKind.of(URLError(code)) == kind)
+        // As an NSError, as URLSession's async API can throw it.
+        #expect(Download.FailureKind.of(NSError(domain: NSURLErrorDomain, code: code.rawValue)) == kind)
+    }
+
+    @Test("A file the cache couldn't take is the disk's fault, and anything else is other")
+    func otherKinds() {
+        #expect(Download.FailureKind.of(CocoaError(.fileWriteNoPermission)) == .disk)
+        #expect(Download.FailureKind.of(POSIXError(.ENOSPC)) == .disk)
+        #expect(Download.FailureKind.of(DownloadError(kind: .unavailable, description: "x")) == .other)
+        // Every word is fixed: lowercase letters, digits and hyphens.
+        #expect(Download.FailureKind.allCases.allSatisfy { $0.rawValue.allSatisfy { $0.isLowercase || $0.isNumber || $0 == "-" } })
+    }
+
     @Test("An interrupted download is resumed from where it stopped")
     func resumes() async throws {
         let half = game.count / 2

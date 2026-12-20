@@ -689,8 +689,8 @@ class WrappBuildHelper {
             return engine
         } catch let error as DownloadError {
             logger.error("[Engine] Couldn't fetch \(id): \(error.description)")
-            for failure in error.failures { logger.error("[Engine]   \(failure)") }
-            throw WrappBuildError.engineUnavailable
+            for failure in error.failures { logger.error("[Engine]   \(failure.kind.rawValue): \(failure)") }
+            throw WrappBuildError.engineUnavailable(EngineDownloadFailure(module: id, version: version, failures: error.failures))
         }
     }
 
@@ -722,7 +722,9 @@ class WrappBuildHelper {
             logger.notice("[Engine] Kept the Mac ROM: \(kept.lastPathComponent)")
         } catch let error as DownloadError {
             logger.error("[Engine] Couldn't fetch the development Mac ROM: \(error.description)")
-            throw WrappBuildError.engineUnavailable
+            for failure in error.failures { logger.error("[Engine]   \(failure.kind.rawValue): \(failure)") }
+            throw WrappBuildError.engineUnavailable(EngineDownloadFailure(download: "mac-rom", module: ModuleID.basilisk.rawValue,
+                                                                          version: nil, failures: error.failures))
         }
     }
 

@@ -15,7 +15,7 @@ import GameCatalog
 import SecondChanceKit
 import WrappBuilder
 
-enum WrappBuildError: LocalizedError, Equatable {
+enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
     case unsupportedEngine
     /// The game's bundle can't be planned, or its plan has a step this
     /// builder can't run; the detail is for the log.
@@ -89,9 +89,10 @@ enum WrappBuildError: LocalizedError, Equatable {
     /// None of the places a free game's bundle names had its file, or
     /// none answered (each is in the log and reported).
     case downloadUnavailable(title: String)
-    /// What the game runs in (Wine, ScummVM) couldn't be fetched from any
-    /// of the places its module names (each is in the log).
-    case engineUnavailable
+    /// What the game runs in (Wine, ScummVM), or the Mac ROM a Debug build
+    /// fetches, couldn't be fetched from any of the places its module names
+    /// (each is in the log; why, in fixed words, in the report).
+    case engineUnavailable(EngineDownloadFailure)
     /// A classic Mac program needs an old Mac's ROM, and there's none kept.
     case macROMNeeded
     case gameExecutableNotFound
@@ -439,5 +440,44 @@ enum WrappBuildError: LocalizedError, Equatable {
     var isIncompleteInstall: Bool {
         if case .installIncomplete = self { return true }
         return false
+    }
+}
+
+extension WrappBuildError {
+    /// What a failure report can carry about the error beyond its case.
+    nonisolated var reportTags: [String: String] {
+        switch self {
+        case .engineUnavailable(let failure): failure.reportTags
+        default: [:]
+        }
+    }
+}
+
+/// An engine's download that failed at every URL its module names, as a
+/// report can carry it: what was being fetched, and why each URL didn't
+/// give it, in fixed words (`Download.FailureKind`), never a URL or a
+/// message. Several `offline`s are the person's Mac; a `http-4xx` where
+/// others got through is a URL of ours that has gone.
+nonisolated struct EngineDownloadFailure: Equatable, Sendable {
+    /// `engine`, or `mac-rom` for the ROM a Debug build fetches.
+    let download: String
+    /// The engine's module (`wine`, `scummvm`) and the version wanted.
+    let module: String
+    let version: String?
+    /// Why each URL tried didn't give the file, in the order tried.
+    let reasons: [Download.FailureKind]
+
+    init(download: String = "engine", module: String, version: String?, failures: [Download.Failure]) {
+        self.download = download
+        self.module = module
+        self.version = version
+        reasons = failures.map(\.kind)
+    }
+
+    var reportTags: [String: String] {
+        var tags = ["download": download, "engine_module": module,
+                    "download_failures": reasons.isEmpty ? "none" : reasons.map(\.rawValue).joined(separator: " ")]
+        if let version { tags["engine_version"] = version }
+        return tags
     }
 }

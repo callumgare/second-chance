@@ -156,7 +156,7 @@ final class DownloadWrappBuilder: WrappBuildStrategy {
             _ = FailureReporter.sendWithoutAsking(FailureReport(
                 what: "Downloading a free game", kind: "url-failed",
                 game: game.id, source: WrappSource.download.rawValue, engine: game.composition.engineTag,
-                tags: ["host": failure.url.host ?? "unknown"]
+                tags: ["host": failure.url.host ?? "unknown", "reason": failure.kind.rawValue]
             ))
         }
     }

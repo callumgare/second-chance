@@ -63,7 +63,76 @@ public nonisolated struct Download: Sendable, Equatable {
     public struct Failure: Sendable, Equatable, CustomStringConvertible {
         public let url: URL
         public let reason: String
+        /// Why, in a fixed word, for a failure report, which can't carry the
+        /// URL or `reason`.
+        public let kind: FailureKind
         public var description: String { "\(url.absoluteString): \(reason)" }
+
+        public init(url: URL, reason: String, kind: FailureKind = .other) {
+            self.url = url
+            self.reason = reason
+            self.kind = kind
+        }
+    }
+
+    /// Why a URL didn't give the file, in words fixed enough for a basic
+    /// failure report: whether the Mac couldn't reach the internet at all,
+    /// couldn't find or reach the site, or reached it and got the wrong thing.
+    public enum FailureKind: String, Sendable, Equatable, CaseIterable {
+        /// The Mac isn't connected to the internet.
+        case offline
+        /// The site's name couldn't be looked up.
+        case dns
+        /// The site couldn't be connected to, or the connection dropped.
+        case connection
+        case timeout
+        /// The secure connection failed: a certificate, or something between
+        /// the Mac and the site (a filter, a captive portal) in the way.
+        case tls
+        /// The site answered with a 4xx or 5xx status, and no file.
+        case http4xx = "http-4xx"
+        case http5xx = "http-5xx"
+        /// The site answered, but not with the file the hash names.
+        case hashMismatch = "hash-mismatch"
+        case cancelled
+        /// The file couldn't be written to the cache.
+        case disk
+        case other
+
+        /// The kind of `error`, thrown while fetching one URL.
+        static func of(_ error: Error) -> FailureKind {
+            if let reason = error as? Downloader.Reason { return reason.kind }
+            if let urlError = error as? URLError { return of(urlError.code) }
+            let ns = error as NSError
+            if ns.domain == NSURLErrorDomain { return of(URLError.Code(rawValue: ns.code)) }
+            if ns.domain == NSCocoaErrorDomain || ns.domain == NSPOSIXErrorDomain { return .disk }
+            return .other
+        }
+
+        static func of(_ code: URLError.Code) -> FailureKind {
+            switch code {
+            case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive: .offline
+            case .cannotFindHost, .dnsLookupFailed: .dns
+            case .cannotConnectToHost, .networkConnectionLost, .resourceUnavailable: .connection
+            case .timedOut: .timeout
+            case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+                 .clientCertificateRequired, .appTransportSecurityRequiresSecureConnection: .tls
+            case .cancelled: .cancelled
+            case .cannotCreateFile, .cannotOpenFile, .cannotWriteToFile, .cannotMoveFile, .cannotRemoveFile: .disk
+            default: .other
+            }
+        }
+
+        /// What a status that came with the wrong file says: the site
+        /// refused, or failed, or answered with something else.
+        static func of(status: Int) -> FailureKind {
+            switch status {
+            case 400..<500: .http4xx
+            case 500..<600: .http5xx
+            default: .hashMismatch
+            }
+        }
     }
 }
 
@@ -129,7 +198,7 @@ public nonisolated final class Downloader: Sendable {
             } catch let error as CancellationError {
                 throw error
             } catch {
-                let failure = Download.Failure(url: url, reason: "\(error)")
+                let failure = Download.Failure(url: url, reason: "\(error)", kind: .of(error))
                 logger.warning("[Download] Not from \(url.absoluteString): \(failure.reason)")
                 failures.append(failure)
             }
@@ -155,7 +224,7 @@ public nonisolated final class Downloader: Sendable {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200
             if status == 429 || status == 503 {
                 busy += 1
-                guard busy <= busyRetries else { throw Reason("it stayed busy (\(status))") }
+                guard busy <= busyRetries else { throw Reason("it stayed busy (\(status))", kind: .of(status: status)) }
                 let wait = min(Self.retryAfter(response) ?? Double(5 * busy), longestWait)
                 logger.notice("[Download] \(url.host ?? "") is busy (\(status)): trying again in \(Int(wait)) s")
                 try await Task.sleep(for: .seconds(wait))
@@ -193,7 +262,8 @@ public nonisolated final class Downloader: Sendable {
             let hash = try LayerKey.hash(file: partial)
             guard hash == request.sha256 else {
                 try? files.removeItem(at: partial)
-                throw Reason("its file isn't the one wanted (sha256 \(hash.prefix(12))…, \(written) bytes)")
+                throw Reason("its file isn't the one wanted (status \(status), sha256 \(hash.prefix(12))…, \(written) bytes)",
+                             kind: .of(status: status))
             }
             let file = cache.appendingPathComponent(request.sha256)
             try? files.removeItem(at: file)
@@ -209,7 +279,11 @@ public nonisolated final class Downloader: Sendable {
 
     struct Reason: Error, CustomStringConvertible {
         let description: String
-        init(_ description: String) { self.description = description }
+        let kind: Download.FailureKind
+        init(_ description: String, kind: Download.FailureKind) {
+            self.description = description
+            self.kind = kind
+        }
     }
 }
 

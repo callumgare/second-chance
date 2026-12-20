@@ -1208,7 +1208,9 @@ otherwise. Headless, it is `INSTALLATION_SOURCE=download` with
   most), and an interrupted download resumed with `Range`. A download bigger
   than 50 MB says in its progress step that it may take a while.
 - **Each URL that didn't have it is reported** (a `Downloading a free game`
-  report tagged with the site), not only a total failure, so a dead publisher
+  report tagged with the site and, in a fixed word, why: `reason`, as
+  [failure-reports.md](failure-reports.md#levels) lists for
+  an engine's download), not only a total failure, so a dead publisher
   URL is noticed even when the archive's copy takes over. When none has it the
   build fails with `WrappBuildError.downloadUnavailable`, which says so
   plainly.

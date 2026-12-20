@@ -149,6 +149,21 @@ where the file is (`internal`, `external`, `network`, `icloud`,
 Provider such as Dropbox, or `unknown`). A basic report then tells a file
 that's still in the cloud from one hdiutil reads but rejects.
 
+An engine that couldn't be downloaded from any of the URLs its module
+names (`WrappBuildError.engineUnavailable`, which carries an
+`EngineDownloadFailure`) says what it was and why each URL failed:
+`download` (`engine`, or `mac-rom` for the ROM a Debug build fetches),
+`engine_module` (`wine`, `scummvm`, …), `engine_version`, and
+`download_failures`, one word for each URL in the order they were tried,
+space-separated: `offline` (the Mac isn't connected), `dns`, `connection`,
+`timeout`, `tls` (a certificate, or a filter or captive portal in the way),
+`http-4xx`, `http-5xx`, `hash-mismatch` (an answer that wasn't the file),
+`cancelled`, `disk` (the cache couldn't be written) or `other`
+(`Download.FailureKind`, which the downloader works out from each URL's
+error and status). So `offline offline` is the person's Mac, and `http-4xx`
+from one URL while others got through is a URL of ours that has gone. A
+free game's download reports each URL that failed the same way, in `reason`.
+
 Every event says how detailed it is in the `report_detail` tag (`basic` or
 `detailed`), so `report_detail:detailed` in Sentry's search finds the ones
 with a zip. A crash sent at the next start also has `crash:previous-run`.

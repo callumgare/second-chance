@@ -5,6 +5,7 @@ import Testing
 @testable import SecondChanceKit
 @testable import SecondChanceReporting
 @testable import WineKit
+import WrappBuilder
 
 @Suite("Report redactor")
 struct ReportRedactorTests {
@@ -339,6 +340,29 @@ struct FailureReportTests {
 
         let other = FailureReport(what: "Building the wrapp", error: WineError.noDisplay)
         #expect(other.tags.isEmpty)
+    }
+
+    @Test("An engine that couldn't be downloaded says which and why each URL failed, in fixed words")
+    func engineDownloadTags() throws {
+        let failures = [
+            Download.Failure(url: try #require(URL(string: "https://downloads.scummvm.org/x.zip")),
+                             reason: "URLError -1009 The Internet connection appears to be offline.", kind: .offline),
+            Download.Failure(url: try #require(URL(string: "https://web.archive.org/web/x.zip")),
+                             reason: "its file isn't the one wanted (status 404, …)", kind: .http4xx),
+        ]
+        let error = WrappBuildError.engineUnavailable(EngineDownloadFailure(module: "scummvm", version: "2.9.1", failures: failures))
+        let report = FailureReport(what: "Building the wrapp", error: error)
+        // The same issue as before the tags.
+        #expect(report.kind == "WrappBuildError.engineUnavailable")
+        #expect(report.tags["download"] == "engine")
+        #expect(report.tags["engine_module"] == "scummvm")
+        #expect(report.tags["engine_version"] == "2.9.1")
+        #expect(report.tags["download_failures"] == "offline http-4xx")
+        // Never a URL or a message.
+        #expect(!report.tags.values.contains { $0.contains("scummvm.org") || $0.contains("Internet") })
+
+        let rom = WrappBuildError.engineUnavailable(EngineDownloadFailure(download: "mac-rom", module: "basilisk", version: nil, failures: []))
+        #expect(rom.reportTags == ["download": "mac-rom", "engine_module": "basilisk", "download_failures": "none"])
     }
 
     @Test("An error with report tags adds them, and its step is the kind")
