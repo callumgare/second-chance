@@ -616,8 +616,37 @@ class WrappBuildHelper {
     /// The file beside a temporary wrapp naming the process building it, so
     /// a sweep for ones left behind never takes a build that's still going.
     /// Beside it, not in it, where it would break the wrapp's signature.
-    static func ownerFile(of wrapp: URL) -> URL {
+    nonisolated static func ownerFile(of wrapp: URL) -> URL {
         URL(fileURLWithPath: wrapp.path + ".owner")
+    }
+
+    /// Whether the process `ownerFile` names is still running. False when
+    /// there's no owner file to tell by.
+    nonisolated static func ownerIsRunning(_ wrapp: URL) -> Bool {
+        guard let owner = try? String(contentsOf: ownerFile(of: wrapp), encoding: .utf8),
+              let pid = pid_t(owner.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        return kill(pid, 0) == 0 || errno == EPERM
+    }
+
+    /// Kill the Wine still running in the build folders of runs that ended
+    /// without cleaning up — killed, crashed or force-quit, so nothing ended
+    /// it, and its programs (a store's client, its services) can run for
+    /// ever. Any age: only the folder waits for `sweepStaleTemporaryWrapps`.
+    /// Folders whose builder is still running, or that name none, are left.
+    nonisolated static func killWineLeftInOrphanedBuildFolders() async {
+        let tempDir = FileManager.default.temporaryDirectory
+        let folders = ((try? FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("SecondChance-build-") && $0.pathExtension != "owner" }
+            .filter { FileManager.default.fileExists(atPath: ownerFile(of: $0).path) && !ownerIsRunning($0) }
+        for folder in folders {
+            for tree in trees(in: folder) {
+                let server = Wine(wrapp: tree).server
+                let left = await Blocking.run { server.programs() }
+                guard !left.isEmpty else { continue }
+                logger.warning("Killing \(left.count) Wine programs left running in \(folder.lastPathComponent) by a run that ended without cleaning up")
+                await server.kill()
+            }
+        }
     }
 
     /// Run `block` once no build has a temporary wrapp: at once if none
@@ -813,10 +842,7 @@ class WrappBuildHelper {
                   modified < cutoff else { continue }
             // A long build (Steam allows hours) barely touches the folder
             // itself: one whose builder is still running is still in use.
-            if let owner = try? String(contentsOf: Self.ownerFile(of: wrapp), encoding: .utf8),
-               let pid = pid_t(owner.trimmingCharacters(in: .whitespacesAndNewlines)), kill(pid, 0) == 0 || errno == EPERM {
-                continue
-            }
+            if Self.ownerIsRunning(wrapp) { continue }
             let size = DirectorySize.measure(wrapp)
             do {
                 try Self.removeWrappDirectory(wrapp)

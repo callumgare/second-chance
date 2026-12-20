@@ -23,6 +23,13 @@ nonisolated public struct Wine: Sendable {
     let dxmtDir: URL
     let binDir: URL
     public let prefix: URL
+    /// Where a Wine program runs when its command names no folder: the one
+    /// the prefix is in, which `WineServer.isInPrefix` counts as the
+    /// session's; nil (the parent's) if it isn't there.
+    var defaultDirectory: URL? {
+        let folder = prefix.deletingLastPathComponent()
+        return FileManager.default.fileExists(atPath: folder.path) ? folder : nil
+    }
     let frameworksDir: URL
     /// More variables for every program run through this Wine, beneath
     /// Second Chance's own: for a game a program the session started earlier

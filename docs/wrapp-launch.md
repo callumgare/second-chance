@@ -238,7 +238,8 @@ programs, waiting on it, are left running for good — so `wine.server.kill()`
 then kills every Wine program working in the prefix's folder
 (`WineServer.programs`). That's why the desktop is started in the prefix
 (`WineDesktop.command`): it once inherited the wrapp's working directory, `/`,
-and outlived a kill unseen. A launch first clears any a killed session left
+and outlived a kill unseen. Any command that names no folder now runs in the
+prefix's (`Wine.defaultDirectory`). A launch first clears any a killed session left
 behind (`clearLeftovers`), as the game monitor would otherwise take that
 session's game for its own and wait for ever for its window. Never run
 `wineserver -k9` by hand without doing the same. A launch that still finds Wine

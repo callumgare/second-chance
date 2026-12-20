@@ -147,7 +147,12 @@ struct SecondChanceApp: App {
         VolumeKinds.start()
         FailureReporter.setRunLogs(in: appLogs, prefix: "run")
         CrashMarker.install(in: appLogs, logger: logger)
-        WrappBuildHelper.shared.sweepStaleTemporaryWrapps()
+        // Wine a killed or crashed run left running goes before the folders
+        // it runs from can be swept.
+        Task {
+            await WrappBuildHelper.killWineLeftInOrphanedBuildFolders()
+            WrappBuildHelper.shared.sweepStaleTemporaryWrapps()
+        }
         LaunchHistory.record()
         // Layers unused for a month, or beyond the cache's size, go: at most
         // once a day, and never one a build is using.

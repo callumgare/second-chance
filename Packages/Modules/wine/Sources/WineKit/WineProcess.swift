@@ -185,7 +185,11 @@ nonisolated extension Wine {
         process.executableURL = executable
         process.arguments = command.processArguments
         process.environment = environment.merging(extra) { $1 }
-        process.currentDirectoryURL = command.directory
+        // One that names no folder runs in the folder the prefix is in, not
+        // the parent's: `WineServer` finds a session's programs by their
+        // folder, so one run from anywhere else outlived its kill (a build's
+        // `wine reg`, started from wherever sc was, restarted the server).
+        process.currentDirectoryURL = command.directory ?? defaultDirectory
         let wineProcess = WineProcess(process)
 
         var pipes: [Pipe] = []

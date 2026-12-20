@@ -20,7 +20,7 @@ nonisolated public struct WineCommand: Sendable, Equatable {
     let tool: Tool
     /// What follows the tool on its command line.
     let arguments: [String]
-    /// Where it runs from; the parent's working directory when nil.
+    /// Where it runs from; the folder the prefix is in when nil (`Wine.defaultDirectory`).
     let directory: URL?
 
     /// `wine <arguments>`: a builtin such as `reg` or `explorer.exe`, or a program.

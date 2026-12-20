@@ -320,6 +320,11 @@ The division that keeps this from re-tangling:
   them. The app ignores SIGPIPE so that it
   lives to do this: a stopped `sc` closes the pipe it reads the app's
   output from first, and the next log line would otherwise kill the app.
+  Nothing in the app survives a SIGKILL (a crash, a force quit, a test
+  harness stopping a run), so the next start kills the Wine still running
+  in any build folder whose builder (its `.owner` file's pid) has gone,
+  whatever its age (`killWineLeftInOrphanedBuildFolders`), before
+  `sweepStaleTemporaryWrapps` removes the folders more than 6 hours old.
 - **The helper never calls a builder.** One direction only.
 - **Source-specific work stays out of the helper.** Disk layout and CD-ROM
   mounting live in `DiskWrappBuilder` because no other source has disks.
@@ -644,7 +649,10 @@ the prefix's session (`shutDown(gracePeriod:)` escalates from waiting to
 early, untold, once only the server and Wine's services and desktop are
 left, rather than wait out their 3 s linger; `kill()` follows
 `-k9` by killing the programs working in the prefix's folder, which `-k9`,
-killing the server alone, leaves running for good). `Winetricks` installs a
+killing the server alone, leaves running for good; so a command that names
+no folder runs in the one the prefix is in, `Wine.defaultDirectory`, not
+sc's or the app's, where a build's `wine reg` once outlived a kill and
+started the server again). `Winetricks` installs a
 verb; it is the wine module's executor's (`WineExecutor`), as is the
 winetricks script, a resource of that package, so only a build runs it and
 no wrapp carries it. Winetricks gets the wine engine's `build-tools/` first
