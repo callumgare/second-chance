@@ -253,6 +253,12 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
         SteamLogs.launchStep(appID: appID, consoleLog: newLog("console_log.txt"))
     }
 
+    /// How far Steam's interface has got with starting, which it does before
+    /// it starts a game (`SteamLogs.interfaceStartup`).
+    public func interfaceStartup() -> SteamLogs.InterfaceStartup {
+        SteamLogs.interfaceStartup(webhelperLog: newLog("webhelper.txt"), webhelperJSLog: newLog("webhelper_js.txt"))
+    }
+
     /// What Steam's launch of `appID` is waiting on the player for, if
     /// anything (`SteamLogs.launchPrompt`).
     public func launchPrompt(appID: Int) -> String? {
@@ -362,7 +368,8 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
     }
 
     /// The logs whose new text this start reads.
-    private static let followedLogs = ["connection_log.txt", "steamui_login.txt", "content_log.txt", "console_log.txt", "bootstrap_log.txt"]
+    private static let followedLogs = ["connection_log.txt", "steamui_login.txt", "content_log.txt", "console_log.txt", "bootstrap_log.txt",
+                                       "webhelper.txt", "webhelper_js.txt"]
 
     /// What `name` gained since Steam started.
     private func newLog(_ name: String) -> String {

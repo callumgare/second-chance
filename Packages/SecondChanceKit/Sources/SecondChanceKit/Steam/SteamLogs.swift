@@ -221,6 +221,42 @@ nonisolated public enum SteamLogs {
         return step
     }
 
+    /// How far Steam's interface has got with starting, from its web helper's
+    /// logs. Steam starts a game only once its interface — a web page its web
+    /// helper (`steamwebhelper.exe`) loads — is running, and loading that page
+    /// takes a while: 50–67 s on an idle Mac the first time, and 87 s on a
+    /// busy one, with not a line in any log meanwhile (SECOND-CHANCE-E).
+    public struct InterfaceStartup: Equatable, Sendable {
+        /// How many start-up lines the web helper has written:
+        /// `Startup - webhelper launched`, then each page's `STARTUP` steps.
+        /// A new one is the interface getting somewhere.
+        public var steps = 0
+        /// Whether the interface's own code is running (`SteamUI:` lines in
+        /// `webhelper_js.txt`): from there Steam goes on to the launch.
+        public var ready = false
+    }
+
+    /// Where Steam's interface has got to in starting, from
+    /// `logs/webhelper.txt`, where the web helper logs each page's steps,
+    ///
+    ///     [2026-12-18 00:09:19] Startup - webhelper launched pid: 516 commandline: …
+    ///     [2026-12-18 00:09:28] SP Shared JS Context: STARTUP FirstPaint t=9.309 +1061.1ms from create
+    ///     [2026-12-18 00:10:55] SP Shared JS Context: STARTUP LoadStart t=96.781 +88532.3ms from create
+    ///
+    /// and `logs/webhelper_js.txt`, which the interface's own code writes to
+    /// once it runs (`SteamUI: INFO: Storing new config params …`). Pass
+    /// only the text Steam appended since it started: both keep earlier
+    /// sessions'.
+    static func interfaceStartup(webhelperLog: String, webhelperJSLog: String) -> InterfaceStartup {
+        var startup = InterfaceStartup()
+        for line in webhelperLog.split(whereSeparator: \.isNewline)
+        where line.contains("Startup - webhelper launched") || line.contains(": STARTUP ") {
+            startup.steps += 1
+        }
+        startup.ready = webhelperJSLog.split(whereSeparator: \.isNewline).contains { $0.contains("] SteamUI: ") }
+        return startup
+    }
+
     /// Waits Steam's launch passes through by itself, in a moment: anything
     /// else that lasts is a question for the player.
     public static let routineLaunchPrompts: Set<String> = ["ShowInterstitials", "CreatingProcess"]

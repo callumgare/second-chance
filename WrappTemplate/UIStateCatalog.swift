@@ -59,6 +59,7 @@ enum UIStateCatalog {
                 $0.onSignInToSteamAfresh = {}
             },
             window("steam-starting-game", .steamStartingGame(title: steamGame), title: steamGame),
+            window("steam-loading-interface", .steamLoadingInterface(title: steamGame), title: steamGame),
             window("error-crashed", .startingGame(title: "Stay Tuned for Danger")) {
                 $0.phase = .error(exitCode: 1, explanation: nil)
                 $0.newerRelease = newer

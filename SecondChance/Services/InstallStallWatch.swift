@@ -47,7 +47,7 @@ nonisolated struct InstallStallRule: Equatable {
     static func isProgress(_ sign: LaunchProgressSign) -> Bool {
         switch sign {
         case .cpu, .newProcess, .output: true
-        case .steamCPU, .steamLaunchStep, .steamLog: false
+        case .steamCPU, .steamLaunchStep, .steamInterfaceStep, .steamLog: false
         }
     }
 }

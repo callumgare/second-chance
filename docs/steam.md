@@ -340,13 +340,18 @@ The loading window names each step (`WrappSteam.Status`, shown as a
 while the bootstrapper updates the client (`SteamLogs.bootstrapPhase`);
 "Connecting to Steam…" once the client is signing in
 (`SteamLogs.isConnecting`) — those three from `SteamStartupWatch`
-(`Shared`), which a build's sign-in wait follows too; the sign-in prompt if it needs one; then "Steam
+(`Shared`), which a build's sign-in wait follows too; the sign-in prompt if it needs one; "Steam is
+still starting…" while Steam's interface loads, which it does before it
+starts any game (`SteamLogs.interfaceStartup`, from `webhelper.txt` and
+`webhelper_js.txt`: a minute and more the first time, with nothing logged
+meanwhile; [wrapp-launch.md](wrapp-launch.md#steams-own-steps)); then "Steam
 is starting *Title*…". Each has its own clock for the "taking longer than
 usual" note and the possible-launch-failure warning, set from launches timed
 on a loaded Mac and described in [wrapp-launch.md](wrapp-launch.md): a
 stalled update is one with no new progress line for 30 s, and Steam's own
 programs' CPU and log writing never count as progress, as Steam does both
-when idle. Waiting for the player to sign in, or to answer any other
+when idle: while its interface loads, only the interface's own start-up
+steps do. Waiting for the player to sign in, or to answer any other
 question in Steam's window, has no clock. The warning leaves the spinner up,
 since the launch may still succeed; a launch that has definitely failed
 shows the error instead.

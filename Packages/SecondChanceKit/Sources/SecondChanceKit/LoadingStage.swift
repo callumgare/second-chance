@@ -40,6 +40,11 @@ public enum LoadingStage: Equatable {
     /// Steam waiting for the player to sign in: no clock, since it's
     /// waiting on them.
     case signingInToSteam
+    /// Steam signed in and asked to start the game, but its interface still
+    /// loading, which it does before it starts anything
+    /// (`SteamLogs.interfaceStartup`): slow the first time, and minutes on a
+    /// busy Mac, with long stretches when nothing shows.
+    case steamLoadingInterface(title: String)
     /// Steam starting the game (`-applaunch`).
     case steamStartingGame(title: String)
     /// Steam's launch waiting for the player to say whether to stop the game
@@ -62,6 +67,7 @@ public enum LoadingStage: Equatable {
         case .updatingSteam(.restarting): return String(localized: "Starting the updated Steam…")
         case .updatingSteam: return String(localized: "Updating Steam…")
         case .connectingToSteam: return String(localized: "Connecting to Steam…")
+        case .steamLoadingInterface: return String(localized: "Steam is still starting…")
         case .signingInToSteam: return String(localized: "Sign in to Steam")
         case .steamStartingGame(let title): return String(localized: "Steam is starting \(title)…")
         case .steamPlayingElsewhere: return String(localized: "Your Steam account is playing on another computer")
@@ -96,6 +102,8 @@ public enum LoadingStage: Equatable {
             return String(localized: "Answer the question in Steam's window, and the game will carry on starting.")
         case .bigFishStartingGame:
             return String(localized: "Games from Big Fish take a minute or two to start.")
+        case .steamLoadingInterface(let title):
+            return String(localized: "Steam starts \(title) once it has finished starting itself. That can take a few minutes on a busy Mac.")
         case .lastSessionClosing, .startingGame, .steamStartingGame:
             return nil
         }
@@ -132,6 +140,7 @@ public enum LoadingStage: Equatable {
         case .updatingSteam: return "updatingSteam"
         case .connectingToSteam: return "connectingToSteam"
         case .signingInToSteam: return "signingInToSteam"
+        case .steamLoadingInterface: return "steamLoadingInterface"
         case .steamStartingGame: return "steamStartingGame"
         case .steamPlayingElsewhere: return "steamPlayingElsewhere"
         case .steamWaitingForPlayer: return "steamWaitingForPlayer"
@@ -142,7 +151,8 @@ public enum LoadingStage: Equatable {
     /// What a slow start or a possible failure is about.
     public var subject: String {
         switch self {
-        case .startingSteam, .updatingSteam, .connectingToSteam, .signingInToSteam, .steamPlayingElsewhere, .steamWaitingForPlayer:
+        case .startingSteam, .updatingSteam, .connectingToSteam, .signingInToSteam, .steamLoadingInterface, .steamPlayingElsewhere,
+             .steamWaitingForPlayer:
             return "Steam"
         case .startingGame, .bigFishStartingGame, .steamStartingGame, .lastSessionClosing: return "The game"
         }
@@ -196,6 +206,8 @@ public enum LoadingStage: Equatable {
         // Usually under 10 s from -applaunch to the window, but Steam's
         // ShowInterstitials step has taken 30 s by itself.
         case .steamStartingGame: return 30
+        // Its interface took 50–67 s to load on an idle Mac the first time.
+        case .steamLoadingInterface: return 90
         }
     }
 
@@ -208,7 +220,7 @@ public enum LoadingStage: Equatable {
     /// session closing.
     var slowsUnderLoad: Bool {
         switch self {
-        case .startingGame, .bigFishStartingGame, .startingSteam, .steamStartingGame: return true
+        case .startingGame, .bigFishStartingGame, .startingSteam, .steamLoadingInterface, .steamStartingGame: return true
         default: return false
         }
     }
@@ -225,6 +237,7 @@ public enum LoadingStage: Equatable {
         case .updatingSteam: return 0
         case .signingInToSteam, .steamPlayingElsewhere, .steamWaitingForPlayer: return nil
         case .steamStartingGame: return 60
+        case .steamLoadingInterface: return 150
         // It closes within seconds; past this, the window offers to stop it.
         case .lastSessionClosing: return 3
         }
@@ -244,6 +257,9 @@ public enum LoadingStage: Equatable {
         case .bigFishStartingGame: return 45
         case .startingSteam: return 45
         case .steamStartingGame: return 45
+        // The web helper writes nothing while it loads the interface's page:
+        // 50–67 s on an idle Mac, and 87 s on a busy one.
+        case .steamLoadingInterface: return 120
         // The bootstrapper logs its download four times a second: 30 s
         // without a new line is a stalled update.
         case .updatingSteam: return 30
@@ -255,15 +271,20 @@ public enum LoadingStage: Equatable {
     /// stage. An update counts only its own progress lines, each a new
     /// stage value that starts its clock again. Steam's own activity counts
     /// nowhere: its programs use the CPU and write to its logs whether it is
-    /// getting anywhere or not.
+    /// getting anywhere or not. While its interface loads, only that
+    /// interface's own start-up steps count: Wine's programs are busy with
+    /// Steam's then.
     func countsAsProgress(_ sign: LaunchProgressSign) -> Bool {
+        if case .steamLoadingInterface = self {
+            return sign == .steamInterfaceStep || sign == .steamLaunchStep
+        }
         switch sign {
-        case .steamCPU, .steamLog: return false
+        case .steamCPU, .steamLog, .steamInterfaceStep: return false
         case .cpu, .newProcess, .output, .steamLaunchStep: break
         }
         switch self {
         case .startingGame, .bigFishStartingGame, .startingSteam, .steamStartingGame: return true
-        case .updatingSteam, .connectingToSteam, .signingInToSteam, .steamPlayingElsewhere, .steamWaitingForPlayer, .lastSessionClosing:
+        case .steamLoadingInterface, .updatingSteam, .connectingToSteam, .signingInToSteam, .steamPlayingElsewhere, .steamWaitingForPlayer, .lastSessionClosing:
             return false
         }
     }
@@ -281,6 +302,9 @@ public enum LaunchProgressSign: Equatable, Sendable {
     /// Steam's launch of the game moved on to its next step
     /// (`SteamLogs.launchStep`).
     case steamLaunchStep
+    /// Steam's interface, loading before Steam starts the game, moved on to
+    /// its next start-up step (`SteamLogs.interfaceStartup`).
+    case steamInterfaceStep
     /// A Wine program started.
     case newProcess(String)
     /// Wine, Steam or the game printed a line.

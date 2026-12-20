@@ -351,6 +351,8 @@ until the game's window appears, and hands each sign to the clock:
 | `newProcess` | A Wine program started |
 | `output` | Wine, Steam or the game printed a line |
 | `steamLog` | Steam wrote to its logs |
+| `steamLaunchStep` | Steam's launch of the game moved on to its next step (`SteamLogs.launchStep`) |
+| `steamInterfaceStep` | Steam's interface, still loading, moved on to its next start-up step (`SteamLogs.interfaceStartup`) |
 
 It counts only the game's own Wine — programs working in another prefix
 are another game's, which would keep a stuck launch looking busy — and
@@ -359,8 +361,9 @@ desktop is checked for with `reg.exe`, a Wine program of its own each time,
 and `wineserver`'s CPU is mostly its work for those checks. Counted, they
 made a stuck desktop look busy. Each stage says which signs count
 (`countsAsProgress`): Steam's update counts only its own progress lines,
-and connecting to Steam only the time, since offline Steam keeps retrying —
-and logging — for ever.
+connecting to Steam only the time, since offline Steam keeps retrying —
+and logging — for ever, and Steam's interface loading only its own start-up
+steps (below).
 
 Each sample is logged at `.debug` while the window waits, as
 `[Launch] 12s: Wine CPU 0.41 cores; cpu +game.exe`, so a launch log shows
@@ -373,9 +376,27 @@ through their logs (`SteamLogs`; [steam.md](steam.md#driving-steam)):
 "Starting Steam…", then "Updating Steam…" with a progress bar while it
 updates itself (`.updatingSteam`), "Connecting to Steam…" once the client
 is trying to sign in (`.connectingToSteam`), the sign-in prompt if it needs
-one, and "Steam is starting *Title*…". An update's download is reported
+one, then "Steam is still starting…" while its interface loads, and "Steam
+is starting *Title*…" once it is up. An update's download is reported
 about four times a second, so 30 s without a new line is a stalled update,
 whatever the load.
+
+Steam starts a game only once its interface — a web page its web helper,
+`steamwebhelper.exe`, loads — is running, and it signs in well before that.
+Loading the page took 50–67 s on an idle Mac the first time Steam ran, and
+87 s on a heavily loaded one (SECOND-CHANCE-E), and in that stretch no
+log of Steam's gets a line and Wine's own programs stay idle: counted as
+Steam starting the game, it looked stuck, and the window said the launch
+may have failed while Steam was still getting there. So while the web
+helper's log (`webhelper.txt`) shows the page loading and the interface's
+own log (`webhelper_js.txt`) has no `SteamUI:` line yet, the window shows
+`.steamLoadingInterface`, slow after 90 s and possibly failed after 150 s
+and 120 s with no new start-up step (`Startup - webhelper launched`, a
+page's `STARTUP` steps), three times those on a busy Mac. Once the
+interface runs, or Steam's launch logs a step, the stage is Steam starting
+the game, with its clock started afresh. If Steam ever stops writing those
+lines, the launch just stays in that stage with its longer times until the
+game's window appears.
 
 ## The Dock
 
@@ -623,7 +644,8 @@ confirmation, to the game's window:
   minutes. A wrapp built before the Wine 10 upgrade should be rebuilt.
 
 With the numbers above, a stuck launch now says it may have failed after
-30 s (Wine game), 120 s (Steam's start) or 60 s (Steam starting the game),
+30 s (Wine game), 120 s (Steam's start), 150 s (Steam's interface loading,
+[above](#steams-own-steps)) or 60 s (Steam starting the game),
 or 180 s for a game Big Fish's launcher starts (`bigFishStartingGame`, slow
 to say so after 120 s: its copy protection runs first, and White Wolf's
 window took 77–90 s on an idle Mac; [big-fish.md](big-fish.md)),

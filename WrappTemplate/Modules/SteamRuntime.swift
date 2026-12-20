@@ -203,6 +203,12 @@ final class SteamRuntime: GameStarting {
     /// another computer; any other wait that lasts, apart from the routine
     /// ones Steam passes through by itself, is taken as a question too.
     /// Reads Steam's log every couple of seconds.
+    ///
+    /// Before any of that, Steam loads its interface, and starts the game
+    /// only once it runs: a minute and more the first time, minutes on a busy
+    /// Mac. Until it's up, the window says Steam is still starting
+    /// (`.steamLoadingInterface`), with a clock of its own that each of the
+    /// interface's start-up steps counts on (SECOND-CHANCE-E).
     func whileWaitingForGame(_ launch: LaunchContext) -> (() -> Void)? {
         let infoWindow = launch.infoWindow
         guard let steam = steam.withLock({ $0 }), let appID = config.steamGameId.flatMap({ Int($0) }) else { return nil }
@@ -211,10 +217,33 @@ final class SteamRuntime: GameStarting {
         var seen: (prompt: String, since: Date)?
         var asking: String?
         var step: String?
+        var interface: (since: Date, steps: Int)?
+        var interfaceReady = false
         return { [logger] in
             guard Date().timeIntervalSince(lastCheck) >= 2 else { return }
             lastCheck = Date()
-            if let now = steam.client.launchStep(appID: appID), now != step {
+            let launchStep = steam.client.launchStep(appID: appID)
+            if !interfaceReady {
+                let startup = steam.client.interfaceStartup()
+                if startup.ready || launchStep != nil {
+                    interfaceReady = true
+                    if let interface {
+                        logger.notice("[Steam] Steam's interface is up after \(Int(Date().timeIntervalSince(interface.since)))s more: it starts the game now")
+                        infoWindow?.setStage(.steamStartingGame(title: title))
+                    }
+                } else if var loading = interface {
+                    if startup.steps > loading.steps {
+                        loading.steps = startup.steps
+                        interface = loading
+                        infoWindow?.noteProgress(.steamInterfaceStep)
+                    }
+                } else {
+                    logger.notice("[Steam] Steam's interface is still loading (\(startup.steps) start-up steps so far); it starts the game once it's up")
+                    interface = (Date(), startup.steps)
+                    infoWindow?.setStage(.steamLoadingInterface(title: title))
+                }
+            }
+            if let now = launchStep, now != step {
                 logger.debug("[Steam] Launch step: \(now)")
                 step = now
                 infoWindow?.noteProgress(.steamLaunchStep)

@@ -115,6 +115,7 @@ nonisolated public final class LaunchActivityMonitor: @unchecked Sendable {
             case .cpu: return "cpu"
             case .steamCPU: return "steam-cpu"
             case .steamLaunchStep: return "steam-step"
+            case .steamInterfaceStep: return "steam-ui-step"
             case .newProcess(let name): return "+\(name)"
             case .output: return "output"
             case .steamLog: return "steam-log"

@@ -485,6 +485,9 @@
     "Steam is starting %@…" : {
 
     },
+    "Steam is still starting…" : {
+
+    },
     "Steam is taking longer than usual to sign in" : {
 
     },
@@ -495,6 +498,9 @@
 
     },
     "Steam seems to be stuck signing in" : {
+
+    },
+    "Steam starts %@ once it has finished starting itself. That can take a few minutes on a busy Mac." : {
 
     },
     "Step" : {

@@ -130,6 +130,35 @@ struct SteamLogsTests {
         #expect(SteamLogs.launchStep(appID: 1, consoleLog: lines.joined(separator: "\n")) == nil)
     }
 
+    @Test("Steam's interface counts each start-up step, and is up once its own code logs")
+    func interfaceStartup() {
+        // A real start on a busy Mac (SECOND-CHANCE-E), webhelper.txt: the
+        // interface's page took 87 s to begin loading, with no line between.
+        let webhelper = [
+            #"[2026-12-18 00:09:19] Client version: no bootstrapper found"#,
+            #"[2026-12-18 00:09:19] Startup - webhelper launched pid: 516 commandline: "C:\Program Files (x86)\Steam\bin\cef\cef.win64\steamwebhelper.exe" -nocrashdialog"#,
+            #"[2026-12-18 00:09:19] Starting message loop"#,
+            #"[2026-12-18 00:09:27] CreateBrowser 1712638538 type:12 flags:16777216  (-2147483648, -2147483648) 0x0 "#,
+            #"[2026-12-18 00:09:27] SP Shared JS Context: STARTUP BrowserCreated t=8.248 +0.0ms from create"#,
+            #"[2026-12-18 00:09:28] SP Shared JS Context: STARTUP FirstPaint t=9.309 +1061.1ms from create"#,
+            #"[2026-12-18 00:09:32] Browser - launching child process with: "C:\Program Files (x86)\Steam\bin\cef\cef.win64\steamwebhelper.exe" --type=utility"#,
+            #"[2026-12-18 00:10:55] SP Shared JS Context: STARTUP LoadStart t=96.781 +88532.3ms from create"#,
+            #"[2026-12-18 00:10:57] SP Shared JS Context-'SharedJSCo': STARTUP LoadEnd t=98.619 +90370.5ms from create"#,
+        ]
+        let steps = (0...webhelper.count).map {
+            SteamLogs.interfaceStartup(webhelperLog: webhelper.prefix($0).joined(separator: "\n"), webhelperJSLog: "").steps
+        }
+        #expect(steps == [0, 0, 1, 1, 1, 2, 3, 3, 4, 5])
+
+        // webhelper_js.txt: its header comes before the interface runs.
+        let header = "\n\n[2026-12-18 00:10:57] Client version: no bootstrapper found\n"
+        #expect(!SteamLogs.interfaceStartup(webhelperLog: "", webhelperJSLog: header).ready)
+        let running = header + #"[2026-12-18 00:10:57] SteamUI: INFO: Storing new config params ?LOCAL_HOSTNAME=<computer>&LANGUAGE=english"#
+        let startup = SteamLogs.interfaceStartup(webhelperLog: webhelper.joined(separator: "\r\n"), webhelperJSLog: running)
+        #expect(startup.ready)
+        #expect(startup.steps == 5)
+    }
+
     @Test("Another app's launch prompt isn't this one's")
     func launchPromptOtherApp() {
         #expect(SteamLogs.launchPrompt(appID: 1, consoleLog: """

@@ -13,6 +13,7 @@ struct LoadingStageTests {
         .startingGame(title: "Danger by Design"),
         .bigFishStartingGame(title: "The White Wolf of Icicle Creek"),
         .startingSteam,
+        .steamLoadingInterface(title: "Curse of Blackmoor Manor"),
         .steamStartingGame(title: "Curse of Blackmoor Manor"),
     ]
 
@@ -76,7 +77,7 @@ struct LoadingClockTests {
         var time: TimeInterval = 0
         while time < failure * 4 {
             time += quiet / 2
-            clock.note(.cpu, at: at(time))
+            clock.note(stage.countsAsProgress(.cpu) ? .cpu : .steamInterfaceStep, at: at(time))
             #expect(!clock.mayHaveFailed(at: at(time)))
         }
         // Then it stops.
@@ -102,6 +103,36 @@ struct LoadingClockTests {
         #expect(!clock.mayHaveFailed(at: at(29)))
         #expect(clock.mayHaveFailed(at: at(30)))
         #expect(!clock.isSlow(at: at(600)))
+    }
+
+    @Test("Steam's interface loading counts only its own start-up steps, and outlasts its silent stretch")
+    func steamInterface() {
+        let stage = LoadingStage.steamLoadingInterface(title: "Curse of Blackmoor Manor")
+        #expect(stage.message == "Steam is still starting…")
+        #expect(stage.detail?.contains("Curse of Blackmoor Manor") == true)
+        #expect(stage.subject == "Steam")
+        // Steam busy, or Wine busy with Steam's programs, says nothing.
+        for sign in [LaunchProgressSign.cpu, .steamCPU, .steamLog, .output, .newProcess("steamwebhelper.exe")] {
+            #expect(!stage.countsAsProgress(sign))
+        }
+        #expect(stage.countsAsProgress(.steamInterfaceStep))
+        // Only this stage counts the interface's steps.
+        #expect(!LoadingStage.steamStartingGame(title: "x").countsAsProgress(.steamInterfaceStep))
+        #expect(!LoadingStage.startingGame(title: "x").countsAsProgress(.steamInterfaceStep))
+
+        // SECOND-CHANCE-E, from Steam being asked to launch (0 s): the web
+        // helper's first page painted at 3 s, then nothing until it began
+        // loading at 90 s. Not a failure, though the Mac wasn't flagged busy.
+        var clock = LoadingClock(stage: stage, started: start)
+        clock.note(.steamInterfaceStep, at: at(3))
+        clock.note(.steamCPU, at: at(60))
+        clock.note(.steamLog, at: at(80))
+        #expect(clock.isSlow(at: at(90)))
+        #expect(!clock.mayHaveFailed(at: at(90)))
+        clock.note(.steamInterfaceStep, at: at(90))
+        #expect(!clock.mayHaveFailed(at: at(200)))
+        // An interface that stops getting anywhere is.
+        #expect(clock.mayHaveFailed(at: at(210)))
     }
 
     @Test("Connecting to Steam goes by time alone: offline, Steam keeps trying, and logging")
