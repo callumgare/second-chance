@@ -414,7 +414,9 @@ up with a spinner, "Closing *Title*…" and that it's taking a little longer
 than usual, without taking the focus. Its
 line beneath follows how firmly the game is being ended, from
 `WineServer.shutDown`'s steps: waiting for it to finish, Steam closing (and
-saving its sign-in), asking it to stop (`wineserver -k`), and making it stop
+saving its sign-in), asking it to stop (`wineserver -k`, which first waits,
+up to 2 minutes, for any winedbg writing a crash's backtrace to the log, as a
+session ended under it loses the backtrace: `WineServer.waitForCrashReports`), and making it stop
 (`-k9`, and then each of its programs, which outlive the server). While
 the Mac is heavily loaded each step waits three times as long
 (`GameLauncher.quitPeriods`), since there Wine takes 4–5 s to end by itself

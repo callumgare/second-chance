@@ -182,7 +182,10 @@ final class BigFishRuntime: GameStarting {
             guard trial.gaveUp == nil, Date().timeIntervalSince(lastCheck) >= 2,
                   let processes = ProcessList.recent(maxAge: .seconds(2)) else { return }
             lastCheck = Date()
-            if processes.wine.contains(where: { watched.contains($0.name.lowercased()) }) {
+            // This prefix's only: another wrapp's or a build's DRM, in the
+            // same account, says nothing of this launch.
+            let server = trial.manager.wine.server
+            if processes.wine.contains(where: { watched.contains($0.name.lowercased()) && !server.isElsewhere($0.pid) }) {
                 drmRan = true
                 goneSince = nil
                 return
@@ -202,10 +205,14 @@ final class BigFishRuntime: GameStarting {
     /// its DRM has ended without starting the game.
     func abandonWaitingIf() -> ((Set<ProcessList.Entry>) -> String?)? {
         let trial = trial
+        let server = config.wine.server
         var missing = 0
         return { processes in
             if let gaveUp = trial?.gaveUp { return gaveUp }
-            let running = processes.contains { ["bfgprocess.exe", "bfggameservices.exe"].contains($0.name.lowercased()) }
+            // This prefix's: another Big Fish wrapp's service isn't this launch's.
+            let running = processes.contains {
+                ["bfgprocess.exe", "bfggameservices.exe"].contains($0.name.lowercased()) && !server.isElsewhere($0.pid)
+            }
             missing = running ? 0 : missing + 1
             return missing >= 3 ? "Big Fish's launcher has exited without starting the game" : nil
         }

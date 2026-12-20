@@ -55,6 +55,7 @@ nonisolated public struct WineServer: Sendable {
     @discardableResult
     public func stop() async -> Bool {
         guard hasWine else { return true }
+        await waitForCrashReports()
         do {
             _ = try await wine.output(of: .wineserver(["-k"]))
             return true
@@ -65,6 +66,36 @@ nonisolated public struct WineServer: Sendable {
         } catch {
             logger.warning("Couldn't stop Wine (wineserver -k): \(error.localizedDescription)")
             return false
+        }
+    }
+
+    /// The most a session's end waits for winedbg to write a crash's
+    /// backtrace: seconds on a quiet Mac, and on a busy one more than 28 s.
+    static let crashReportWait: Duration = .seconds(120)
+
+    /// Wait for any winedbg in the prefix to finish: a program that crashed
+    /// starts it (`winedbg --auto`, the session's crash handler), and it
+    /// writes the crash's backtrace and loaded modules to the log, then
+    /// ends. A session ended under it loses them: a Big Fish build whose
+    /// Game Manager crashed was ended 28 s after the crash on a busy Mac,
+    /// with nothing of the backtrace in its log.
+    func waitForCrashReports() async {
+        let server = self
+        func debuggers() async -> [ProcessList.Entry] {
+            await Blocking.run { server.programs().filter { $0.name.lowercased() == "winedbg.exe" } }
+        }
+        var running = await debuggers()
+        guard !running.isEmpty else { return }
+        let started = ContinuousClock.now
+        logger.notice("[Wine Cleanup] Waiting for winedbg to write a crash's backtrace before ending the session (pid \(running.map { String($0.pid) }.joined(separator: ", ")))")
+        while !running.isEmpty, ContinuousClock.now - started < Self.crashReportWait, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            running = await debuggers()
+        }
+        if running.isEmpty {
+            logger.notice("[Wine Cleanup] winedbg finished after \(ContinuousClock.now - started)")
+        } else {
+            logger.warning("[Wine Cleanup] winedbg was still running after \(Self.crashReportWait): ending the session anyway")
         }
     }
 

@@ -71,6 +71,9 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
     private let state = NSLock()
     private var page: DevToolsPage?
     private var desktop: WineDesktop?
+    /// The Game Manager this started: `wine` waits for it (`start.exe
+    /// /exec`), so it runs exactly as long as the Game Manager does.
+    private var client: WineProcess?
     /// The exe of the game the Game Manager will start, whose in-process
     /// helpers (native fullscreen, mode scaling) are armed through the Game
     /// Manager's environment: a game it starts gets its, as one Steam starts
@@ -125,16 +128,14 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         guard let port = DevToolsPage.freePort() else { throw BigFishError.couldNotStart("no free port") }
         let desktop = await WineDesktop.start(wine, logger: logger, outputLogger: outputLogger)
         state.withLock { self.desktop = desktop }
-        _ = try wine.start(.program(Self.windowsClient, ["--remote-debugging-port=\(port)"]),
-                           environment: environment,
-                           output: .log(outputLogger, onLine: onOutputLine))
+        let client = try wine.start(.program(Self.windowsClient, ["--remote-debugging-port=\(port)"]),
+                                    environment: environment,
+                                    output: .log(outputLogger, onLine: onOutputLine))
+        state.withLock { self.client = client }
         logger.notice("Started the Game Manager (DevTools on port \(port))")
 
         let page = DevToolsPage(port: port)
         let deadline = Date().addingTimeInterval(timeout)
-        // Until Wine has set it up the process is its loader, by another name,
-        // so it has only quit once it has been seen running.
-        var seenRunning = false
         while true {
             do {
                 if await !page.isConnected {
@@ -148,9 +149,10 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
                 await page.close()
                 throw BigFishError.couldNotStart("its window didn't load within \(Int(timeout))s")
             }
-            if isRunning() {
-                seenRunning = true
-            } else if seenRunning {
+            // One that crashes or loses its Wine session while starting
+            // would otherwise be waited for until `timeout`.
+            guard client.isRunning else {
+                await page.close()
                 throw BigFishError.exited
             }
             try await Task.sleep(for: .seconds(1))
@@ -213,7 +215,13 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         BigFishInstalledGame.find(sku: sku, in: programFiles)
     }
 
-    public func isRunning() -> Bool { ProcessList.isRunning("bfgclient.exe") }
+    /// Whether the Game Manager is running: the one this started, or else
+    /// one in this prefix (a build's or another wrapp's is another's).
+    /// Blocks while it lists processes.
+    public func isRunning() -> Bool {
+        if let client = state.withLock({ self.client }) { return client.isRunning }
+        return wine.server.programs().contains { $0.name.lowercased() == "bfgclient.exe" }
+    }
 
     /// Where it logs what it does, inside the prefix.
     static let logInPrefix = "drive_c/BigFishCache/GameManager/log/bfglog.txt"
