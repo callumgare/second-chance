@@ -224,14 +224,21 @@ final class BigFishRuntime: GameStarting {
         let trial = trial
         let server = config.wine.server
         var missing = 0
-        return { processes in
+        return { [logger] processes in
             if let gaveUp = trial?.gaveUp { return gaveUp }
             // This prefix's: another Big Fish wrapp's service isn't this launch's.
             let running = processes.contains {
                 ["bfgprocess.exe", "bfggameservices.exe"].contains($0.name.lowercased()) && !server.isElsewhere($0.pid)
             }
             missing = running ? 0 : missing + 1
-            return missing >= 3 ? "Big Fish's launcher has exited without starting the game" : nil
+            guard missing >= 3 else { return nil }
+            let reason = "Big Fish's launcher has exited without starting the game"
+            if let trial {
+                // The Game Manager's account, as for a trial whose DRM ended.
+                trial.gaveUp = reason
+                Self.logWhyNot(trial, logger: logger)
+            }
+            return reason
         }
     }
 
