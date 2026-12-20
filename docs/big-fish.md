@@ -286,7 +286,10 @@ since the download's size isn't known beforehand:
   game, and 11.22 has the fix. Once the DRM (`gmActivator.exe` and the
   game's launcher) has run and been gone for 20 s without the game, the
   trial's wrapp says the launch failed (`BigFishRuntime.whileWaitingForGame`)
-  rather than waiting on the Game Manager, which stays open. Only the
+  rather than waiting on the Game Manager, which stays open, and logs the
+  end of the Game Manager's `bfglog.txt` and the game's state and last
+  error on its page, which is all that says why: the game's service starts
+  the launcher without a line in Wine's output. Only the
   wrapp's own prefix's programs count, there and for the launcher's checks:
   in one account a build's activator, running beside a launch, kept a
   failed launch waiting 95 s rather than 20. A Game Manager that quits

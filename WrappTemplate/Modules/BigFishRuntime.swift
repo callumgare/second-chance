@@ -196,6 +196,23 @@ final class BigFishRuntime: GameStarting {
             guard Date().timeIntervalSince(since) >= Self.trialDRMGoneFor else { return }
             logger.error("[Game Launch] Big Fish's DRM ended without starting the game")
             trial.gaveUp = "Big Fish's DRM ended without starting the game"
+            Self.logWhyNot(trial, logger: logger)
+        }
+    }
+
+    /// What the Game Manager says of a trial that didn't start: the end of
+    /// its own log, and the game's state and last error on its page, for the
+    /// cause of a launch that failed with nothing of Wine's in the log.
+    private static func logWhyNot(_ trial: TrialWatch, logger: Logger) {
+        let lines = trial.manager.recentLog(lines: 30)
+        logger.error("[Game Launch] The Game Manager's log ends:\n\(lines.isEmpty ? "(empty)" : lines.joined(separator: "\n"))")
+        Task {
+            do {
+                let status = try await trial.manager.status(of: trial.sku)
+                logger.error("[Game Launch] The Game Manager's page has the game as \(status.map { String(describing: $0) } ?? "missing")")
+            } catch {
+                logger.error("[Game Launch] Couldn't read the game's state from the Game Manager's page: \(error)")
+            }
         }
     }
 

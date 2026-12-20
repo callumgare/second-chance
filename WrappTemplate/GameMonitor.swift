@@ -129,9 +129,43 @@ class GameMonitor {
             return nil
         }
         let wine = Set(processes.wine)
-        let pids = wine.map { String($0.pid) }.sorted().joined(separator: ", ")
-        logger.debug("[Wine Processes] Found \(wine.count) wine-related processes: \(pids)")
+        logWineChanges(wine)
         return wine
+    }
+
+    /// The Wine processes the last listing had, by pid, to log only what changed.
+    private var lastWine: [pid_t: ProcessList.Entry] = [:]
+
+    /// Logs the Wine processes that started or ended since the last listing,
+    /// each with its parent and whether it's this wrapp's: the listing has
+    /// every Wine program of this user, another wrapp's or a build's among
+    /// them, and a list of bare pids once had a build's sessions taken for
+    /// a launcher starting again and again.
+    private func logWineChanges(_ wine: Set<ProcessList.Entry>) {
+        let now = Dictionary(wine.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let started = now.values.filter { lastWine[$0.pid] == nil }.sorted { $0.pid < $1.pid }
+        let ended = lastWine.values.filter { now[$0.pid] == nil }.sorted { $0.pid < $1.pid }
+        lastWine = now
+        guard !started.isEmpty || !ended.isEmpty else { return }
+        let folder = Self.prefixFolder(config.winePrefix)
+        let describe: (ProcessList.Entry) -> String = { entry in
+            let whose = ProcessList.workingDirectory(of: entry.pid).map {
+                $0 == folder || $0.hasPrefix(folder + "/") ? "" : ", elsewhere"
+            } ?? ""
+            return "\(entry.name) (\(entry.pid), parent \(entry.parent)\(whose))"
+        }
+        let startedText = started.map(describe).joined(separator: ", ")
+        let endedText = ended.map { "\($0.name) (\($0.pid))" }.joined(separator: ", ")
+        logger.debug("[Wine Processes] \(wine.count) running; started: \(startedText.isEmpty ? "none" : startedText); ended: \(endedText.isEmpty ? "none" : endedText)")
+    }
+
+    /// The folder a prefix's programs work in (as `WineServer.isInPrefix`
+    /// has it): the one the prefix is in, symlinks resolved.
+    private static func prefixFolder(_ prefix: URL) -> String {
+        let folder = prefix.deletingLastPathComponent()
+        guard let resolved = realpath(folder.path, nil) else { return folder.standardizedFileURL.path }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     /// Wait for Wine game executable to start
