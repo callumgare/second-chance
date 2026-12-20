@@ -43,14 +43,10 @@ nonisolated extension DOSBoxBuild {
             try await job.run("/usr/bin/ditto", ["--rsrc", app.appendingPathComponent("SharedSupport/LICENSE").path,
                                                  resources.appendingPathComponent("DOSBox LICENSE").path])
         } catch {
-            _ = try? await DiskImage.exclusively(detaching: mount.path) {
-                try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
-            }
+            _ = try? await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
             throw error
         }
-        try await DiskImage.exclusively(detaching: mount.path) {
-            try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
-        }
+        try await job.run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"])
         let libraries = try FileManager.default.contentsOfDirectory(at: job.tree.appendingPathComponent("MacOS/lib"),
                                                                     includingPropertiesForKeys: nil)
         return libraries.filter { $0.pathExtension == "dylib" }.sorted { $0.path < $1.path }

@@ -417,6 +417,18 @@ class ISOMounter {
         return (.wontOpen(.init()), "it is a \(sizeText) ISO 9660 image whose header declares \(declaredText)")
     }
 
+    /// The device mounted at `mountPoint` (`/dev/disk12s1`), as the kernel
+    /// has it; nil when nothing is mounted there.
+    nonisolated static func device(mountedAt mountPoint: URL) -> String? {
+        var info = statfs()
+        guard statfs(mountPoint.path, &info) == 0 else { return nil }
+        let device = withUnsafeBytes(of: &info.f_mntfromname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let onPoint = withUnsafeBytes(of: &info.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        guard device.hasPrefix("/dev/disk"), onPoint == URL(fileURLWithPath: mountPoint.path).resolvingSymlinksInPath().path
+            || onPoint == mountPoint.path else { return nil }
+        return device
+    }
+
     /// Unmount everything this mounter mounted, and remove its shadow files
     /// and folder. Safe to call when nothing is mounted.
     func unmountAll() async {
@@ -427,21 +439,25 @@ class ISOMounter {
 
         for (mountPoint, mount) in mounted {
             do {
-                // A hybrid disc's ISO side was mounted by hand: its device
-                // stays busy until that mount goes.
-                if mount.device != nil {
-                    let unmount = try await Process.output(of: "/sbin/umount", [mountPoint.path])
-                    if !unmount.succeeded {
-                        logger.error("Failed to unmount \(mountPoint.path): \(unmount.errorOutput)")
-                    }
+                // Unmounted first, then its device detached: a detach that
+                // unmounts asks every login's disk service clients to
+                // approve the unmount, and under load one takes 4-10 s to
+                // answer; an unmount of our own asks none of them (detaching
+                // took 0.4 s rather than 8-16 s on a busy Mac). A hybrid
+                // disc's ISO side, mounted by hand, needs it anyway: its
+                // device stays busy until that mount goes. If it can't be
+                // unmounted (a file still open), the detach unmounts it.
+                let device = mount.device ?? Self.device(mountedAt: mountPoint)
+                let unmount = try await Process.output(of: "/sbin/umount", [mountPoint.path])
+                if !unmount.succeeded {
+                    logger.warning("Couldn't unmount \(mountPoint.path) (\(unmount.errorOutput.trimmingCharacters(in: .whitespacesAndNewlines))): detaching it as it is")
                 }
-                let detach = try await DiskImage.detach(mount.device ?? mountPoint.path)
-                if mount.device != nil {
-                    do {
-                        try FileManager.default.removeItem(at: mountPoint)
-                    } catch {
-                        logger.warning("Couldn't remove the empty mount point \(mountPoint.path): \(error)")
-                    }
+                let detach = try await DiskImage.detach(device ?? mountPoint.path)
+                // The folder it was mounted in, once nothing is: rmdir
+                // removes only an empty one.
+                if FileManager.default.fileExists(atPath: mountPoint.path), Self.device(mountedAt: mountPoint) == nil,
+                   rmdir(mountPoint.path) != 0 {
+                    logger.warning("Couldn't remove the mount point \(mountPoint.path): \(String(cString: strerror(errno)))")
                 }
                 if detach.succeeded {
                     logger.notice("Unmounted: \(mountPoint.path)")

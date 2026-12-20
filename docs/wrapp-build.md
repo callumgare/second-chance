@@ -175,23 +175,21 @@ attach `hdiutil` gives up on itself ("attach failed - Operation timed out",
 a couple of minutes in on a Mac whose disk service is slow) leaves its image
 attached with nothing mounted: its disk was lost on arrival.
 
-**A disk lost on arrival is attached again.** The disk service sometimes
-creates an attach's disk and never probes it, and hdiutil then waits out
-120 s and gives up. It happened to most disc builds of a full integration
-run, the second disc of a two-disc game too, a second after the first
-mounted, and the same image attached again went straight through. So from
-10 s into an attach, `DiskImage.attach` looks every 2 s for its image's
-attachment having disks the disk service has no description of and nothing
-mounted; one that has is stopped, its image released, and the attach made
-again 15 s later, and again, for up to 15 minutes
-(`DiskImage.lostDiskPatience`), before it fails with
-`DiskImage.LostDiskError`. Three tries used to be enough, but the disk
-service can lose every disk on the Mac for minutes on end: as three slots'
-integration runs started together, every attach was lost for 7 minutes and
-two builds failed after their third, and a minute later an attach took a
-third of a second.
-An attach hdiutil gave up on itself is treated the same way, rather than
-being taken for an image that won't open.
+**A disk lost on arrival fails the attach at once.** The disk service
+sometimes creates an attach's disk and never probes it, and hdiutil then
+waits out 120 s and gives up. So from 10 s into an attach,
+`DiskImage.attach` looks every 2 s for its image's attachment having disks
+the disk service has no description of and nothing mounted; one that has
+is stopped, its image released, and the attach fails with
+`DiskImage.LostDiskError`. An attach hdiutil gave up on itself is treated
+the same way, rather than being taken for an image that won't open. Until
+December 2026 the attach was made again, for up to 15 minutes, and attaches
+were limited to two at once Mac-wide, with a detach waiting for both, as
+three at once and an attach during an eject seemed to lose disks. All of
+that was the cause below: more images attached at once reach a busy disk
+number sooner. With it cleared, six attaches at once and attaches during
+an eject went through every time, and a disk lost to it is lost again
+however often the attach is made.
 
 **A probe that never ends loses every disk given its number.** The disk
 service runs a program to probe each new disk (`cd9660.util -k` for a CD
@@ -217,17 +215,12 @@ be.** A healthy Mac attaches a disc image in under a second.
 - **A disk the disk service lost on arrival** sits attached with nothing
   mounted, and the service has no record of it. The service then never
   reports itself idle, and every attach waits 120 s for that. Killing the
-  disk's helper removes it. Three attaches started at the same moment
-  are what lose one, and two at once never have. An attach started while
-  another image is being ejected loses one too, when a disk service client
-  is slow to answer the eject (10 s): one build's disc being detached as the
-  next build attached its own failed every disc game of a full integration
-  run that way.
+  disk's helper removes it.
 
-So attaches take one of two Mac-wide slots, file locks in `/tmp` that every
-account shares (`AttachSlots`), and a detach (`DiskImage.detach`, or
-`DiskImage.exclusively` around one a job runs) waits for both, so no attach
-is in flight while an image is ejected. Both kinds of stuck image are looked for
+An attach also waits for an eject in progress, normally under 1.5 s, but
+up to about 10 s on a busy Mac when a disk service client is slow to
+approve the unmount, which is why `ISOMounter` unmounts its images itself
+before detaching them (below). Both kinds of stuck image are looked for
 before every attach (`hdiutil info` takes 10 ms) and after any that hangs
 or takes over 20 s (`DiskImage.clearStuck`). An orphaned volume of this
 account's is unmounted, and a lost disk's helper that it runs is killed.
@@ -245,8 +238,15 @@ the other ("couldn't be saved in the folder nancy-drew-installer"). So
 file (`-shadow`, which a read-only mount writes nothing to), giving the same
 image a device of its own, mounted with `-mountroot` in a folder of the
 mounter's own under the volume's name, which detection reads (`folderName`,
-`volumeName`). `unmountAll` detaches each and removes its shadow file and
-the folder. Layer keys don't change with the mount point: a disc input is
+`volumeName`). `unmountAll` unmounts each itself (`umount`), then detaches
+its device and removes its shadow file and the folder. Unmounting first
+matters on a busy Mac: a detach that unmounts asks every login's disk
+service clients (Launch Services, the font and file-list agents and more,
+about 110 with five logins) to approve the unmount, and under load one takes
+4–10 s to answer, holding the detach, and any attach behind it, that long;
+an unmount of our own asks none of them, and the detach then took under
+half a second. One that can't be unmounted (a file still open) is detached
+as it is, as before. Layer keys don't change with the mount point: a disc input is
 keyed by its files' paths within the volume and their sizes
 ([the layer cache](#the-layer-cache)).
 

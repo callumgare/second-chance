@@ -29,10 +29,7 @@ private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Sha
 /// (`clearStuck()`): a mounted image whose helper was killed (5 s each)
 /// and a disk the disk service lost on arrival (120 s each). Those this
 /// account can't clear fail the attach (`StuckError`), naming the command
-/// an administrator runs, rather than being waited out. Attaches take one
-/// of two Mac-wide slots (`AttachSlots`), as three at once is what loses a
-/// disk, and a detach (`detach`) takes both, as an attach during an eject
-/// loses one too.
+/// an administrator runs, rather than being waited out.
 nonisolated public enum DiskImage {
     /// How long an attach may take. A disc image attaches in seconds, and
     /// under load in under a minute; nothing signals a hang, so it is timed.
@@ -57,51 +54,15 @@ nonisolated public enum DiskImage {
     ///
     /// A disk the disk service loses on arrival (`lostOnArrival`) is noticed
     /// while hdiutil waits, its attach stopped and its image released, and
-    /// the attach made again, for as long as `patience` allows
-    /// (`retryingLostDisks`).
-    public static func attach(_ image: URL, options: [String], timeout: Duration = attachTimeout,
-                              patience: Duration = lostDiskPatience) async throws -> ProcessOutput {
-        try await retryingLostDisks(patience: patience, pause: lostDiskPause) {
-            try await attachOnce(image, options: options, timeout: timeout)
-        }
+    /// the attach fails (`LostDiskError`), its log naming what lost it
+    /// (`logDiskService`). It isn't made again: until 2026-12 it was, for up
+    /// to 15 minutes, which never helped, as every loss seen was a disk
+    /// number a hung probe of the disk service kept busy, and an attach
+    /// made again is given the same lowest free number.
+    public static func attach(_ image: URL, options: [String], timeout: Duration = attachTimeout) async throws -> ProcessOutput {
+        try await attachOnce(image, options: options, timeout: timeout)
     }
 
-    /// How long an attach whose disk keeps being lost on arrival goes on
-    /// trying. Usually the next attach goes straight through, but the disk
-    /// service can lose every disk for minutes on end: on 2026-12-18, as
-    /// three slots' integration runs started together, every attach on the
-    /// Mac was lost for 7 minutes (each hdiutil waiting out its 120 s), and
-    /// two builds failed after three tries; a minute later attaching took a
-    /// third of a second. A Mac whose disk service is broken for good fails
-    /// after this long instead.
-    public static let lostDiskPatience: Duration = .seconds(900)
-    /// How long to wait between attaches whose disk was lost.
-    static let lostDiskPause: Duration = .seconds(15)
-
-    /// Run `attempt` until it doesn't fail with `LostDiskError`, waiting
-    /// `pause` between tries, and giving up with the last one once another
-    /// try would start more than `patience` after the first.
-    static func retryingLostDisks<T: Sendable>(patience: Duration, pause: Duration,
-                                               _ attempt: () async throws -> T) async throws -> T {
-        let started = ContinuousClock.now
-        var tries = 1
-        while true {
-            do {
-                return try await attempt()
-            } catch let error as LostDiskError {
-                let elapsed = ContinuousClock.now - started
-                guard elapsed + pause < patience else {
-                    logger.error("\(error.localizedDescription), \(tries) times in \(elapsed); giving up")
-                    throw error
-                }
-                logger.warning("\(error.localizedDescription); attaching it again in \(pause) (try \(tries + 1), \(elapsed) since the first)")
-                try await Task.sleep(for: pause)
-                tries += 1
-            }
-        }
-    }
-
-    /// The disk service lost an attach's disk on arrival, and it was released.
     public struct LostDiskError: LocalizedError, Sendable {
         public let image: URL
         public var errorDescription: String? {
@@ -120,8 +81,6 @@ nonisolated public enum DiskImage {
         // Cleared if this account can; otherwise failing beats waiting them out.
         let stuck = await clearStuck()
         guard stuck.isEmpty else { throw StuckError(stuck: stuck) }
-        let slot = try await AttachSlots().acquire(for: image)
-        defer { slot?.release() }
         let started = ContinuousClock.now
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
@@ -224,22 +183,9 @@ nonisolated public enum DiskImage {
         }
     }
 
-    /// Run `hdiutil detach <target> <options>` (a device or a mount point)
-    /// with no attach in flight on the Mac, as an attach started during an
-    /// eject loses its disk (`AttachSlots`).
+    /// Run `hdiutil detach <target> <options>` (a device or a mount point).
     public static func detach(_ target: String, options: [String] = ["-quiet"]) async throws -> ProcessOutput {
-        try await exclusively(detaching: target) {
-            try await Process.output(of: "/usr/bin/hdiutil", ["detach", target] + options)
-        }
-    }
-
-    /// Run `body`, which detaches `target` by other means (a job that logs
-    /// its commands), with no attach in flight on the Mac.
-    public static func exclusively<T: Sendable>(detaching target: String,
-                                                _ body: () async throws -> T) async throws -> T {
-        let slots = try await AttachSlots().acquireAll(for: "detaching \(URL(fileURLWithPath: target).lastPathComponent)")
-        defer { slots.forEach { $0.release() } }
-        return try await body()
+        try await Process.output(of: "/usr/bin/hdiutil", ["detach", target] + options)
     }
 
     /// Whether hdiutil gave up on the attach itself: it is attached, but

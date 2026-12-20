@@ -1,6 +1,5 @@
 import Foundation
 @testable import ProcessKit
-import Synchronization
 import Testing
 
 @Suite("Disk images")
@@ -25,39 +24,6 @@ struct DiskImageTests {
         ])
         #expect(DiskImage.helpers(of: image, infoPlist: plist, user: 501) == [10, 14])
         #expect(DiskImage.helpers(of: image, infoPlist: Data("not a plist".utf8), user: 501).isEmpty)
-    }
-
-    @Test("A lost disk is attached again until it goes through, while patience lasts")
-    func lostDiskRetries() async throws {
-        let image = URL(fileURLWithPath: "/store/disc-1.iso")
-        // Lost four times, then through: more than the three tries there used to be.
-        let tries = Mutex(0)
-        let result = try await DiskImage.retryingLostDisks(patience: .seconds(10), pause: .milliseconds(1)) {
-            let n = tries.withLock { $0 += 1; return $0 }
-            if n <= 4 { throw DiskImage.LostDiskError(image: image) }
-            return n
-        }
-        #expect(result == 5)
-
-        // Lost every time: gives up once another try would outlast patience.
-        let lostTries = Mutex(0)
-        await #expect(throws: DiskImage.LostDiskError.self) {
-            try await DiskImage.retryingLostDisks(patience: .milliseconds(200), pause: .milliseconds(50)) {
-                lostTries.withLock { $0 += 1 }
-                throw DiskImage.LostDiskError(image: image)
-            }
-        }
-        #expect((2...5).contains(lostTries.withLock { $0 }))
-
-        // Any other failure isn't retried.
-        let otherTries = Mutex(0)
-        await #expect(throws: CancellationError.self) {
-            try await DiskImage.retryingLostDisks(patience: .seconds(10), pause: .milliseconds(1)) {
-                otherTries.withLock { $0 += 1 }
-                throw CancellationError()
-            }
-        }
-        #expect(otherTries.withLock { $0 } == 1)
     }
 
     @Test("An attach hdiutil gave up on itself is told from one it turned down")
@@ -104,25 +70,6 @@ struct DiskImageTests {
         #expect(DiskImage.knownToDiskService("/dev/disk0"))
     }
 
-    @Test("Two attaches at once take a slot each, a third waits, and a slot frees when released")
-    func attachSlots() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("slots-\(UUID().uuidString.prefix(8))")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let slots = AttachSlots(directory: directory, count: 2, pollInterval: .milliseconds(10))
-        let first = try #require(slots.tryAcquire())
-        let second = try #require(slots.tryAcquire())
-        #expect(first.index != second.index)
-        #expect(slots.tryAcquire() == nil)
-
-        let waiting = Task { try await slots.acquire(for: URL(fileURLWithPath: "/tmp/third.iso")) }
-        first.release()
-        let third = try #require(try await waiting.value)
-        #expect(third.index == first.index)
-        second.release()
-        third.release()
-    }
-
     @Test("An attach's disk is lost on arrival when its devices are unknown to the disk service and nothing is mounted")
     func lostOnArrival() {
         let image = URL(fileURLWithPath: "/store/disc-2.iso")
@@ -139,31 +86,6 @@ struct DiskImageTests {
         #expect(!DiskImage.lostOnArrival(image, [attachment(mounted: ["/Volumes/X"])], user: 501, known: unknown))
         #expect(!DiskImage.lostOnArrival(image, [attachment(owner: 502)], user: 501, known: unknown))
         #expect(!DiskImage.lostOnArrival(image, [attachment("/store/disc-1.iso")], user: 501, known: unknown))
-    }
-
-    @Test("A detach waits for every attach in flight, and no attach starts while it holds the slots")
-    func detachTakesEverySlot() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("slots-\(UUID().uuidString.prefix(8))")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let slots = AttachSlots(directory: directory, count: 2, pollInterval: .milliseconds(10))
-        let attaching = try #require(slots.tryAcquire())
-
-        let detaching = Task { try await slots.acquireAll(for: "detaching x.iso") }
-        attaching.release()
-        let all = try await detaching.value
-        #expect(all.map(\.index).sorted() == [0, 1])
-        #expect(slots.tryAcquire() == nil)
-
-        all.forEach { $0.release() }
-        let next = try #require(slots.tryAcquire())
-        next.release()
-    }
-
-    @Test("Attaching goes ahead without a slot where no lock can be made")
-    func noSlotFolder() async throws {
-        let slots = AttachSlots(directory: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)"), pollInterval: .milliseconds(10))
-        #expect(try await slots.acquire(for: URL(fileURLWithPath: "/tmp/x.iso")) == nil)
     }
 
     /// A probe the disk service started a week ago is named; a fresh one,
