@@ -110,6 +110,9 @@ func main() {
     RunContext.logHeader(mainLogger, extra: [
         ("log", launchLog?.path ?? "none"),
         ("game", "\(config.gameTitle) (\(config.gameSlug)), engine \(config.composition.engineTag)"),
+        ("built from", config.builtFrom.map {
+            "\($0.bundle.id) v\($0.bundle.version), edition \($0.edition), source \($0.source), by Second Chance \($0.builtBy)"
+        } ?? "source \(config.gameSource), no lock (built before 2.0.0)"),
         ("game files", gameDir.path),
         ("game exe", config.gameExePath),
         ("app", config.appPath.path),
@@ -121,7 +124,10 @@ func main() {
     DispatchQueue.global(qos: .utility).async {
         mainLogger.notice("Game files: \(DirectorySize.measure(gameDir).description) in \(gameDir.path)")
     }
-    FailureReporter.setGame(config.gameSlug, engine: config.composition.engineTag)
+    // Every report says where the game came from and which of its bundle's
+    // editions built it: one source can build a game more than one way.
+    FailureReporter.setGame(config.gameSlug, source: config.gameSource, engine: config.composition.engineTag,
+                            edition: config.builtFrom?.edition, bundleVersion: config.builtFrom?.bundle.version)
     FailureReporter.setRunLogs(in: gameLogs, prefix: "launch")
     FailureReporter.setStartupFiles(config.startupFiles)
     CrashMarker.install(in: gameLogs, logger: mainLogger)

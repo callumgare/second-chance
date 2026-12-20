@@ -33,6 +33,11 @@ struct GameConfig {
     /// Where the game came from: `disk`, `her-download` or `steam`, or
     /// `unknown` for a wrapp built before it was recorded.
     let gameSource: String
+    /// What the wrapp was built from, as its lock recorded it (`WrappLock`):
+    /// the edition (`cd`, `her-windows`, `her-mac`, …), its bundle and that
+    /// bundle's version, and the Second Chance that built it. Nil in a wrapp
+    /// built before locks (before 2.0.0).
+    var builtFrom: WrappLock?
     let bundleId: String
     /// Where the player's saves, and the game's settings that live beside
     /// them, are kept: the volume the game saves in
@@ -103,6 +108,7 @@ struct GameConfig {
             scummvmConfigPath: scummvmConfigPath
         )
         config.wineEngineHas = wineEngineHas
+        config.builtFrom = builtFrom
         config.startupFiles = startupFiles
         // The same Wine session's: its window host and helper variables.
         config.wineSessionVariables = wineSessionVariables
@@ -332,6 +338,7 @@ func loadConfig(customWinePrefix: URL? = nil) -> GameConfig? {
         bigFishTrial: settings.bigFishTrial ?? false
     )
     config.wineEngineHas = lock?.has(module: "wine")
+    config.builtFrom = lock
     // The files the game reads as it starts, which failure reports list.
     config.startupFiles = StartupFiles(volumes: lock?.volumes ?? [],
                                        layout: UserFilesLayout(appSupport: UserFilesLayout.appSupport(), bundleID: bundleId))

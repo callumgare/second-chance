@@ -231,13 +231,24 @@ nonisolated public enum FailureReporter {
                 StartupFilesInReport(entries: entries, contents: report.carriesStartupFileContents))
     }
 
-    /// Name the game a build is working on, so a crash mid-build says which.
-    public static func setGame(_ game: String?, source: String? = nil, engine: String? = nil) {
+    /// Name the game a build is working on, or a wrapp runs, so every report
+    /// says which: with where it came from, and for a wrapp, the edition its
+    /// bundle built and that bundle's version (`WrappLock`), which tell apart
+    /// the ways one source can build a game (a Her download's Windows
+    /// installer, Mac app or disc image).
+    public static func setGame(_ game: String?, source: String? = nil, engine: String? = nil,
+                               edition: String? = nil, bundleVersion: Int? = nil) {
         guard isEnabled else { return }
         SentrySDK.configureScope { scope in
             if let game { scope.setTag(value: game, key: "game") } else { scope.removeTag(key: "game") }
             if let source { scope.setTag(value: source, key: "source") } else { scope.removeTag(key: "source") }
             if let engine { scope.setTag(value: engine, key: "engine") } else { scope.removeTag(key: "engine") }
+            if let edition { scope.setTag(value: edition, key: "edition") } else { scope.removeTag(key: "edition") }
+            if let bundleVersion {
+                scope.setTag(value: String(bundleVersion), key: "bundle_version")
+            } else {
+                scope.removeTag(key: "bundle_version")
+            }
         }
     }
 

@@ -77,6 +77,7 @@ What each report contains:
 | --- | :---: | :---: |
 | Version and build, macOS version, CPU architecture, Mac model | ✓ | ✓ |
 | `process` (`app` / `wrapp`), game slug, source, engine (tags) | ✓ | ✓ |
+| A wrapp's: `edition` and `bundle_version` (tags), from its lock, below | ✓ | ✓ |
 | `translocated`, `memory` and `memory_pressure` (tags, below) | ✓ | ✓ |
 | What failed, how (`kind`) and the stage: our own fixed words | ✓ | ✓ |
 | A crash's stack trace, and its message (redacted) | ✓ | ✓ |
@@ -89,6 +90,15 @@ What each report contains:
 | In the zip, a wrapp's: the game's start-up files listed (path, size, date, SHA-256, whether whole) | | ✓ |
 | In the zip, for a start that failed before the game drew: those files themselves, up to 1 MB | | ✓ |
 | A comment and an email address, if the person adds them | ✓ | ✓ |
+
+**A wrapp's reports say how it was built.** One source can build a game
+more than one way: a Her download is the bundle's `her-windows`, `her-mac`
+or (a Mac download that is a disc image) `cd` edition. So every report a
+wrapp sends carries its `source` (from `AppSettings.plist`) and, from its
+lock (`WrappLock.json`), the `edition` built and the bundle's version as
+`bundle_version`; its launch log's header has a `built from` line with
+those and the Second Chance that built it. A wrapp built before locks
+(before 2.0.0) has only the source.
 
 **A basic report contains no message text of ours**, because messages and
 associated values can hold paths; a crash's own message, redacted, is the
