@@ -139,6 +139,7 @@ nonisolated public enum DiskImage {
         while !done, ContinuousClock.now - started < timeout {
             if await lostOnArrival(image) {
                 kill(process.processIdentifier, SIGKILL)
+                await logDiskService(after: "lost the disk of \(image.lastPathComponent)", image: image)
                 await release(image)
                 await clearStuck()
                 throw LostDiskError(image: image)
@@ -147,6 +148,7 @@ nonisolated public enum DiskImage {
         }
         guard done else {
             kill(process.processIdentifier, SIGKILL)
+            await logDiskService(after: "hung attaching \(image.lastPathComponent)", image: image)
             await release(image)
             await clearStuck()
             throw HungError(image: image, timeout: timeout)
@@ -157,6 +159,7 @@ nonisolated public enum DiskImage {
             errorOutput: String(decoding: errorPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         )
         if timedOutItself(output) {
+            await logDiskService(after: "timed out attaching \(image.lastPathComponent)", image: image)
             await release(image)
             await clearStuck()
             throw LostDiskError(image: image)
@@ -166,6 +169,43 @@ nonisolated public enum DiskImage {
             await clearStuck()
         }
         return output
+    }
+
+    /// How long a program the disk service started may run before it counts
+    /// as hung: its probes of a new disk take a second or two.
+    static let hungProbeAge: TimeInterval = 60
+
+    /// Log, after an attach failed, the disks it was given and the programs
+    /// the disk service (`diskarbitrationd`) has had running for over a
+    /// minute. A probe of a disk (`cd9660.util -k` and the like) that never
+    /// ends keeps its disk's number busy, and every disk given that number
+    /// later is never probed, so its attach waits out hdiutil's own 120 s:
+    /// in Dec 2026 four probes hung a week earlier lost every attach given
+    /// disk15–18. The log then names the cause.
+    static func logDiskService(after failure: String, image: URL) async {
+        var devices: [String] = []
+        if let info = try? await Process.output(of: "/usr/bin/hdiutil", ["info", "-plist"]), info.succeeded {
+            let wanted = image.resolvingSymlinksInPath().path
+            devices = attachments(infoPlist: Data(info.output.utf8))
+                .filter { URL(fileURLWithPath: $0.image).resolvingSymlinksInPath().path == wanted && $0.owner == getuid() }
+                .flatMap(\.devices)
+        }
+        let disks = devices.isEmpty ? "none" : devices.joined(separator: ", ")
+        guard let processes = ProcessList.current() else {
+            logger.warning("The disk service \(failure); its disks: \(disks); its programs couldn't be listed")
+            return
+        }
+        let hung = hungProbes(processes).map { "\($0.command) (pid \($0.pid), \(Int($0.elapsedSeconds)) s)" }
+        let programs = hung.isEmpty ? "none of its programs has run over a minute"
+            : "its programs running over a minute: " + hung.joined(separator: "; ")
+        logger.warning("The disk service \(failure); its disks: \(disks); \(programs)")
+    }
+
+    /// The programs `diskarbitrationd` started that have run longer than
+    /// `hungProbeAge`.
+    static func hungProbes(_ processes: ProcessList) -> [ProcessList.Entry] {
+        let service = Set(processes.entries.filter { $0.name == "diskarbitrationd" }.map(\.pid))
+        return processes.entries.filter { service.contains($0.parent) && $0.elapsedSeconds > hungProbeAge }
     }
 
     /// Whether this account's attachment of `image` has disks the disk

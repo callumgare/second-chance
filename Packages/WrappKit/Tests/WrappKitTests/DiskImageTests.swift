@@ -165,4 +165,18 @@ struct DiskImageTests {
         let slots = AttachSlots(directory: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)"), pollInterval: .milliseconds(10))
         #expect(try await slots.acquire(for: URL(fileURLWithPath: "/tmp/x.iso")) == nil)
     }
+
+    /// A probe the disk service started a week ago is named; a fresh one,
+    /// and another program's long-running child, aren't.
+    @Test func hungProbesAreTheDiskServicesOldChildren() {
+        let list = ProcessList(entries: [
+            .init(pid: 421, parent: 1, elapsedSeconds: 1_200_000, command: "/usr/libexec/diskarbitrationd", uid: 0),
+            .init(pid: 9001, parent: 421, elapsedSeconds: 1_100_000,
+                  command: "/System/Library/Filesystems/cd9660.fs/Contents/Resources/cd9660.util", uid: 0),
+            .init(pid: 9002, parent: 421, elapsedSeconds: 2,
+                  command: "/System/Library/Filesystems/msdos.fs/Contents/Resources/msdos.util", uid: 0),
+            .init(pid: 9003, parent: 500, elapsedSeconds: 1_100_000, command: "/usr/bin/caffeinate", uid: 501),
+        ])
+        #expect(DiskImage.hungProbes(list).map(\.pid) == [9001])
+    }
 }

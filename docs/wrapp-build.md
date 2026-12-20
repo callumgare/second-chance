@@ -193,6 +193,20 @@ third of a second.
 An attach hdiutil gave up on itself is treated the same way, rather than
 being taken for an image that won't open.
 
+**A probe that never ends loses every disk given its number.** The disk
+service runs a program to probe each new disk (`cd9660.util -k` for a CD
+image). One that hangs keeps its disk's number busy, and every disk later
+given that number is never probed, so its attach waits out hdiutil's 120 s.
+macOS gives a new disk the lowest free number, so attaches go through
+until enough images are attached at once to reach a busy number: in a
+four-slot integration run in December 2026, four probes hung for a week
+lost every attach given disk15–18, in runs that ended whenever an eject
+freed a lower number. Killing the probes (as root; they ignore SIGTERM)
+cleared it without a restart. So whenever an attach is lost, hangs or
+times out, `DiskImage` logs the disks it was given and every program the
+disk service has had running for over a minute (`DiskImage.hungProbes`),
+which names such a probe.
+
 **Two things slow every attach on a Mac, and are cleared where they can
 be.** A healthy Mac attaches a disc image in under a second.
 
