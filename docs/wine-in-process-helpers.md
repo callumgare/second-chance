@@ -714,7 +714,10 @@ game's process the helper:
   squashed into a band at the top of the screen when one came up during an
   integration run, and a test program showing such a panel over it
   (2026-11-10, in a test session) did the same until this, and left it
-  whole after.
+  whole after. That covers Wine's own windows. A game whose windows are
+  shown as the wrapp's own isn't told of such a panel at all
+  ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)): the wrapp stays
+  in front under it, so nothing here would have seen it as the background.
 
   With the game's windows shown as the wrapp's own
   ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)), the game's

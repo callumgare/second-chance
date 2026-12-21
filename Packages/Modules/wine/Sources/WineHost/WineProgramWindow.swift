@@ -82,6 +82,13 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// Key went to another app, the program not told it lost focus
     /// (`--wine.focus=keep`).
     private var focusKeptForApp = false
+    /// Key went to another app's panel while this app stayed active
+    /// (Spotlight, Gatekeeper's "Verifying…"), the program not told it lost
+    /// focus unless the app is left meanwhile (`decideLostFocus`).
+    private var focusKeptForPanel = false
+    /// Resigned key while the app stays active: where key went is decided
+    /// a turn of the run loop later, once whichever window takes it has it.
+    private var lostFocusPending = false
     /// The frame to go back to when leaving fullscreen in a Space.
     private var frameBeforeFullScreen: wmh_rect?
     /// The display its fullscreen Space was on as it went in.
@@ -872,8 +879,11 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // Not when the program gave it key, nor back from a sheet of its
         // own, whose taking key it wasn't told of (`windowDidResignKey`).
         let told = host.causingKeyWindow !== self && !focusKeptForSheet && !focusKeptForApp
+            && !focusKeptForPanel && !lostFocusPending
         focusKeptForSheet = false
         focusKeptForApp = false
+        focusKeptForPanel = false
+        lostFocusPending = false
         if told { event(WMH_EV_WINDOW_GOT_FOCUS) }
         // The driver's GetCursorPos is the last point sent: tell it where the
         // pointer is before the program reads it or a first move's delta.
@@ -905,6 +915,48 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         // told, stops its animations for good.
         if host.keepsFocus, host.appResigning || !NSApp.isActive {
             logger.debug("[WineHost] \(connection.exeName) window \(id): another app took key; the program isn't told, as the launch says")
+            focusKeptForApp = true
+            return
+        }
+        // Nor, until the app is left, to another app's panel that takes key
+        // while this app stays active, which only a turn later tells apart
+        // from a window of the app's own taking it.
+        if NSApp.isActive, !host.appResigning {
+            lostFocusPending = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.decideLostFocus() }
+            }
+            return
+        }
+        event(WMH_EV_WINDOW_LOST_FOCUS)
+    }
+
+    /// Whether the program is told it lost focus, once key has gone where it
+    /// went. Not when another app's panel has it while this app stays
+    /// active, as Spotlight's or Gatekeeper's "Verifying…" does: a Mac app
+    /// stays active under one, and a fullscreen Direct3D game told it lost
+    /// focus minimises and resets its device, which White Wolf did with its
+    /// picture left 800x600 in the screen's corner (December 2026).
+    private func decideLostFocus() {
+        guard lostFocusPending else { return }
+        lostFocusPending = false
+        if isKeyWindow { return }
+        if NSApp.isActive, !host.appResigning, !NSApp.windows.contains(where: \.isKeyWindow) {
+            logger.debug("[WineHost] \(connection.exeName) window \(id): another app's panel took key while the app stays active; the program isn't told unless the app is left")
+            focusKeptForPanel = true
+            return
+        }
+        event(WMH_EV_WINDOW_LOST_FOCUS)
+    }
+
+    /// The app has been left while another app's panel had the window's key:
+    /// the program is told it lost focus now, as for any switch away, unless
+    /// the launch keeps its focus (`--wine.focus=keep`).
+    func appResigned() {
+        if lostFocusPending { decideLostFocus() }
+        guard focusKeptForPanel else { return }
+        focusKeptForPanel = false
+        if host.keepsFocus {
             focusKeptForApp = true
             return
         }

@@ -269,6 +269,22 @@ The rules a host must keep, each learnt the hard way:
   key; the program isn't told`, nor told it got focus back. The Way Things
   Work, told, stops and rewinds its animations and sound and never starts
   them again.
+
+  Nor is any program told while another app's panel holds the key and the
+  wrapp stays active. Spotlight and Gatekeeper's "Verifying…" (which a build
+  running beside the game raises) both take key that way. Whether key went to
+  such a panel or to a window of the wrapp's own is only known a turn of the
+  run loop after the window resigns (`decideLostFocus`), logged `another
+  app's panel took key while the app stays active`. The program is told
+  after all if the wrapp is left while the panel has the key
+  (`appResigned`), as for any switch away. A Mac app stays active under such a
+  panel, and a fullscreen Direct3D game told it lost focus minimises itself
+  and resets its device. After Spotlight, or a build's Gatekeeper panel in an
+  integration run, White Wolf's picture was left 800x600 in the screen's
+  corner, wined3d logging `Something's still holding back buffer 0`
+  (December 2026). The mode scaling helper's way of seeing that loss
+  ([wine-in-process-helpers.md](wine-in-process-helpers.md#mode-scaling))
+  still serves Wine's own windows.
 - A window in a scaled fullscreen (one the program doesn't let resize)
   keeps the Space's frame whatever frame the program gives it; the
   program's frame is only what's scaled, and the way out goes back to the

@@ -340,6 +340,7 @@ public final class WineWindowHost {
                 MainActor.assumeIsolated {
                     self?.appResigning = false
                     if resigned {
+                        self?.programs.values.forEach { $0.windows.values.forEach { $0.appResigned() } }
                         let front = NSWorkspace.shared.frontmostApplication
                         logger.debug("[WineHost] The app is no longer active; in front: \(front?.localizedName ?? "?") (\(front?.processIdentifier ?? 0))")
                     }
