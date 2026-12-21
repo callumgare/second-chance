@@ -30,6 +30,13 @@ nonisolated public enum ProcessLineLogger {
     /// `onLine`, when given, also receives each line — on the pipe's reader
     /// queue, so it must be quick and thread-safe. `onEOF`, when given, is
     /// called once the pipe reaches end-of-file and the last line is logged.
+    ///
+    /// The reader holds `pipe` until end-of-file (or until its handler is
+    /// cleared). A `Pipe` closes its ends when it's freed, and the `Process`
+    /// that holds it is freed once it has exited and nobody keeps it, while
+    /// what it started may still be writing: Big Fish's `bfgprocess.exe`
+    /// exits within seconds and its game service and the game write on, so
+    /// their lines went nowhere (December 2026).
     public static func attach(
         to pipe: Pipe,
         logger: Logging.Logger,
@@ -55,6 +62,7 @@ nonisolated public enum ProcessLineLogger {
         let build = LogContext.build
 
         fh.readabilityHandler = { handle in
+            withExtendedLifetime(pipe) {}
             let data = handle.availableData
             guard !data.isEmpty else {
                 // EOF — flush any trailing partial line.

@@ -55,6 +55,40 @@ struct ProcessLineLoggerTests {
         #expect(lines.joined().utf8.count == long.count)
     }
 
+    @Test("What a program's children write after it has exited and been let go still comes through")
+    func childrenOutliveTheProgram() async throws {
+        let seen = Mutex<[String]>([])
+        let finished = DispatchSemaphore(value: 0)
+        // As a Wine program that starts another and exits: nothing keeps the
+        // Process or its Pipe once this returns.
+        func start() throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", "echo early; (sleep 1; echo late) &"]
+            process.standardInput = FileHandle.nullDevice
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            // As WineKit's WineProcess has: it's what frees the Process
+            // as soon as it has exited.
+            process.terminationHandler = { _ in }
+            try process.run()
+            ProcessLineLogger.attach(
+                to: pipe, logger: Logger(label: "au.gare.callum.second-chance.Test.Lines"), level: .debug,
+                onLine: { line in seen.withLock { $0.append(line) } },
+                onEOF: { finished.signal() }
+            )
+        }
+        try start()
+        let ended = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                continuation.resume(returning: finished.wait(timeout: .now() + 10))
+            }
+        }
+        #expect(ended == .success)
+        #expect(seen.withLock { $0 } == ["early", "late"])
+    }
+
     @Test("A line repeated back to back is logged a few times, then counted")
     func repeatedLines() {
         let messages = Messages()

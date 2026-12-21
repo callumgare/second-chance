@@ -135,6 +135,14 @@ wineserver once printed the same `msync` error four million times in two
 minutes, pushing the whole build out of the log. Whoever reads the lines
 (`onLine`) still gets every one.
 
+The reader holds its pipe until the pipe closes, not just while the program
+it was given runs. A Wine program's children inherit its output, and a
+`Pipe` closes its reading end when it's freed, which used to happen as soon
+as the program had exited and nothing kept its `Process`. Everything its
+children wrote after that was lost. For an owned Big Fish game,
+`bfgprocess.exe` exits within seconds, so the game service's launch-clock
+lines and the game's own Wine errors never reached the wrapp's log.
+
 | Line | Level |
 | --- | --- |
 | Wine `err:` (`0124:err:module:import_dll …`) | error, except the `experimental wow64 mode` notice every launch prints (debug) |
