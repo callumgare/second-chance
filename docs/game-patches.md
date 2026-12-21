@@ -209,7 +209,11 @@ ends a Windows process — and the patch is reported as failed.
 ### Failure is not fatal
 
 A patch that fails is reported (`FailureReporter.sendWithoutAsking`, tagged
-with the patch's id, when the reporting setting sends without asking) and then
+with the patch's id, when the reporting setting sends without asking, and
+with how it failed in the runner's fixed words: `step_phase`, `mounts` when
+its download or checksum failed or `run` when the patcher did; `step_error`,
+the error's type and case, such as `WineError.timedOut`; and `exit_code` or
+`signal` when the program ended so, `BuildEvent.stepSkipped`) and then
 routes through the build's `WrappBuildInput.confirmPatchFailure`, the seam
 described in [wrapp-build.md](wrapp-build.md), which the step's
 `--on-failure=ask` reaches through the runner's question

@@ -7,6 +7,7 @@
 
 import Foundation
 import Logging
+import ProcessKit
 import WrappFormat
 import WrappModules
 
@@ -228,12 +229,14 @@ public nonisolated struct PlanRunner: Sendable {
         emitter.emit(.stepProgress(nil))
         logger.notice("Step: \(step) (\(step.origin))")
         let started = ContinuousClock.now
+        var phase = "mounts"
         do {
             // Its mounts, put in place for it and taken away after, whoever
             // carries it out; and its stores' locks let go.
             defer { context.holds.releaseAll() }
             let mounts = (step.options["mount"] ?? []).filter { ["bind", "fetch", "store"].contains(PlannedStep.fields(ofMount: $0)["type"]) }
             let placed = try await Mounts.place(mounts, for: step, in: context)
+            phase = "run"
             do {
                 if let module = step.module {
                     guard let executor = configuration.executors[module] else {
@@ -257,12 +260,39 @@ public nonisolated struct PlanRunner: Sendable {
             logger.error("[Runner] \(ref.name) failed: \(message)")
             guard try await configuration.ask(.confirmStepFailure(name: ref.name, message: message)) == .yes else { throw error }
             logger.warning("[Runner] Carrying on without \(ref.name)")
-            emitter.emit(.stepSkipped(ref, message: message))
+            emitter.emit(.stepSkipped(ref, message: message, failure: Self.failureFacts(error, phase: phase)))
             return true
         }
         logger.notice("[Runner] \(ref.name) took \(ContinuousClock.now - started)")
         emitter.emit(.stepDone(ref))
         return false
+    }
+
+    /// How a step failed, in fixed words (`BuildEvent.stepSkipped`): the
+    /// phase it failed in, the error's type and case, and how a program
+    /// it ran ended.
+    nonisolated static func failureFacts(_ error: Error, phase: String) -> [String: String] {
+        var facts = ["step_phase": phase, "step_error": errorIdentifier(error)]
+        if let ended = error as? ProgramExitError {
+            if let exitCode = ended.exitCode { facts["exit_code"] = String(exitCode) }
+            if let signal = ended.signal { facts["signal"] = String(signal) }
+        }
+        return facts
+    }
+
+    /// An error's type and, for an enum, its case (`WineError.timedOut`),
+    /// or an NSError's domain and code; never its message.
+    nonisolated static func errorIdentifier(_ error: Error) -> String {
+        if type(of: error) is NSError.Type {
+            let ns = error as NSError
+            return "\(ns.domain) \(ns.code)"
+        }
+        let typeName = String(describing: type(of: error))
+        let mirror = Mirror(reflecting: error)
+        guard mirror.displayStyle == .enum else { return typeName }
+        if let label = mirror.children.first?.label { return "\(typeName).\(label)" }
+        let name = String(describing: error)
+        return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" } ? "\(typeName).\(name)" : typeName
     }
 
     /// A stage's `EMIT`s, as the build reaches them: a string passed on, or

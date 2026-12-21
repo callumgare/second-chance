@@ -162,12 +162,14 @@ nonisolated final class BuildEventTranslator: @unchecked Sendable {
         case .stepDone(let ref):
             // A patch's steps say so as the builders always have.
             return [.stepDone(name: ref.name)] + (Self.isPatch(ref) ? [.patchApplied(id: ref.name)] : [])
-        case .stepSkipped(let ref, let message):
+        case .stepSkipped(let ref, let message, let failure):
             guard Self.isPatch(ref) else { return [.stepSkipped(name: ref.name, message: message)] }
             if let game {
                 _ = FailureReporter.sendWithoutAsking(FailureReport(
                     what: "Applying a game patch", kind: "step-failed", game: game.id, source: nil,
-                    engine: game.composition.engineTag, tags: ["patch": ref.name]))
+                    engine: game.composition.engineTag,
+                    // How it failed, in the runner's fixed words: which phase, the error, an exit code.
+                    tags: (failure ?? [:]).merging(["patch": ref.name]) { _, ours in ours }))
             }
             return [.stepSkipped(name: ref.name, message: message), .patchFailed(id: ref.name, message: message)]
         case .emitted(let string):

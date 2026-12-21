@@ -122,8 +122,13 @@ public nonisolated enum BuildEvent: Sendable, Equatable, Codable {
     case stepRestored(StepRef)
     /// A step finished.
     case stepDone(StepRef)
-    /// A step failed, and the build carries on without it.
-    case stepSkipped(StepRef, message: String)
+    /// A step failed, and the build carries on without it. `failure` says
+    /// how in fixed words a basic failure report can carry, never a path or
+    /// a message (`PlanRunner.failureFacts`): `step_phase` (`mounts`, its
+    /// files fetched or put in place, or `run`), `step_error` (the error's
+    /// type and case) and `exit_code` or `signal` when a program ended.
+    /// Nil in events recorded before it was added.
+    case stepSkipped(StepRef, message: String, failure: [String: String]? = nil)
     /// A string the Wrappfile or an executor emitted, which the builder
     /// passes on unread (`EMIT`).
     case emitted(String)

@@ -138,7 +138,7 @@ nonisolated struct EventPrinter: Sendable {
             case .stepStarted(let ref): line = "▸ \(ref.step)"
             case .stepRestored(let ref): line = "↺ \(ref.step)"
             case .stepDone: return
-            case .stepSkipped(let ref, let message): line = "⚠ skipped \(ref.name): \(message)"
+            case .stepSkipped(let ref, let message, _): line = "⚠ skipped \(ref.name): \(message)"
             case .emitted(let string): line = string
             case .instructions(let text): guard let text else { return }; line = "→ \(text)"
             case .stepProgress(let progress): guard let text = progress?.text else { return }; line = "  \(text)"

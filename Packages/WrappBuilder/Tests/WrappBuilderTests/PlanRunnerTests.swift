@@ -89,7 +89,9 @@ struct PlanRunnerTests {
         let failing = step("FAIL", module: "fake", options: ["on-failure": ["ask"], "name": ["a-patch"]])
         let recorder = Recorder()
         try await run([failing, step("DO-IT", module: "fake")], answer: .yes, recorder: recorder, in: tree)
-        #expect(recorder.all.contains { if case .stepSkipped(let ref, _) = $0 { ref.name == "a-patch" } else { false } })
+        #expect(recorder.all.contains { if case .stepSkipped(let ref, _, _) = $0 { ref.name == "a-patch" } else { false } })
+        let failure = recorder.all.compactMap { if case .stepSkipped(_, _, let failure) = $0 { failure } else { nil } }.first
+        #expect(failure == ["step_phase": "run", "step_error": "StepFailure.failed"])
         await #expect(throws: StepFailure.failed("it failed")) { try await run([failing], answer: .no, in: tree) }
         await #expect(throws: StepFailure.failed("it failed")) { try await run([step("FAIL", module: "fake")], answer: .yes, in: tree) }
     }
