@@ -80,7 +80,8 @@ nonisolated public enum SystemLoad {
     /// the program keeping it busy), aren't other programs the Mac is busy
     /// with.
     public static func read(excludingDescendants: Bool = true) -> SystemLoadReading? {
-        guard let processes = ProcessList.recent(maxAge: .seconds(2)) else { return nil }
+        // A listing of this user's processes alone (ps held up) can't say.
+        guard let processes = ProcessList.recent(maxAge: .seconds(2)), !processes.onlyMine else { return nil }
         return reading(from: processes, excluding: ProcessInfo.processInfo.processIdentifier,
                        andDescendants: excludingDescendants, fastCores: fastCoreCount)
     }

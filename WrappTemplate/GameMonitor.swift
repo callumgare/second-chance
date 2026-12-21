@@ -133,6 +133,26 @@ class GameMonitor {
         return wine
     }
 
+    /// This session's processes running `exeName` that own one of the
+    /// windows in `windowList` (`CGWindowListCopyWindowInfo`'s, all on
+    /// screen if nil). Each window's owner is asked of by its pid rather than
+    /// every process listed: on a loaded Mac the kernel has held up listings
+    /// for minutes at a time while the game was up and drawing, and the
+    /// launch, waiting on a listing, never saw it (December 2026). One
+    /// process's name and folder come straight back. Not remembered between
+    /// calls: Wine renames a process to its program's once it has started.
+    func windowOwners(named exeName: String, in windowList: [[String: Any]]? = nil) async -> Set<Int32> {
+        let windows = windowList
+            ?? CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let candidates = Set(windows.compactMap { $0[kCGWindowOwnerPID as String] as? Int32 })
+        let server = config.wine.server
+        return await Blocking.run {
+            candidates.filter { candidate in
+                ProcessName.executable(ofPID: candidate)?.lowercased() == exeName.lowercased() && !server.isElsewhere(candidate)
+            }
+        }
+    }
+
     /// The Wine processes the last listing had, by pid, to log only what changed.
     private var lastWine: [pid_t: ProcessList.Entry] = [:]
 
@@ -199,7 +219,13 @@ class GameMonitor {
                 return nil
             }
             guard let processes = await getAllWineProcesses() else {
-                // No listing: nothing known, so nothing decided on it.
+                // No listing: nothing known, so nothing decided on it, but a
+                // window the game shows says it's running.
+                if let pid = await windowOwners(named: gameExeName).min() {
+                    let after = String(format: "%.1f", Date().timeIntervalSince(startTime))
+                    logger.notice("[Game Monitor] ✅ \(gameExeName) started (pid \(pid)) after \(after)s, as a window of its showed, with no process listing to be had")
+                    return pid
+                }
                 whileWaiting?()
                 try? await Task.sleep(for: .milliseconds(500))
                 continue
@@ -269,11 +295,7 @@ class GameMonitor {
 
             var owners: Set<Int32> = [pid]
             if let exeName {
-                let server = config.wine.server
-                for process in await getAllWineProcesses() ?? []
-                    where process.name.lowercased() == exeName.lowercased() && !server.isElsewhere(process.pid) {
-                    owners.insert(process.pid)
-                }
+                owners.formUnion(await windowOwners(named: exeName, in: windowList))
             }
             let gameWindows = windowList.filter { window in
                 if let windowPID = window[kCGWindowOwnerPID as String] as? Int32 {

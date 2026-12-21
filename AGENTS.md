@@ -525,7 +525,9 @@ direct assignment.
   ports, nulls stdin, logs each line with its pid and never waits on a pipe
   for EOF ([docs/wrapp-build.md](docs/wrapp-build.md#running-wine)).
 - **What is running comes from `ProcessList`** (`SecondChanceKit`), one
-  `ps` listing with each process's parent, CPU and command; don't run and
+  `ps` listing with each process's parent, CPU and command (or, while the
+  kernel holds `ps` up, this user's processes read one by one, `onlyMine`:
+  [docs/wrapp-launch.md](docs/wrapp-launch.md#the-steps)); don't run and
   parse `ps` yourself. `ProcessList.isWine` is the one test for which
   processes are Wine's, so the build, the wrapp and WrappPuppeteer agree.
   Its lookups (`wine`, `named`, `isRunning`, WrappPuppeteer's

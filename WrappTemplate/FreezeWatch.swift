@@ -159,17 +159,9 @@ import SecondChanceKit
     }
 
     /// The CPU time process `pid` has used, in seconds; nil if it can't be
-    /// read (gone, or another user's). The kernel counts it in Mach ticks.
+    /// read (gone, or another user's).
     nonisolated static func cpuSeconds(_ pid: pid_t) -> TimeInterval? {
-        var usage = rusage_info_v2()
-        let result = withUnsafeMutablePointer(to: &usage) { pointer in
-            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
-        }
-        guard result == 0 else { return nil }
-        var timebase = mach_timebase_info_data_t()
-        mach_timebase_info(&timebase)
-        let ticks = Double(usage.ri_user_time + usage.ri_system_time)
-        return ticks * Double(timebase.numer) / Double(timebase.denom) / 1_000_000_000
+        ProcessList.cpuSeconds(of: pid)
     }
 
     // MARK: Whether the game is in view

@@ -32,19 +32,33 @@ ScummVM each do in them, [below](#modules)), `LastSession.swift` (the first of t
    with DRM that insists, `wine-steam`), or the wrapp starts ScummVM. The
    wrapp knows a Wine game has started when its `.exe` shows in a process
    listing, or, with its windows the wrapp's own, when it connects to the
-   wrapp's window host, whichever comes first (`GameMonitor`). A listing
+   wrapp's window host, whichever comes first (`GameMonitor`); while no
+   listing can be had, a window on screen owned by a process of the
+   `.exe`'s name says so too. A listing
    gives up after 5 s (`ProcessList.psTimeLimit`) and is tried again: `ps`
    blocks while the kernel is busy with any process, and on a Mac where
    something else crashed every few seconds every listing stalled for a
-   minute, leaving a game that was running behind "Starting…". A listing
-   that gave up tells nothing: when Steam or Big Fish's service starts the
+   minute, leaving a game that was running behind "Starting…". So once
+   `ps` has been given up on, for the next 30 s (`ProcessList.psRestTime`)
+   a listing is of this user's processes alone, read from the kernel one by
+   one (`ProcessList.mine()`), which doesn't wait where `ps` does: during an
+   integration run in December 2026, it took 10 ms while `ps` took 15 s. It
+   has no CPU percentages and no other user's processes, so the Mac's load
+   (`SystemLoad`) can't be read from it and goes unread meanwhile. A listing
+   that couldn't be had at all tells nothing: when Steam or Big Fish's service starts the
    game, the wrapp stops waiting once that launcher is missing from three
    listings in a row, and a listing that couldn't be taken isn't one of
    them. Counted as empty, three given up on together took a Big Fish
    trial's launcher for gone while its DRM was still running (December
    2026).
 5. **Its window.** Once the game's first window is on screen the loading
-   window closes and the game is brought to the front. For ScummVM too: it
+   window closes and the game is brought to the front. A window counts as
+   the game's when its owner, asked of by its pid, runs the game's `.exe`
+   in this prefix (Big Fish's games, under Armadillo, show theirs from a
+   second process of the same `.exe`), never through a whole listing: the
+   kernel held listings up for minutes at a time during an integration run
+   while two Big Fish games drew, and the loading window stayed over them
+   until the test gave up (December 2026). For ScummVM too: it
    used to close after a fixed two seconds.
 
 Before any of them, a launch kills Wine programs left in the prefix by a

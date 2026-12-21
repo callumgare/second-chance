@@ -2,7 +2,8 @@
 //  ProcessList.swift
 //  ProcessKit
 //
-//  Every process running at one moment, as `ps` lists it.
+//  Every process running at one moment, as `ps` lists it, or this user's
+//  alone, as the kernel lists them, while `ps` is held up.
 
 import Darwin
 import Foundation
@@ -14,7 +15,8 @@ private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Sha
 
 /// Every process running at one moment, as `ps` lists it: where Second
 /// Chance, the wrapp and WrappPuppeteer ask what is running, and the one
-/// place that says which processes are Wine's.
+/// place that says which processes are Wine's. While `ps` is held up, this
+/// user's processes alone, read from the kernel one by one (`onlyMine`).
 nonisolated public struct ProcessList: Sendable {
     nonisolated public struct Entry: Sendable, Hashable {
         public let pid: pid_t
@@ -57,11 +59,16 @@ nonisolated public struct ProcessList: Sendable {
     }
 
     public let entries: [Entry]
+    /// Whether it holds only this user's processes, read one by one while
+    /// `ps` was held up, with no CPU percentages: everything asking about
+    /// this user's processes can use it, but not the Mac's load.
+    public let onlyMine: Bool
     /// Each process's parent, by pid.
     private let parents: [pid_t: pid_t]
 
-    public init(entries: [Entry]) {
+    public init(entries: [Entry], onlyMine: Bool = false) {
         self.entries = entries
+        self.onlyMine = onlyMine
         parents = Dictionary(entries.map { ($0.pid, $0.parent) }) { first, _ in first }
     }
 
@@ -87,10 +94,38 @@ nonisolated public struct ProcessList: Sendable {
     /// each corpse apart, and a wrapp waiting on one never saw its game start.
     public static let psTimeLimit: Duration = .seconds(5)
 
-    /// A fresh listing, from `ps`; nil when it couldn't be run or took longer
-    /// than `psTimeLimit`, so a caller that polls tries again.
+    /// How long after `ps` is given up on listings come straight from the
+    /// kernel, before `ps` is tried again.
+    static let psRestTime: Duration = .seconds(30)
+
+    /// Until when `ps` is left alone, having been given up on.
+    private static let psHeldUpUntil = Mutex<ContinuousClock.Instant?>(nil)
+
+    /// A fresh listing, from `ps`. When `ps` takes longer than `psTimeLimit`,
+    /// it's given up on for `psRestTime`, and meanwhile this user's processes
+    /// are listed from the kernel instead (`mine()`), which doesn't wait where
+    /// `ps` does. Nil when neither can be had, so a caller that polls tries
+    /// again.
     public static func current() -> ProcessList? {
         let taken = ContinuousClock.now
+        if let until = psHeldUpUntil.withLock({ $0 }), taken < until { return mineAsLatest(taken: taken) }
+        guard let list = listedByPS() else {
+            psHeldUpUntil.withLock { $0 = ContinuousClock.now + psRestTime }
+            return mineAsLatest(taken: taken)
+        }
+        psHeldUpUntil.withLock { $0 = nil }
+        latest.withLock { $0 = (list, taken) }
+        return list
+    }
+
+    private static func mineAsLatest(taken: ContinuousClock.Instant) -> ProcessList? {
+        guard let list = mine() else { return nil }
+        latest.withLock { $0 = (list, taken) }
+        return list
+    }
+
+    /// Every process, from `ps`; nil when it couldn't be run or was given up on.
+    private static func listedByPS() -> ProcessList? {
         let ps = Process()
         ps.executableURL = URL(fileURLWithPath: "/bin/ps")
         ps.arguments = ["-A", "-o", "pid=,ppid=,uid=,pcpu=,time=,etime=,comm="]
@@ -102,6 +137,7 @@ nonisolated public struct ProcessList: Sendable {
         do {
             try ps.run()
         } catch {
+            logger.warning("[ProcessList] Couldn't run ps: \(error)")
             return nil
         }
         // Read on a thread of its own, as the list can be bigger than the
@@ -119,13 +155,85 @@ nonisolated public struct ProcessList: Sendable {
         guard exited.wait(timeout: deadline) == .success, read.wait(timeout: deadline) == .success else {
             // Killed, the reader's end comes when the kernel lets it go.
             kill(ps.processIdentifier, SIGKILL)
-            logger.warning("[ProcessList] ps took longer than \(psTimeLimit) and was given up on: the kernel is holding up process listings")
+            logger.warning("""
+                [ProcessList] ps took longer than \(psTimeLimit) and was given up on: the kernel is holding up \
+                process listings, so this user's processes are listed one by one for \(psRestTime)
+                """)
             return nil
         }
-        let list = ProcessList(psOutput: String(decoding: output.withLock { $0 } ?? Data(), as: UTF8.self))
-        latest.withLock { $0 = (list, taken) }
-        return list
+        return ProcessList(psOutput: String(decoding: output.withLock { $0 } ?? Data(), as: UTF8.self))
     }
+
+    /// This user's processes, read from the kernel one at a time: its list of
+    /// pids, then each one's parent, user, start, CPU time and command. `ps`
+    /// asks the kernel for every process at once, which waits behind a
+    /// process the kernel is busy with (seconds to minutes on a loaded Mac:
+    /// docs/wrapp-launch.md#under-load), where these questions don't. Another
+    /// user's processes are left out, as their CPU time and command can't be
+    /// read without being root; so are CPU percentages, which only `ps` has.
+    static func mine() -> ProcessList? {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return nil }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
+        let listed = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        guard listed > 0 else { return nil }
+        let me = getuid()
+        let now = Date().timeIntervalSince1970
+        let entries = pids.prefix(Int(listed)).compactMap { pid -> Entry? in
+            guard pid > 0 else { return nil }
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_uid == me else { return nil }
+            let started = Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1e6
+            let name = withUnsafeBytes(of: info.pbi_comm) { raw in
+                raw.bindMemory(to: CChar.self).baseAddress.map { String(cString: $0) } ?? ""
+            }
+            return Entry(pid: pid, parent: pid_t(info.pbi_ppid), cpuSeconds: cpuSeconds(of: pid) ?? 0,
+                         elapsedSeconds: max(0, now - started), command: firstArgument(of: pid) ?? name, uid: me)
+        }
+        return ProcessList(entries: entries, onlyMine: true)
+    }
+
+    /// `pid`'s `argv[0]`, which is what `ps` shows as its `comm`: for a
+    /// Windows program under Wine, its Windows path. Nil when it can't be
+    /// read (gone, or another user's).
+    static func firstArgument(of pid: pid_t) -> String? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return nil }
+        // argc, then the executable's path, then padding, then argv[0].
+        var index = MemoryLayout<Int32>.size
+        while index < size, buffer[index] != 0 { index += 1 }
+        while index < size, buffer[index] == 0 { index += 1 }
+        guard index < size else { return nil }
+        let end = buffer[index..<size].firstIndex(of: 0) ?? size
+        let argument = String(decoding: buffer[index..<end], as: UTF8.self)
+        return argument.isEmpty ? nil : argument
+    }
+
+    /// The CPU time `pid` has used, in seconds; nil if it can't be read
+    /// (gone, or another user's). The kernel counts it in ticks of the Mac's
+    /// timebase, `hw.tbfrequency` a second; Mach's own conversion won't do,
+    /// as under Rosetta it says the ticks are nanoseconds when they aren't.
+    public static func cpuSeconds(of pid: pid_t) -> Double? {
+        var usage = rusage_info_v2()
+        let result = withUnsafeMutablePointer(to: &usage) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
+        }
+        guard result == 0, ticksPerSecond > 0 else { return nil }
+        return Double(usage.ri_user_time + usage.ri_system_time) / ticksPerSecond
+    }
+
+    /// `hw.tbfrequency`: 24 MHz on Apple silicon, natively and under
+    /// Rosetta alike; a billion on an Intel Mac, whose ticks are nanoseconds.
+    static let ticksPerSecond: Double = {
+        var frequency: UInt64 = 0
+        var size = MemoryLayout<UInt64>.size
+        guard sysctlbyname("hw.tbfrequency", &frequency, &size, nil, 0) == 0 else { return 0 }
+        return Double(frequency)
+    }()
 
     /// From `ps -A -o pid=,ppid=,uid=,pcpu=,time=,etime=,comm=`. The command
     /// is last because it can hold spaces. A line without the `uid` column
@@ -172,7 +280,7 @@ nonisolated public struct ProcessList: Sendable {
     }
 
     /// Whether a process named `name` (compared without case: "steam.exe")
-    /// is running. True when `ps` can't be run, so a caller waiting for one
+    /// is running. True when no listing can be had, so a caller waiting for one
     /// to go doesn't give up on a failed check.
     public static func isRunning(_ name: String) -> Bool {
         current().map { !$0.named(name).isEmpty } ?? true

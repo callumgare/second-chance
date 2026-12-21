@@ -70,4 +70,48 @@ struct ProcessListTests {
         #expect(processes.descends(300, from: 300))
         #expect(!processes.descends(400, from: 300))
     }
+
+    // Read from the kernel, as while ps is held up: a real child, with the
+    // argv[0] a Windows program under Wine shows.
+    @Test("This user's processes are listed from the kernel, each with its parent and argv[0]")
+    func listedFromTheKernel() throws {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/bash")
+        child.arguments = ["-c", #"exec -a 'C:\Program Files\Some Game\Game.exe' /bin/sleep 30"#]
+        try child.run()
+        defer { child.terminate() }
+        let pid = child.processIdentifier
+        var listed: ProcessList.Entry?
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            // bash replaces itself with sleep; until it has, argv[0] is bash's.
+            let list = try #require(ProcessList.mine())
+            #expect(list.onlyMine)
+            let allMine = list.entries.allSatisfy(\.isMine)
+            let hasLaunchd = list.entries.contains { $0.pid == 1 }
+            #expect(allMine)
+            #expect(!hasLaunchd)
+            listed = list.entries.first { $0.pid == pid }
+            if listed?.name == "Game.exe" { break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        let entry = try #require(listed)
+        #expect(entry.command == #"C:\Program Files\Some Game\Game.exe"#)
+        #expect(entry.isWine)
+        #expect(entry.parent == getpid())
+        #expect(entry.elapsedSeconds < 60)
+    }
+
+    @Test("A process's CPU time is read in seconds, whatever the timebase")
+    func cpuTime() throws {
+        var sum = 0.0
+        for index in 0..<30_000_000 { sum += Double(index) * 0.5 }
+        #expect(sum > 0)
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        let expected = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+            + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6
+        let read = try #require(ProcessList.cpuSeconds(of: getpid()))
+        #expect(abs(read - expected) < max(0.2, expected * 0.1))
+    }
 }
