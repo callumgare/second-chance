@@ -13,6 +13,7 @@
 //  One request per connection, one line each way:
 //
 //    info      -> ok open=0|1 warning=0|1 [quiet=<seconds without progress, while loading>]
+//                 [failed=1, while it says the launch failed]
 //    confirm   -> ok clicked | ok pressed   (I Understand, on the save warning)
 
 import AppKit
@@ -65,9 +66,29 @@ nonisolated enum PuppetServer {
                 let request = String(decoding: buffer[0..<count], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 let reply = handle(request)
                 logger.debug("[Puppet] \(request) -> \(reply)")
-                _ = (reply + "\n").withCString { write(client, $0, strlen($0)) }
+                send(reply, to: client, answering: request)
             }
             close(client)
+        }
+    }
+
+    /// Sends `reply` to `client`, which may have stopped waiting for it: with
+    /// the wrapp busy (capturing a hang's diagnostics, say), WrappPuppeteer
+    /// gives up on an answer after 5 s and closes its end. A plain `write`
+    /// then raised SIGPIPE, which ended the wrapp, game and all, in the middle
+    /// of a launch (December 2026); `MSG_NOSIGNAL` makes it fail with EPIPE.
+    /// The wine module's in-process puppet control learnt the same.
+    static func send(_ reply: String, to client: Int32, answering request: String) {
+        let bytes = Array((reply + "\n").utf8)
+        var sent = 0
+        while sent < bytes.count {
+            let written = bytes[sent...].withUnsafeBytes { Darwin.send(client, $0.baseAddress, $0.count, MSG_NOSIGNAL) }
+            guard written > 0 else {
+                let why = written < 0 ? String(cString: strerror(errno)) : "nothing written"
+                logger.notice("[Puppet] The answer to \(request) wasn't sent: \(why) (WrappPuppeteer stopped waiting for it)")
+                return
+            }
+            sent += written
         }
     }
 
@@ -90,7 +111,8 @@ nonisolated enum PuppetServer {
             let warning = open && globalInfoWindow?.isShowingWarning == true
             // While the game loads: seconds since its last sign of progress.
             let quiet = globalInfoWindow?.secondsWithoutProgress.map { " quiet=\(Int($0))" } ?? ""
-            return "ok open=\(open ? 1 : 0) warning=\(warning ? 1 : 0)\(quiet)"
+            let failed = open && globalInfoWindow?.showsFailedLaunch == true ? " failed=1" : ""
+            return "ok open=\(open ? 1 : 0) warning=\(warning ? 1 : 0)\(quiet)\(failed)"
         }
     }
 

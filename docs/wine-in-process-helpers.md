@@ -1288,11 +1288,17 @@ The wrapp answers for its own window the same way, on
 warning, with `quiet=<s>` while the game loads: how long the launch has gone
 without a sign of progress, as the loading window judges it
 ([wrapp-launch.md](wrapp-launch.md)), which WrappPuppeteer's wait for the game
-goes by. And `confirm` clicks **I Understand** where `InfoWindowView` reports
+goes by; and `failed=1` while the window says the launch failed (the game
+never started or ended early, or the person gave up on it), which ends that
+wait at once. And `confirm` clicks **I Understand** where `InfoWindowView` reports
 drawing it — `ok clicked` — or, if the warning is still up two seconds later,
 does what the button does — `ok pressed`. (SwiftUI's accessibility tree,
 which WrappPuppeteer used from outside, doesn't expose the button when read
-in-process, so the view records the button's frame instead.)
+in-process, so the view records the button's frame instead.) Its replies, and the window host's
+on `wine-host-<pid>.sock` (`WrappTemplate/WineHostPuppet.swift`), go out with
+`MSG_NOSIGNAL` too, through `PuppetServer.send`: with the wrapp busy capturing
+a hang's diagnostics, WrappPuppeteer gave up on an `info` after 5 s, and the
+late reply's `SIGPIPE` ended the wrapp, game and all (December 2026).
 
 The game window is the biggest visible window the process has. Two things
 learned building it:

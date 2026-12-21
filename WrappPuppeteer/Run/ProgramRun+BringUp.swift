@@ -180,6 +180,14 @@ extension ProgramRun {
             guard Date() < processDeadline, !heartbeat.isFrozen() else {
                 return .failed(noSocket(processName: processName, launchedAt: launchedAt) ?? timedOut)
             }
+            // The wrapp itself has said the launch failed: nothing more to
+            // wait for (a Big Fish game whose DRM ended without starting it
+            // once kept a run waiting out its 40 minutes).
+            if heartbeat.launchFailed {
+                logger.critical("❌ The wrapp says the launch failed, and \(processName) never appeared")
+                return .failed(noSocket(processName: processName, launchedAt: launchedAt)
+                    ?? "The wrapp said the launch failed, and \(processName) never appeared")
+            }
             if let quiet = heartbeat.secondsWithoutProgress, quiet >= options.noProgressTimeout {
                 logger.critical("❌ The wrapp's launch has shown no sign of progress for \(Int(quiet))s")
                 return .failed(noSocket(processName: processName, launchedAt: launchedAt)

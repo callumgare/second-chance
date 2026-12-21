@@ -32,6 +32,8 @@ final class WrappHeartbeat {
     /// What the last answer said of the launch's progress: how long it had
     /// gone without a sign, and when that was said (`WrappInfo.quiet`).
     private var lastQuiet: (seconds: TimeInterval, at: Date)?
+    /// Whether the last answer said the launch had failed (`WrappInfo.failed`).
+    private(set) var launchFailed = false
 
     init(socket: ControlSocket) {
         self.socket = socket
@@ -44,7 +46,9 @@ final class WrappHeartbeat {
             lastAsked = Date()
             if let reply = socket.request(.info, timeout: Self.askTimeout) {
                 lastAnswer = Date()
-                lastQuiet = WrappInfo(reply)?.quiet.map { ($0, Date()) }
+                let info = WrappInfo(reply)
+                lastQuiet = info?.quiet.map { ($0, Date()) }
+                launchFailed = info?.failed ?? false
             }
         }
         let quiet = Date().timeIntervalSince(lastAnswer)

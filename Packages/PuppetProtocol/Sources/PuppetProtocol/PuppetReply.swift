@@ -192,6 +192,9 @@ nonisolated public struct WrappInfo: Sendable, Equatable {
     /// While the game loads, how long the launch has gone without a sign of
     /// progress, in seconds: nil before loading starts and once it's done.
     public let quiet: TimeInterval?
+    /// Whether the info window says the launch failed: the game never
+    /// started, or ended before its window showed.
+    public let failed: Bool
 
     public init?(_ reply: PuppetReply) {
         let fields = reply.fields
@@ -199,5 +202,6 @@ nonisolated public struct WrappInfo: Sendable, Equatable {
         self.open = open == "1"
         self.warning = warning == "1"
         quiet = fields["quiet"].flatMap(TimeInterval.init)
+        failed = fields["failed"] == "1"
     }
 }

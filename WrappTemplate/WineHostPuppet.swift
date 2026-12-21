@@ -77,7 +77,7 @@ nonisolated enum WineHostPuppet {
             if count > 0 {
                 let request = String(decoding: buffer[0..<count], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 let reply = handle(request, box: box)
-                _ = (reply + "\n").withCString { write(client, $0, strlen($0)) }
+                PuppetServer.send(reply, to: client, answering: request)
             }
             close(client)
         }

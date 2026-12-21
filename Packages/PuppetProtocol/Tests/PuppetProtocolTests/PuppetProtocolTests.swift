@@ -130,6 +130,8 @@ struct PuppetReplyTests {
         #expect(WrappInfo(PuppetReply("ok open=1 warning=0"))?.open == true)
         #expect(WrappInfo(PuppetReply("ok open=1 warning=0"))?.quiet == nil)
         #expect(WrappInfo(PuppetReply("ok open=1 warning=0 quiet=42"))?.quiet == 42)
+        #expect(WrappInfo(PuppetReply("ok open=1 warning=0"))?.failed == false)
+        #expect(WrappInfo(PuppetReply("ok open=1 warning=0 failed=1"))?.failed == true)
         #expect(WrappInfo(PuppetReply("error")) == nil)
     }
 }

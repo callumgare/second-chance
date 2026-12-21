@@ -126,6 +126,15 @@ class InfoWindowController: NSWindowController {
         }
     }
 
+    /// Whether it says the launch has failed: the game never started or
+    /// ended early (`error`), or the person gave up on a stuck launch.
+    var showsFailedLaunch: Bool {
+        switch viewModel.phase {
+        case .error, .gaveUp: return true
+        default: return false
+        }
+    }
+
     /// Whether the save warning is currently visible.
     var isShowingWarning: Bool {
         if case .warning = viewModel.phase { return true }
