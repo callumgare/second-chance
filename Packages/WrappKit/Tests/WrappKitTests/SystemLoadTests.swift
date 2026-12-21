@@ -57,6 +57,17 @@ struct SystemLoadTests {
         #expect(Set(reading.topPrograms.map(\.name)) == ["yes", "hdiutil"])
     }
 
+    @Test("Counts a program as one whoever runs it")
+    func oneProgramWhoeverRunsIt() {
+        let ps = """
+          100     1  60.0 0:00.00 00:01 /usr/bin/sample
+          101     1  70.0 0:00.00 00:01 (sample)
+        """
+        let reading = SystemLoad.reading(from: ProcessList(psOutput: ps), excluding: 1, andDescendants: false, fastCores: 8)
+        #expect(reading.topPrograms.map(\.name) == ["sample"])
+        #expect(abs((reading.topPrograms.first?.cores ?? 0) - 1.3) < 0.001)
+    }
+
     @Test("Heavy once other programs use all but one performance core", arguments: [
         (6.7, 8, false), (7.0, 8, true), (9.2, 8, true), (2.9, 4, false), (3.0, 4, true), (0.9, 1, false), (1.0, 1, true),
     ])

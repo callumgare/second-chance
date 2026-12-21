@@ -23,6 +23,9 @@ struct ProcessNameTests {
         (#"C:\Program Files (x86)\Her Interactive\Nancy Drew Alibi in Ashes\Alibi.exe "#, "Alibi.exe"),
         (#"C:\windows\system32\start.exe"#, "start.exe"),
         ("start.exe", "start.exe"),
+        // Another user's process, whose arguments ps can't read
+        ("(sample)", "sample"),
+        ("()", "()"),
     ])
     func executable(command: String, expected: String) {
         #expect(ProcessName.executable(fromPSCommand: command) == expected)

@@ -73,11 +73,13 @@ nonisolated public enum SystemLoad {
     /// Read the current load, or nil if `ps` couldn't be run. Blocks for as
     /// long as `ps` takes (well under a second).
     ///
-    /// `excludingDescendants` leaves out everything this process started, and
-    /// what that started, as well as itself: the integration tests' own
-    /// builds (their copies, disc mounts and signing) aren't other programs
-    /// the Mac is busy with.
-    public static func read(excludingDescendants: Bool = false) -> SystemLoadReading? {
+    /// `excludingDescendants`, unless turned off, leaves out everything this
+    /// process started, and what that started, as well as itself: a build's
+    /// copies, disc mounts and signing, or a wrapp's own diagnostics (the
+    /// `sample`s a slow launch takes, which a busy Mac's warning once named as
+    /// the program keeping it busy), aren't other programs the Mac is busy
+    /// with.
+    public static func read(excludingDescendants: Bool = true) -> SystemLoadReading? {
         guard let processes = ProcessList.recent(maxAge: .seconds(2)) else { return nil }
         return reading(from: processes, excluding: ProcessInfo.processInfo.processIdentifier,
                        andDescendants: excludingDescendants, fastCores: fastCoreCount)

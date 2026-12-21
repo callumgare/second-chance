@@ -18,7 +18,13 @@ nonisolated public enum ProcessName {
     public static func executable(fromPSCommand command: String) -> String {
         let trimmed = command.trimmingCharacters(in: .whitespaces)
         let name = trimmed.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? trimmed
-        return name.trimmingCharacters(in: .whitespaces)
+        let bare = name.trimmingCharacters(in: .whitespaces)
+        // `ps` puts the name in brackets when it can't read the arguments: a
+        // process of another user's, or one exiting. It's the same program.
+        if bare.count > 2, bare.hasPrefix("("), bare.hasSuffix(")") {
+            return String(bare.dropFirst().dropLast())
+        }
+        return bare
     }
 
     /// The executable name of process `pid` as `ps` shows it: from its

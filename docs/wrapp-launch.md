@@ -483,7 +483,11 @@ log's drain queue did), and the wrapp keeps App Nap off: napped behind the
 game, at priority 4, it didn't run at all
 ([docs/wrapp-launch.md](docs/wrapp-launch.md#the-dock)). `SystemLoad`
 (`SecondChanceKit`) measures it — other programs' CPU in cores, against the
-performance-core count, heavy at all but one; the load average is useless here,
+performance-core count, heavy at all but one. Other programs leave out
+whatever the process measuring started, and what that started, so neither a
+build's copies nor a wrapp's own diagnostics (the `sample`s of a slow launch)
+count; another user's program counts under its own name, though `ps` shows it
+in brackets. the load average is useless here,
 since starved Wine threads push it past 100. Every log header carries a `load:`
 line, `SystemLoadMonitor` logs `[Load]` lines while the Mac is heavily loaded
 during a build or wrapp run, and a failure summary gives the load now and over
