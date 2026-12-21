@@ -52,11 +52,12 @@ actor MountedISOTracker {
 }
 
 /// Why a disc image or a Mac download wouldn't mount. Each case is its own
-/// kind in a failure report; `wontOpen` adds what was found in fixed words
-/// (`reportTags`), and why hdiutil turned it down is in the log.
+/// kind in a failure report; `incomplete`, `notADiscImage` and `wontOpen`
+/// add what was found in fixed words (`reportTags`), and why hdiutil turned
+/// it down is in the log.
 nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
     /// Shorter than its own header says: a download or copy that didn't finish.
-    case incomplete
+    case incomplete(Found)
     /// A raw copy of a CD in a layout that isn't converted (mode 2 without
     /// its sync and header, CD+G, a cue sheet that can't be read). Raw
     /// images of mode 1 and mode 2 form 1 data, the usual BIN, are
@@ -67,9 +68,19 @@ nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
     /// A cue sheet whose track file isn't beside it.
     case missingTrackFile
     /// No ISO 9660 header: not a copy of a CD at all.
-    case notADiscImage
+    case notADiscImage(Found)
     /// It looks whole, but hdiutil turned it down anyway.
     case wontOpen(Refusal)
+
+    /// What the file chosen as a disc is, in fixed words a basic report can
+    /// carry: told apart, a program or a Mac disk image chosen by mistake
+    /// from a copy cut short, and where it is.
+    struct Found: Equatable, Sendable {
+        /// What the file looks like inside (`ISOMounter.imageKind`).
+        var image = "unknown"
+        /// Where the file is (`ISOMounter.imageLocation`).
+        var location = "unknown"
+    }
 
     /// What was found about an image hdiutil turned down, in fixed words
     /// a basic report can carry.
@@ -86,9 +97,15 @@ nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
     }
 
     var reportTags: [String: String] {
-        guard case .wontOpen(let refusal) = self else { return [:] }
-        return ["hdiutil": refusal.hdiutil, "image_kind": refusal.image,
-                "iso_side": refusal.isoSide, "image_location": refusal.location]
+        switch self {
+        case .incomplete(let found), .notADiscImage(let found):
+            return ["image_kind": found.image, "image_location": found.location]
+        case .wontOpen(let refusal):
+            return ["hdiutil": refusal.hdiutil, "image_kind": refusal.image,
+                    "iso_side": refusal.isoSide, "image_location": refusal.location]
+        case .rawCDImage, .startsWithMusic, .missingTrackFile:
+            return [:]
+        }
     }
 
     var errorDescription: String? {
@@ -231,6 +248,14 @@ class ISOMounter {
                 refusal.image = Self.imageKind(at: image) + (converted == nil ? "" : "-converted")
                 refusal.location = Self.imageLocation(isoPath)
                 diagnosis.problem = .wontOpen(refusal)
+            }
+            switch diagnosis.problem {
+            case .incomplete:
+                diagnosis.problem = .incomplete(Self.found(image: image, original: isoPath, converted: converted))
+            case .notADiscImage:
+                diagnosis.problem = .notADiscImage(Self.found(image: image, original: isoPath, converted: converted))
+            default:
+                break
             }
             removeConverted(converted)
             logger.error("hdiutil couldn't attach \(isoPath.path): \(errorOutput) — \(diagnosis.description)")
@@ -399,7 +424,7 @@ class ISOMounter {
         guard (try? handle.seek(toOffset: descriptorOffset)) != nil,
               let descriptor = try? handle.read(upToCount: 2048), descriptor.count == 2048,
               descriptor[1...5].elementsEqual("CD001".utf8) else {
-            return (.notADiscImage,
+            return (.notADiscImage(.init()),
                     "it is \(sizeText) and has no ISO 9660 header, so it isn't a CD image (or is cut off before its first 34 KB)")
         }
         func uint32LE(_ offset: Int) -> Int64 {
@@ -411,7 +436,7 @@ class ISOMounter {
         let declared = uint32LE(80) * uint16LE(128)
         let declaredText = ByteCountFormatter.string(fromByteCount: declared, countStyle: .file)
         if declared > 0 && size < declared {
-            return (.incomplete,
+            return (.incomplete(.init()),
                     "it is truncated: \(sizeText) of the \(declaredText) its header declares (an incomplete download or copy)")
         }
         return (.wontOpen(.init()), "it is a \(sizeText) ISO 9660 image whose header declares \(declaredText)")

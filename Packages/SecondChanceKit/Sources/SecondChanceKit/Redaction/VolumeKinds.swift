@@ -83,6 +83,36 @@ nonisolated public enum VolumeKinds {
         }
     }
 
+    /// What a failure report can say of the volume a path is on, in fixed
+    /// words: its kind (`startup-disk` for the Mac's own), its file system
+    /// (`apfs`, `exfat`, `msdos`, `cd9660`…) and where it's mounted, to ask
+    /// later whether it still is.
+    public struct Facts: Sendable, Equatable {
+        public var kind: String
+        public var fileSystem: String
+        /// Nil for the startup disk.
+        public var mountPoint: String?
+    }
+
+    /// The facts of the volume `url` is on, asked now; nil when not even
+    /// the folders above it are there.
+    public static func facts(of url: URL) -> Facts? {
+        guard let info = fileSystem(of: url) else { return nil }
+        // Fixed words whatever the file system calls itself.
+        let fileSystem = String(string(info.f_fstypename).lowercased().map { $0.isLetter || $0.isNumber || $0 == "." ? $0 : "-" })
+        guard let (mountPoint, volume) = volume(info) else {
+            return Facts(kind: "startup-disk", fileSystem: fileSystem, mountPoint: nil)
+        }
+        return Facts(kind: volume.kind.rawValue, fileSystem: fileSystem, mountPoint: mountPoint)
+    }
+
+    /// Whether a volume is mounted at `mountPoint` now. A volume that has
+    /// gone can leave its folder in /Volumes behind, so this asks the
+    /// kernel's list of mounts, not whether the folder is there.
+    public static func isMounted(_ mountPoint: String) -> Bool {
+        mounted().contains { string($0.f_mntonname) == mountPoint }
+    }
+
     // MARK: Asking macOS
 
     /// Every mount, from the kernel's own list without asking any of them

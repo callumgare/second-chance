@@ -28,7 +28,7 @@ struct ISOImageDiagnosisTests {
         let url = try write(isoHeader(blocks: 1_000, length: 100 * 2048))
         defer { try? FileManager.default.removeItem(at: url) }
         let diagnosis = ISOMounter.diagnoseImage(at: url)
-        #expect(diagnosis.problem == .incomplete)
+        #expect(diagnosis.problem == .incomplete(.init()))
         #expect(diagnosis.description.hasPrefix("it is truncated"))
     }
 
@@ -37,7 +37,7 @@ struct ISOImageDiagnosisTests {
         let url = try write(Data(repeating: 0x5A, count: 50_000))
         defer { try? FileManager.default.removeItem(at: url) }
         let diagnosis = ISOMounter.diagnoseImage(at: url)
-        #expect(diagnosis.problem == .notADiscImage)
+        #expect(diagnosis.problem == .notADiscImage(.init()))
         #expect(diagnosis.description.contains("no ISO 9660 header"))
     }
 

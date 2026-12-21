@@ -448,6 +448,7 @@ extension WrappBuildError {
     nonisolated var reportTags: [String: String] {
         switch self {
         case .engineUnavailable(let failure): failure.reportTags
+        case .discImage(let error): error.reportTags
         default: [:]
         }
     }

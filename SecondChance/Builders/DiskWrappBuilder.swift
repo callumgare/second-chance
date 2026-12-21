@@ -17,6 +17,7 @@ import Foundation
 import Logging
 import GameCatalog
 import SecondChanceKit
+import SecondChanceReporting
 import Synchronization
 import WrappBuilder
 
@@ -202,6 +203,7 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                     await bus.publishWrappBuild(.isoMounted(mounted))
                 }
                 let disk1Root = disk1Mounted ?? disk1
+                let volume = await noteVolume(of: disk1Root)
 
                 await bus.publishWrappBuild(.progress(.detectingGame(substep: nil)))
                 // Before detection, so an installed game whose folder name
@@ -213,7 +215,13 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                         ? gameInfoProvider.allGames().first { installed.contains($0.programID) }?.title : nil
                     throw WrappBuildError.installedGameNotInstaller(title: title)
                 }
-                let gameSlug = try await gameDetector.detectGame(fromDisk: disk1Root)
+                let gameSlug: String
+                do {
+                    gameSlug = try await gameDetector.detectGame(fromDisk: disk1Root)
+                } catch {
+                    await noteUnreadable(disk1Root, volume: volume, error: error)
+                    throw error
+                }
                 let gameInfo = gameInfoProvider.gameInfo(for: gameSlug)
                 logger.notice("Detected game: \(gameInfo.title)")
                 if gameInfo.id == GameInfo.unknownGame.id {
@@ -228,7 +236,14 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                 // costs nothing. ScummVM runs a game from the disc's files.
                 var installerName: String?
                 if gameInfo.composition.launcher == .wine {
-                    switch try GameDetector.installerLookup(in: disk1Root) {
+                    let lookup: GameDetector.InstallerLookup
+                    do {
+                        lookup = try GameDetector.installerLookup(in: disk1Root)
+                    } catch {
+                        await noteUnreadable(disk1Root, volume: volume, error: error)
+                        throw error
+                    }
+                    switch lookup {
                     case .recognised:
                         break
                     case .none:
@@ -257,6 +272,35 @@ final class DiskWrappBuilder: WrappBuildStrategy {
             await bus.publishWrappBuild(.failed(buildError))
             throw error
         }
+    }
+
+    /// What the chosen disc's volume is, logged and added to the report
+    /// trail (`disc` `chosen:external-drive:exfat`), so a failure reading it
+    /// says whether it was a disc, an image or a drive.
+    private func noteVolume(of disk: URL) async -> VolumeKinds.Facts? {
+        let facts = await Blocking.run { VolumeKinds.facts(of: disk) }
+        guard let facts else {
+            logger.warning("Disk 1 is on no volume that's there")
+            FailureReporter.addToTrail("disc", "chosen:missing")
+            return nil
+        }
+        logger.notice("Disk 1 is on \(facts.kind) (\(facts.fileSystem))")
+        FailureReporter.addToTrail("disc", "chosen:\(facts.kind):\(facts.fileSystem)")
+        return facts
+    }
+
+    /// A disc read a moment ago that can't be read now: whether its
+    /// volume is still mounted tells a drive that dropped out (or was
+    /// ejected) from one whose files can't be read, which the error alone
+    /// doesn't (`disc` `unreadable:gone`, `unreadable:mounted`).
+    private func noteUnreadable(_ disk: URL, volume: VolumeKinds.Facts?, error: Error) async {
+        let state = await Blocking.run { () -> String in
+            guard let mountPoint = volume?.mountPoint else { return "startup-disk" }
+            return VolumeKinds.isMounted(mountPoint) ? "mounted" : "gone"
+        }
+        let exists = FileManager.default.fileExists(atPath: disk.path)
+        logger.error("Couldn't read disk 1 (\(error.localizedDescription)): its volume is \(state), the folder \(exists ? "is" : "isn't") there")
+        FailureReporter.addToTrail("disc", "unreadable:\(state)")
     }
 
     // MARK: - ISO Lifecycle (builder-owned)

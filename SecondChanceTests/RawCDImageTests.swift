@@ -179,6 +179,9 @@ struct RawCDImageTests {
             "hdiutil": "not-recognised", "image_kind": "iso9660", "iso_side": "mount-failed", "image_location": "internal"
         ])
         #expect(DiscImageError.rawCDImage.reportTags.isEmpty)
+        #expect(DiscImageError.notADiscImage(.init(image: "udif", location: "external")).reportTags == [
+            "image_kind": "udif", "image_location": "external"
+        ])
         #expect(ISOMounter.hdiutilReason("hdiutil: attach failed - image not recognised") == "not-recognised")
         #expect(ISOMounter.hdiutilReason("hdiutil: attach failed - no mountable file systems") == "no-mountable-fs")
         #expect(ISOMounter.hdiutilReason("hdiutil: attach failed - Operation not permitted") == "permission")

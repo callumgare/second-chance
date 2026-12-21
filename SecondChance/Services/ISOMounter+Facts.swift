@@ -28,6 +28,14 @@ extension ISOMounter {
         return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "none" : "other"
     }
 
+    /// What a report can say of a file that didn't mount: what it looks
+    /// like inside (`-converted` when it was a raw image or cue sheet
+    /// converted first) and where the file the person chose is.
+    nonisolated static func found(image: URL, original: URL, converted: URL?) -> DiscImageError.Found {
+        DiscImageError.Found(image: imageKind(at: image) + (converted == nil ? "" : "-converted"),
+                             location: imageLocation(original))
+    }
+
     /// What the file's first sectors say it is: `raw-cd`, `iso9660`,
     /// `iso9660-udf`, `udf`, `apm` or `apm-iso9660` (a hybrid Mac and PC
     /// disc), `hfs`, `hfs-plus`, `udif` (a Mac disk image), `empty`,
