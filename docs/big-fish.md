@@ -375,26 +375,37 @@ programs find each other by hidden windows titled with their addresses; the
 game service's is `BFG_DRM_<guid>`. When a trial's page has loaded, the Game
 Manager starts `gmActivator.exe` and the game service, then looks for the
 service's window every 15 ms, for 30 s of `bfgcommon.dll`'s clock, before
-filling in the page's games; its page doesn't answer meanwhile. If the
-window isn't up in that time it stops looking, the page fills in, and the
-Play Now pressed then is dropped silently: the service sits idle until its
-300 s timer ends it, and the wrapp says Big Fish's launcher has exited
-without starting the game. Pausing the service as it starts makes this
-happen every time (the clock creeps while `gmActivator.exe` runs, so the
-looks last about 30 s after it ends). So the proxy also watches
-`bfgcommon.dll`'s looks: it finds `FindWindowW` by name rather than importing
-it, so the proxy points `user32.dll`'s export of it at its own before
-`bfgcommon.dll` runs, passing every other caller's straight on. While a look
-for the game service's window misses, the clock creeps as for the DRM, for at most 10
-minutes of real time, so a service that never comes is still given up on.
-It logs the wait's start (`bfgcommon.dll is waiting for the game service's
-window`), its end (`the game service's window is up after 0.5 s (33
-looks)`), and a give-up (`stopped looking for the game service's window`).
-The wrapp's Play Now follows those lines (`BigFishLaunchClock.serviceWait`):
-while the Game Manager waits for its service, a page that doesn't answer
-isn't a failure, and if the Game Manager gave up on the service, the launch
-fails at once with that reason rather than pressing a Play that would be
-lost.
+filling in the page's games. If the window isn't up in that time it stops
+looking, and a Play Now pressed then is dropped silently: the service sits
+idle until its 300 s timer ends it, and the wrapp says Big Fish's launcher
+has exited without starting the game. Pausing the service as it starts makes
+this happen every time (the clock creeps while `gmActivator.exe` runs, so
+the looks last about 30 s after it ends). A Play Now pressed *while* it
+looks is lost the same way: the page usually holds such a press until the
+window is up, but not always, and twice in one run (December 2026) a Play
+that came 40 ms into the looks ended them after two, and the game never
+started. So the proxy also watches `bfgcommon.dll`'s looks: it finds
+`FindWindowW` by name rather than importing it, so the proxy points
+`user32.dll`'s export of it at its own before `bfgcommon.dll` runs, passing
+every other caller's straight on. While a look for the game service's window
+misses, the clock creeps as for the DRM, until the window is up or 10 minutes
+of real time have passed, so a service that never comes is still given up
+on; a pause in the looks doesn't end the wait. It logs whether it watches
+them at all (`waits for the game service yes`, in the line it logs once in
+place), the wait's start (`bfgcommon.dll is waiting for the game service's
+window`), a pause in it (`hasn't looked for the game service's window for
+10 s: still waiting`), its end (`the game service's window is up after 0.5 s
+(33 looks)`, or `is up at the first look` when the service was already
+running) and its cap (`the game service's window isn't up after 10
+minutes`). It also logs each program `bfgcommon.dll` starts and how long the
+start took (`bfgcommon.dll started bfggameservices.exe (pid 512) in 0.3 s`),
+so a service that was never started shows in the log as such. The wrapp's
+Play Now follows those lines (`BigFishLaunchClock.serviceWait`): while the
+proxy watches the looks, Play waits until it says the window is up, and a
+page that doesn't answer meanwhile isn't a failure; if the cap passes, the
+launch fails at once with that reason rather than pressing a Play that would
+be lost. Without the proxy watching (`SECOND_CHANCE_LAUNCH_CLOCK=0`), Play
+goes as soon as the page shows the game.
 
 The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
 session and the Game Manager's environment sets it for a trial

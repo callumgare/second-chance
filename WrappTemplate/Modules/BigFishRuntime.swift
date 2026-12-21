@@ -223,6 +223,7 @@ final class BigFishRuntime: GameStarting {
     func abandonWaitingIf() -> ((Set<ProcessList.Entry>) -> String?)? {
         let trial = trial
         let server = config.wine.server
+        let prefix = config.winePrefix
         var missing = 0
         return { [logger] processes in
             if let gaveUp = trial?.gaveUp { return gaveUp }
@@ -237,6 +238,11 @@ final class BigFishRuntime: GameStarting {
                 // The Game Manager's account, as for a trial whose DRM ended.
                 trial.gaveUp = reason
                 Self.logWhyNot(trial, logger: logger)
+            } else {
+                // An owned game's launch ran Big Fish's service alone, which
+                // logs to the Game Manager's log: its only account of why.
+                let lines = BigFishGameManager.recentLog(inPrefix: prefix, lines: 30)
+                logger.error("[Game Launch] The Game Manager's log ends:\n\(lines.isEmpty ? "(empty)" : lines.joined(separator: "\n"))")
             }
             return reason
         }
