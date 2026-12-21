@@ -23,4 +23,23 @@ public enum BigFishLaunchClock {
         guard environment[switchVariable] != "0" else { return [:] }
         return [gameVariable: gameExe.lastPathComponent]
     }
+
+    /// Where `bfgcommon.dll` has got to in waiting for the game service's
+    /// window, which it does before handing the service a launch: until the
+    /// window is up the Game Manager's page doesn't answer, and if it gives
+    /// up, a Play pressed then is dropped without a word.
+    nonisolated public enum ServiceWait: Equatable, Sendable {
+        case waiting
+        case up
+        case gaveUp
+    }
+
+    /// What a line of the proxy's output says of that wait, if anything.
+    public nonisolated static func serviceWait(in line: String) -> ServiceWait? {
+        guard line.contains("[launch-clock]") else { return nil }
+        if line.contains("is waiting for the game service's window") { return .waiting }
+        if line.contains("the game service's window is up") { return .up }
+        if line.contains("stopped looking for the game service's window") { return .gaveUp }
+        return nil
+    }
 }

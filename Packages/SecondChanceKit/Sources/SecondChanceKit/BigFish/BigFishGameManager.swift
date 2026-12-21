@@ -74,6 +74,9 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
     /// The Game Manager this started: `wine` waits for it (`start.exe
     /// /exec`), so it runs exactly as long as the Game Manager does.
     private var client: WineProcess?
+    /// What the launch clock last said of `bfgcommon.dll`'s wait for the game
+    /// service's window, from the Game Manager's output.
+    private var serviceWait: BigFishLaunchClock.ServiceWait?
     /// The exe of the game the Game Manager will start, whose in-process
     /// helpers (native fullscreen, mode scaling) are armed through the Game
     /// Manager's environment: a game it starts gets its, as one Steam starts
@@ -128,9 +131,15 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         guard let port = DevToolsPage.freePort() else { throw BigFishError.couldNotStart("no free port") }
         let desktop = await WineDesktop.start(wine, logger: logger, outputLogger: outputLogger)
         state.withLock { self.desktop = desktop }
+        let onOutputLine = onOutputLine
         let client = try wine.start(.program(Self.windowsClient, ["--remote-debugging-port=\(port)"]),
                                     environment: environment,
-                                    output: .log(outputLogger, onLine: onOutputLine))
+                                    output: .log(outputLogger, onLine: { [weak self] line in
+                                        if let wait = BigFishLaunchClock.serviceWait(in: line) {
+                                            self?.state.withLock { self?.serviceWait = wait }
+                                        }
+                                        onOutputLine?(line)
+                                    }))
         state.withLock { self.client = client }
         logger.notice("Started the Game Manager (DevTools on port \(port))")
 
@@ -199,13 +208,36 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         // Play reads the game's record from the installed games, which the
         // page fills in after it has loaded: asked at once, a relaunch's
         // trial failed with "Cannot read property 'extraUrls' of undefined".
-        let deadline = Date().addingTimeInterval(60)
-        while try await status(of: sku) == nil, Date() < deadline {
+        // Meanwhile the Game Manager starts its game service and waits for
+        // it, and its page doesn't answer until the service is up; the launch
+        // clock says how that wait goes (docs/big-fish.md#the-launch-clock),
+        // and while it lasts it isn't counted against the page.
+        var deadline = Date().addingTimeInterval(60)
+        while true {
+            let asked = Date()
+            let found: BigFishGameStatus?
+            do {
+                found = try await status(of: sku)
+            } catch DevToolsPage.DevToolsError.timedOut where waitingForService {
+                logger.notice("The Game Manager's page is busy while it waits for its game service")
+                continue
+            }
+            let took = Date().timeIntervalSince(asked)
+            if took >= 1 {
+                logger.debug("The Game Manager's page answered after \(String(format: "%.1f", took))s")
+            }
+            if waitingForService { deadline = Date().addingTimeInterval(60) }
+            if found != nil || Date() >= deadline { break }
             try await Task.sleep(for: .milliseconds(500))
         }
+        // It gave up on the service: Play would be dropped, the service then
+        // idling until its own timer ends it.
+        if state.withLock({ serviceWait }) == .gaveUp { throw BigFishError.gameServiceDidNotStart }
         try await currentPage().run(Script.play(sku: sku.description))
         logger.notice("Asked the Game Manager to start \(sku)")
     }
+
+    private var waitingForService: Bool { state.withLock { serviceWait == .waiting } }
 
     public func status(of sku: BigFishSKU) async throws -> BigFishGameStatus? {
         try await currentPage().evaluate(Script.status(sku: sku.description), as: BigFishGameStatus?.self)
@@ -408,6 +440,8 @@ nonisolated public enum BigFishError: Error, Equatable, CustomStringConvertible 
     case couldNotStart(String)
     case exited
     case libraryUnavailable
+    /// It started its game service, which never came up for it to hand a launch to.
+    case gameServiceDidNotStart
 
     public var description: String {
         switch self {
@@ -415,6 +449,7 @@ nonisolated public enum BigFishError: Error, Equatable, CustomStringConvertible 
         case .couldNotStart(let why): "the Game Manager couldn't start: \(why)"
         case .exited: "the Game Manager quit"
         case .libraryUnavailable: "the Game Manager didn't get the account's library"
+        case .gameServiceDidNotStart: "the Game Manager's game service didn't come up"
         }
     }
 }

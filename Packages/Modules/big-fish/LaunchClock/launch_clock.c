@@ -23,7 +23,13 @@
 // activator), not one of Big Fish's own bfg programs nor the game: then it
 // creeps, at SECOND_CHANCE_LAUNCH_CLOCK_RATE (default 0.02) of real time, so
 // the wait lasts as long as the DRM is at work, and a DRM that ends without
-// answering is timed out as before. Once a process of the game's program
+// answering is timed out as before. It creeps too while bfgcommon.dll looks
+// for the game service's window and doesn't find it: before it hands the
+// service anything (a trial's Play Now) it starts the service and looks for
+// its window every 15 ms for 30 s of its clock, then drops what it was to
+// hand over, silently, if the window isn't up; a busy Mac can start the
+// service that slowly. The looks still end when the service never comes
+// (after SERVICE_WAIT_MS of real time). Once a process of the game's program
 // exists (looked for twice a second), or 30 minutes have passed, the clock
 // jumps forward to real time and stays there, so whatever Big Fish measures
 // from then on (a trial's playing time included) is measured in real time.
@@ -41,6 +47,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 // ---------------------------------------------------------------------------
 // Logging: through Wine's own debug output, which reaches the wrapp's log.
@@ -104,6 +111,16 @@ static void set_speed(double new_speed) {
     base_real_counter = counter.QuadPart;
     speed = new_speed;
     ReleaseSRWLockExclusive(&lock);
+}
+
+// Why the clock creeps: the DRM running, or bfgcommon.dll waiting for the game
+// service's window. The speed is changed only here, under `state_lock`.
+static CRITICAL_SECTION state_lock;
+static BOOL drm_running, service_waiting;
+
+static void update_speed_locked(void) {
+    double wanted = (drm_running || service_waiting) ? rate : 1;
+    if (wanted != speed) set_speed(wanted);
 }
 
 static DWORD WINAPI slow_GetTickCount(void) {
@@ -307,6 +324,115 @@ static BOOL point_import(HMODULE module, const char *dll, const char *name, void
     return FALSE;
 }
 
+// Point `module`'s export of `name` at `to`, for whoever looks it up from now
+// on. An export is an address relative to the module's base, which in a 32-bit
+// process reaches anywhere by wrapping around.
+static BOOL point_export(HMODULE module, const char *name, void *to) {
+    BYTE *base = (BYTE *)module;
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY *dir = &nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!dir->VirtualAddress) return FALSE;
+    IMAGE_EXPORT_DIRECTORY *exports = (IMAGE_EXPORT_DIRECTORY *)(base + dir->VirtualAddress);
+    DWORD *names = (DWORD *)(base + exports->AddressOfNames);
+    WORD *ordinals = (WORD *)(base + exports->AddressOfNameOrdinals);
+    DWORD *functions = (DWORD *)(base + exports->AddressOfFunctions);
+    DWORD relative = (DWORD)((ULONG_PTR)to - (ULONG_PTR)base);
+    // An address inside the export directory would be read as a forwarder's name.
+    if (relative >= dir->VirtualAddress && relative < dir->VirtualAddress + dir->Size) return FALSE;
+    for (DWORD i = 0; i < exports->NumberOfNames; i++) {
+        if (strcmp((const char *)(base + names[i]), name) != 0) continue;
+        DWORD *slot = &functions[ordinals[i]];
+        DWORD old;
+        if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return FALSE;
+        *slot = relative;
+        VirtualProtect(slot, sizeof *slot, old, &old);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// ---------------------------------------------------------------------------
+// Waiting for the game service. bfgcommon.dll finds each of Big Fish's
+// programs by a hidden window titled with its address; the game service's is
+// BFG_DRM_<guid>. A wait starts with a look that misses, and ends when a look
+// finds the window, or when the looks stop (bfgcommon.dll gave up). The clock
+// creeps through it, for at most SERVICE_WAIT_MS of real time.
+//
+// bfgcommon.dll doesn't import FindWindowW: it looks it up by name when it
+// first needs it. So user32.dll's export of it is pointed here (point_export),
+// before bfgcommon.dll runs any code of its own, and only its calls, for the
+// game service's window, are watched; any other caller's pass straight on.
+
+enum { SERVICE_WAIT_MS = 10 * 60 * 1000, LOOKS_STOPPED_MS = 2000 };
+
+static HWND (WINAPI *real_FindWindowW)(LPCWSTR, LPCWSTR);
+static ULONGLONG service_wait_since, service_last_look;  // real ms; since is 0 when not waiting
+static LONG service_looks;
+static BOOL service_gave_up;  // the last wait ended without the window, and none has found it since
+static BYTE *common_start, *common_end;  // bfgcommon.dll's image
+
+static BOOL is_service_window(LPCWSTR title) {
+    return title && wcsncmp(title, L"BFG_DRM_", 8) == 0;
+}
+
+static HWND WINAPI clock_FindWindowW(LPCWSTR window_class, LPCWSTR title) {
+    BYTE *caller = (BYTE *)__builtin_return_address(0);
+    HWND found = real_FindWindowW(window_class, title);
+    if (released || caller < common_start || caller >= common_end || !is_service_window(title)) return found;
+    ULONGLONG real = real_GetTickCount64();
+    EnterCriticalSection(&state_lock);
+    if (!found) {
+        if (!service_wait_since) {
+            service_wait_since = real;
+            service_looks = 0;
+        }
+        service_looks++;
+        service_last_look = real;
+        // The first look is whether it's running at all; the second is a wait.
+        if (service_looks == 2 && real - service_wait_since < SERVICE_WAIT_MS) {
+            service_waiting = TRUE;
+            update_speed_locked();
+            say("bfgcommon.dll is waiting for the game service's window: the clock creeps until it's up");
+        }
+    } else if (service_wait_since || service_gave_up) {
+        if (service_wait_since && service_looks >= 2)
+            say("the game service's window is up after %.1f s (%ld looks)",
+                (real - service_wait_since) / 1000.0, service_looks);
+        else if (service_gave_up)
+            say("the game service's window is up, after bfgcommon.dll had stopped looking for it");
+        service_wait_since = 0;
+        service_gave_up = FALSE;
+        service_waiting = FALSE;
+        update_speed_locked();
+    }
+    LeaveCriticalSection(&state_lock);
+    return found;
+}
+
+// From the watch: end a wait whose looks have stopped, and stop creeping for
+// one that has lasted SERVICE_WAIT_MS. The time is read under the lock, as a
+// look made since an earlier reading would be after it.
+static void check_service_wait(void) {
+    EnterCriticalSection(&state_lock);
+    ULONGLONG real = real_GetTickCount64();
+    if (service_wait_since && real - service_last_look >= LOOKS_STOPPED_MS) {
+        if (service_looks >= 2) {
+            say("bfgcommon.dll stopped looking for the game service's window after %.1f s (%ld looks) without finding it",
+                (service_last_look - service_wait_since) / 1000.0, service_looks);
+            service_gave_up = TRUE;
+        }
+        service_wait_since = 0;
+        service_waiting = FALSE;
+        update_speed_locked();
+    } else if (service_waiting && real - service_wait_since >= SERVICE_WAIT_MS) {
+        service_waiting = FALSE;
+        update_speed_locked();
+        say("the game service's window isn't up after %d minutes: the clock keeps real time while bfgcommon.dll looks for it",
+            SERVICE_WAIT_MS / 60000);
+    }
+    LeaveCriticalSection(&state_lock);
+}
+
 // ---------------------------------------------------------------------------
 // Watching for the DRM, and for the game.
 
@@ -364,17 +490,28 @@ static DWORD WINAPI watch(void *unused) {
             break;
         }
         if (seen.drm[0] && !drm[0]) {
-            set_speed(rate);
+            EnterCriticalSection(&state_lock);
+            drm_running = TRUE;
+            update_speed_locked();
+            LeaveCriticalSection(&state_lock);
             crept_since = real;
             say("%s is running: the clock creeps at %.2f until it ends", seen.drm, rate);
         } else if (!seen.drm[0] && drm[0]) {
-            set_speed(1);
-            say("%s has ended after %.1f s: the clock keeps real time", drm, (real - crept_since) / 1000.0);
+            EnterCriticalSection(&state_lock);
+            drm_running = FALSE;
+            update_speed_locked();
+            LeaveCriticalSection(&state_lock);
+            say("%s has ended after %.1f s: the clock %s", drm, (real - crept_since) / 1000.0,
+                service_waiting ? "creeps on while bfgcommon.dll waits for the game service" : "keeps real time");
         }
         lstrcpynA(drm, seen.drm, sizeof drm);
+        check_service_wait();
         Sleep(LOOK_EVERY_MS);
     }
-    set_speed(1);
+    EnterCriticalSection(&state_lock);
+    drm_running = service_waiting = FALSE;
+    update_speed_locked();
+    LeaveCriticalSection(&state_lock);
     InterlockedExchange(&released, 1);
     return 0;
 }
@@ -407,6 +544,7 @@ static void install(void) {
     start_ms = base_real_ms = base_ms = real_GetTickCount64();
     base_real_counter = base_counter = now.QuadPart;
 
+    InitializeCriticalSection(&state_lock);
     BOOL tick = point_import(common, "KERNEL32.dll", "GetTickCount", (void *)slow_GetTickCount);
     BOOL counter = point_import(common, "KERNEL32.dll", "QueryPerformanceCounter", (void *)slow_QueryPerformanceCounter);
     BOOL time = real_timeGetTime && point_import(common, "WINMM.dll", "timeGetTime", (void *)slow_timeGetTime);
@@ -427,9 +565,16 @@ static void install(void) {
         say("found none of bfgcommon.dll's clock imports: the clock is left alone");
         return;
     }
-    say("bfgcommon.dll's clock creeps at %.2f while the DRM runs, until %s starts (GetTickCount %s, QueryPerformanceCounter %s, timeGetTime %s, SetTimer %s, timeSetEvent %s)",
+    real_FindWindowW = user32 ? (HWND (WINAPI *)(LPCWSTR, LPCWSTR))(void *)GetProcAddress(user32, "FindWindowW") : NULL;
+    IMAGE_NT_HEADERS *common_nt = (IMAGE_NT_HEADERS *)((BYTE *)common + ((IMAGE_DOS_HEADER *)common)->e_lfanew);
+    common_start = (BYTE *)common;
+    common_end = common_start + common_nt->OptionalHeader.SizeOfImage;
+    BOOL service = real_FindWindowW
+        && (point_import(common, "USER32.dll", "FindWindowW", (void *)clock_FindWindowW)
+            || point_export(user32, "FindWindowW", (void *)clock_FindWindowW));
+    say("bfgcommon.dll's clock creeps at %.2f while the DRM runs, until %s starts (GetTickCount %s, QueryPerformanceCounter %s, timeGetTime %s, SetTimer %s, timeSetEvent %s, waits for the game service %s)",
         rate, game_exe, tick ? "yes" : "no", counter ? "yes" : "no", time ? "yes" : "no",
-        window_timers ? "yes" : "no", time_events ? "yes" : "no");
+        window_timers ? "yes" : "no", time_events ? "yes" : "no", service ? "yes" : "no");
     HANDLE thread = CreateThread(NULL, 0, watch, NULL, 0, NULL);
     if (thread) CloseHandle(thread);
     else InterlockedExchange(&released, 1);

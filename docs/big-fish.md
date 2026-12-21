@@ -370,13 +370,40 @@ trial's minutes, runs slow. No other module, program or clock is touched,
 and Big Fish's files are left as they are: an unlicensed launch fails just
 as before.
 
+**It holds the clock back while the game service starts, too.** Big Fish's
+programs find each other by hidden windows titled with their addresses; the
+game service's is `BFG_DRM_<guid>`. When a trial's page has loaded, the Game
+Manager starts `gmActivator.exe` and the game service, then looks for the
+service's window every 15 ms, for 30 s of `bfgcommon.dll`'s clock, before
+filling in the page's games; its page doesn't answer meanwhile. If the
+window isn't up in that time it stops looking, the page fills in, and the
+Play Now pressed then is dropped silently: the service sits idle until its
+300 s timer ends it, and the wrapp says Big Fish's launcher has exited
+without starting the game. Pausing the service as it starts makes this
+happen every time (the clock creeps while `gmActivator.exe` runs, so the
+looks last about 30 s after it ends). So the proxy also watches
+`bfgcommon.dll`'s looks: it finds `FindWindowW` by name rather than importing
+it, so the proxy points `user32.dll`'s export of it at its own before
+`bfgcommon.dll` runs, passing every other caller's straight on. While a look
+for the game service's window misses, the clock creeps as for the DRM, for at most 10
+minutes of real time, so a service that never comes is still given up on.
+It logs the wait's start (`bfgcommon.dll is waiting for the game service's
+window`), its end (`the game service's window is up after 0.5 s (33
+looks)`), and a give-up (`stopped looking for the game service's window`).
+The wrapp's Play Now follows those lines (`BigFishLaunchClock.serviceWait`):
+while the Game Manager waits for its service, a page that doesn't answer
+isn't a failure, and if the Game Manager gave up on the service, the launch
+fails at once with that reason rather than pressing a Play that would be
+lost.
+
 The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
 session and the Game Manager's environment sets it for a trial
 (`BigFishLaunchClock`); `SECOND_CHANCE_LAUNCH_CLOCK=0` (`--debug
 no-launch-clock` on `sc wrapp run`) leaves it unset, so
-the clock runs at its real rate. The proxy logs to the wrapp's log as
-`[launch-clock]`: when the DRM started and ended, and how far ahead the
-clock jumped when the game started.
+the clock runs at its real rate, and the Game Manager's wait for its game
+service is left alone. The proxy logs to the wrapp's log as
+`[launch-clock]`: when the DRM started and ended, how the wait for the game
+service went, and how far ahead the clock jumped when the game started.
 
 ## Armadillo under Rosetta
 
