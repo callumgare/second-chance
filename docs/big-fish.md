@@ -162,7 +162,14 @@ account owns as `INSTALL` runs. Step by step:
    `.bigFishGamesOwned`. A game named up front takes its English edition if
    the account has it, else any edition it has.
 6. **Download, install, activate** (`BIG-FISH.INSTALL`). `downloadNewGame` with
-   `downloadFullVersion` false for a trial; then the game's state is read every
+   `downloadFullVersion` false for a trial. A game bought is asked for only
+   once the page has the Mac's hardware ID (`GM.data.userData.hardwareID`,
+   which the native side sends as `hardwareIDUpdate` a while after it
+   starts), asking for it as the page itself does, for up to 15 minutes:
+   the game is activated with it the moment it's installed, and without it
+   the page puts up error 1401 ("Unable to find the hardwareID") and the
+   game fails, as a White Wolf build's did on a loaded Mac in December 2026.
+   Then the game's state is read every
    2 s for up to 4 hours. Downloading and installing show their progress.
    Activation ("Activating the game", with no percentage) has no state of
    its own for a game bought: the Game Manager runs the game's Big Fish

@@ -215,6 +215,7 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
     }
 
     public func download(_ sku: BigFishSKU, fullVersion: Bool) async throws {
+        if fullVersion { try await waitForHardwareID() }
         try await currentPage().run(Script.download(sku: sku.description, fullVersion: fullVersion))
         logger.notice("Asked the Game Manager to download \(sku)\(fullVersion ? "" : " (free trial)")")
     }
@@ -362,6 +363,37 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             }
         }
     }
+
+    /// A game bought is activated with the Mac's hardware ID, which the
+    /// Game Manager's native side gives its page (`hardwareIDUpdate`) some
+    /// time after it starts. Once installed, the game is activated at once,
+    /// and with no ID yet the page puts up error 1401 and the game fails: a
+    /// White Wolf build did, its install ending 3 minutes after the Game
+    /// Manager started on a loaded Mac. So a download waits until the page
+    /// has the ID, having asked for it as the page does after a 1401, and
+    /// goes ahead after `hardwareIDWait` regardless, for the 1401 to say so.
+    private func waitForHardwareID() async throws {
+        let started = Date()
+        var asked = false
+        while try await !currentPage().evaluate(Script.hasHardwareID, as: Bool.self) {
+            let waited = Date().timeIntervalSince(started)
+            if waited >= Self.hardwareIDWait {
+                logger.warning("The Game Manager still has no hardware ID after \(Int(waited)) s: downloading regardless")
+                return
+            }
+            if !asked {
+                logger.notice("Waiting for the Game Manager's hardware ID, without which it can't activate the game")
+                try await currentPage().run(Script.askHardwareID)
+                asked = true
+            }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        let waited = Date().timeIntervalSince(started)
+        logger.notice("The Game Manager has its hardware ID\(asked ? String(format: " after %.1f s", waited) : "")")
+    }
+
+    /// How long a download waits for the Game Manager's hardware ID.
+    static let hardwareIDWait: TimeInterval = 15 * 60
 
     /// How long Play waits when the Game Manager shows neither an activator
     /// nor a look for its game service (every trial's launch has shown its
@@ -523,6 +555,12 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
           return library ? library.map(g => ({sku: String(g.sku), title: String(g.title || '')})) : null;
         })()
         """
+
+        /// Whether the page has the Mac's hardware ID, which activating a
+        /// game bought needs (`activateSingleGame`, `gameReadyToActivate`).
+        static let hasHardwareID = "!!GM.data.userData.hardwareID"
+        /// Ask the native side for it, as the page does after a 1401.
+        static let askHardwareID = "GM.util.retrieveHardwareID(); true"
 
         static func download(sku: String, fullVersion: Bool) -> String {
             "GM.controller.event_to_native('downloadNewGame', {wrappingID: \(quoted(sku)), downloadFullVersion: \(fullVersion)}); true"
