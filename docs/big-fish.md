@@ -177,7 +177,15 @@ account owns as `INSTALL` runs. Step by step:
    the game was on. A failed build's log ends with the last 40 lines of the
    Game Manager's own, `bfglog.txt` (`GAME_LOCAL_ACTIVATION_BEGIN` without
    its `END` is an activation that failed), as its prefix goes with the
-   build. Meanwhile, as `--decline-directx` says,
+   build. A page that doesn't answer 15 times in a row fails the build. In
+   one December 2026 run the Game Manager's page stopped answering for good
+   partway through a trial's install, with Wine's loader lock held in it
+   (`loader_section … wait timed out`) and nothing seen of what held it. So
+   after two in a row the build samples the Game Manager's main process,
+   keeps the sample in `~/Library/Logs/SecondChance/diagnostics/` and logs
+   whether it shows the lock cycle of
+   [Steam's web helper deadlock](wine.md#steams-web-helper-deadlock).
+   Meanwhile, as `--decline-directx` says,
    `big-fish-directx-cancel.au3` cancels Microsoft's DirectX web setup, which
    each game's installer starts and would otherwise sit on its licence page.
    Then `--into` is made a link to the folder the game went in.

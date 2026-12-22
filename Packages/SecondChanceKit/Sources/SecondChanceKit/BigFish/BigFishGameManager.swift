@@ -11,6 +11,8 @@
 import Foundation
 import GameCatalog
 import Logging
+import ProcessKit
+import WineKit
 import WrappFormat
 
 private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Shared.BigFish")
@@ -52,6 +54,14 @@ nonisolated public protocol BigFishGameManaging: Sendable {
     func signInForTesting(email: String, password: String) async throws
     /// Quit it and end the prefix's Wine session.
     func shutdown(timeout: TimeInterval) async
+    /// When its page has stopped answering: a `sample` of its main process,
+    /// kept in the diagnostics folder, and whether it shows Wine's lock
+    /// cycle (`WineLockCycle`). Nil when there's nothing to sample.
+    func sampleWhileUnanswering() async -> String?
+}
+
+extension BigFishGameManaging {
+    public func sampleWhileUnanswering() async -> String? { nil }
 }
 
 nonisolated public final class BigFishGameManager: BigFishGameManaging, @unchecked Sendable {
@@ -257,6 +267,30 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         }
         try await currentPage().run(Script.play(sku: sku.description))
         logger.notice("Asked the Game Manager to start \(sku)")
+    }
+
+    public func sampleWhileUnanswering() async -> String? {
+        let wine = wine
+        let programs = await Blocking.run { wine.server.programs() }
+        // The main process: every other one (renderer, GPU, utility) has a --type=.
+        guard let main = programs.first(where: { entry in
+            entry.name.lowercased() == "bfgclient.exe"
+                && !(ProcessName.arguments(ofPID: entry.pid) ?? []).contains { $0.contains("--type=") }
+        }) else { return nil }
+        let folder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/SecondChance/diagnostics", isDirectory: true)
+        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime])
+        let file = folder.appendingPathComponent("big-fish-game-manager-\(stamp)-\(main.pid).txt")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let result = try await Process.output(of: "/usr/bin/sample", [String(main.pid), "1", "-mayDie", "-file", file.path])
+            guard result.succeeded else { return "sample of bfgclient.exe (pid \(main.pid)) exited \(result.status)" }
+            let finding = WineLockCycle.analyse(sample: try String(contentsOf: file, encoding: .utf8))
+            return "bfgclient.exe (pid \(main.pid)) \(finding.isDeadlock ? "is in Wine's lock cycle" : "isn't in Wine's lock cycle")"
+                + " (\(finding)); its sample: \(file.path)"
+        } catch {
+            return "couldn't sample bfgclient.exe (pid \(main.pid)): \(error)"
+        }
     }
 
     private var waitingForService: Bool { state.withLock { serviceWatch.wait == .waiting } }

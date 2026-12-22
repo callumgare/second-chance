@@ -872,6 +872,12 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
             } catch {
                 statusFailures += 1
                 logger.warning("Couldn't read the Game Manager's progress (\(statusFailures) in a row): \(ErrorChain.describe(error))")
+                // Its page stopped answering for good in a December 2026
+                // run, with Wine's loader lock held in it; what holds it
+                // was never seen. Looked at once, while it's stuck.
+                if statusFailures == 2, let sampled = await manager.sampleWhileUnanswering() {
+                    logger.warning("The Game Manager's page isn't answering: \(sampled)")
+                }
                 if statusFailures >= Self.statusFailureLimit { throw error }
                 try await Task.sleep(for: installPollInterval)
                 continue
