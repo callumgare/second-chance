@@ -206,11 +206,25 @@ extension ProgramRun {
         // A program whose screen another process shows (the wrapp, for
         // Basilisk II's Mac) has no window of its own: its helper names the
         // process whose window it is.
-        let shownBy = ControlSocket(path: directory + "/game-\(firstPid).sock").request(.hello, timeout: 10)
-            .flatMap { PuppetHello($0).shownBy }
-        if let shownBy {
-            logger.notice("   Its screen is shown in another process's window (PID: \(shownBy))")
+        // Asked until the helper answers: its socket is served once it
+        // exists, but may not be listening yet, and a hello refused then
+        // left a hosted game's window, which is the wrapp's, never matched
+        // (a December 2026 run waited out its 5 minutes on one).
+        let helloSocket = ControlSocket(path: directory + "/game-\(firstPid).sock")
+        var shownBy: Int32?
+        var helloAnswered = false
+        var lastHello = Date.distantPast
+        let askHello = {
+            guard !helloAnswered, Date().timeIntervalSince(lastHello) >= 1 else { return }
+            lastHello = Date()
+            guard let reply = helloSocket.request(.hello, timeout: 10) else { return }
+            helloAnswered = true
+            shownBy = PuppetHello(reply).shownBy
+            if let shownBy {
+                logger.notice("   Its screen is shown in another process's window (PID: \(shownBy))")
+            }
         }
+        askHello()
         // That process has other windows (the wrapp's loading window): the
         // game's is the one at least as big as the screen it shows, once
         // the helper knows the screen's size.
@@ -235,6 +249,7 @@ extension ProgramRun {
             timeout: options.windowDetectTimeout,
             where: { $0.ownerPid == shownBy ? showsScreen($0) : games.pids().contains($0.ownerPid) },
             giveUp: {
+                askHello()
                 if !games.pids().isEmpty { lastAlive = Date() }
                 return Date().timeIntervalSince(lastAlive) > 10 || heartbeat.isFrozen()
             })
