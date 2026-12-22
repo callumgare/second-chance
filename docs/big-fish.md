@@ -419,23 +419,29 @@ pid) says nothing of the Game Manager's. So the wrapp counts only the lines
 of processes other than the services `bfgcommon.dll` started, read from
 `started bfggameservices.exe (pid …)`.
 
-The Game Manager starts its service in one of three ways, all seen in
-December 2026's runs: by itself about half a second after `gmActivator.exe`
-starts, by itself 60 s after it (59.8 to 60.3 s, four times), or only when
-Play comes, when the page holds that Play until the window is up. The game's
-record shows on the page at about the moment of the first. Two earlier rules
-pressed Play into the looks, and all 8 such launches lost it:
+Across December 2026's runs, a trial's Play reached the game service in two
+cases only:
 
-- Going as soon as the page showed the game, unless a look was already said
-  to be under way, pressed Play 10 to 90 ms after the looks began, before
-  the wrapp had read the line that said so.
-- Waiting up to 60 s for a look pressed Play at 60 s, just as the Game
-  Manager started its service by itself.
+- It came after the Game Manager had found the window. Sometimes the Game
+  Manager starts its service by itself about half a second after
+  `gmActivator.exe` starts, and then finds the window within a second or so.
+- It came with no look under way and `gmActivator.exe` already ended. The
+  Play then started the service, and the page held it until the window was
+  up.
 
-Every launch whose Play came after the Game Manager's "up" started its game.
-With no look under way, Play goes 75 s after `gmActivator.exe` started
-(`BigFishGameManager.serviceStartsBy`), past the latest start of its own,
-and that Play starts the service (three of three reruns).
+Every other Play was lost (17 launches). Some came during a look: going as
+soon as the page showed the game pressed Play 10 to 90 ms after the looks
+began, because the game shows on the page at about the moment the Game
+Manager starts its service by itself. Others started the service while
+`gmActivator.exe` still ran: the Game Manager looked twice or not at all,
+and never found the window. That happened with Play at a fixed 60 s or 75 s
+after the launch began.
+
+So Play waits for one of those two cases
+(`BigFishLaunchClock.ServiceWatch.playReachesService`). The game can't
+start before `gmActivator.exe` ends in either case, so the wait costs
+nothing. Only when neither an activator nor a look shows within 2 minutes
+does Play go regardless (`BigFishGameManager.noActivatorWait`).
 
 The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
 session and the Game Manager's environment sets it for a trial

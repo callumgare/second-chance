@@ -93,16 +93,37 @@ struct BigFishLaunchClockTests {
         #expect(BigFishLaunchClock.startedServicePid(in: managerStartsService[1]) == 796)
         #expect(BigFishLaunchClock.startedServicePid(in: managerStartsService[0]) == nil)
     }
-    @Test("The activator's start is when the Game Manager's clock first creeps, not the service's")
-    func activatorStart() {
-        let first = Date(timeIntervalSince1970: 1000), later = Date(timeIntervalSince1970: 1060)
+    /// Whether Play reaches the service after `lines`, read in order.
+    private func playReaches(after lines: [String]) -> Bool {
         var watch = BigFishLaunchClock.ServiceWatch()
-        watch.read("[launch-clock] 464: bfgcommon.dll started bfggameservices.exe (pid 848) in 0.1 s", at: first)
-        // The service's Armadillo launcher, which says nothing of the activator.
-        watch.read("[launch-clock] 848: ztjwjlb.exe is running: the clock creeps at 0.02 until it ends", at: first)
-        #expect(watch.activatorStarted == nil)
-        watch.read("[launch-clock] 464: gmActivator.exe is running: the clock creeps at 0.02 until it ends", at: first)
-        watch.read("[launch-clock] 464: gmActivator.exe is running: the clock creeps at 0.02 until it ends", at: later)
-        #expect(watch.activatorStarted == first)
+        lines.forEach { watch.read($0) }
+        return watch.playReachesService
+    }
+
+    private let activatorRuns = "[launch-clock] 464: gmActivator.exe is running: the clock creeps at 0.02 until it ends"
+    private let activatorEnds = "[launch-clock] 464: gmActivator.exe has ended after 36.0 s: the clock keeps real time"
+
+    @Test("Play waits while the activator runs with no service found")
+    func notWhileTheActivatorRuns() {
+        #expect(!playReaches(after: []))
+        #expect(!playReaches(after: [activatorRuns]))
+    }
+
+    @Test("Play goes once the activator has ended, with no look under way")
+    func onceTheActivatorHasEnded() {
+        #expect(playReaches(after: [activatorRuns, activatorEnds]))
+        #expect(!playReaches(after: [activatorRuns, activatorEnds] + managerStartsService))
+    }
+
+    @Test("Play goes once the Game Manager has found the window, the activator running or not")
+    func onceTheWindowIsFound() {
+        #expect(playReaches(after: [activatorRuns] + managerStartsService
+            + ["[launch-clock] 464: the game service's window is up after 0.8 s (52 looks)"]))
+    }
+
+    @Test("The service's own programs say nothing of the Game Manager's activator")
+    func theServicesLauncherIsntTheActivator() {
+        #expect(!playReaches(after: [activatorRuns, managerStartsService[1],
+                                     "[launch-clock] 796: ztjwjlb.exe has ended after 35.0 s: the clock keeps real time"]))
     }
 }

@@ -68,23 +68,38 @@ public enum BigFishLaunchClock {
     nonisolated public struct ServiceWatch: Equatable, Sendable {
         /// Where the Game Manager's wait has got to; nil before it begins.
         public private(set) var wait: ServiceWait?
-        /// When the Game Manager's activator (or another program it started
-        /// that slows its clock) was first said to be running.
-        public private(set) var activatorStarted: Date?
+        /// Whether the Game Manager's activator (or another program it
+        /// started that slows its clock) has been said to run, and whether it
+        /// still is.
+        public private(set) var activatorSeen = false
+        public private(set) var activatorRunning = false
         private var servicePids: Set<Int> = []
 
         public init() {}
 
-        public mutating func read(_ line: String, at now: Date = Date()) {
+        public mutating func read(_ line: String) {
             if let service = BigFishLaunchClock.startedServicePid(in: line) {
                 servicePids.insert(service)
                 return
             }
             if let pid = BigFishLaunchClock.pid(in: line), servicePids.contains(pid) { return }
-            if activatorStarted == nil, line.contains(" is running: the clock creeps") {
-                activatorStarted = now
+            if line.contains(" is running: the clock creeps") {
+                activatorSeen = true
+                activatorRunning = true
+            } else if line.contains(" has ended after ") {
+                activatorRunning = false
             }
             if let said = BigFishLaunchClock.serviceWait(in: line) { wait = said }
+        }
+
+        /// Whether a Play pressed now reaches the game service: once the
+        /// Game Manager has found its window, or, with no look under way,
+        /// once its activator has ended, when the Play starts the service and
+        /// the page holds it until the window is up. One pressed while it
+        /// looks, or that starts the service while the activator runs, is
+        /// lost (December 2026: every one of 17).
+        public var playReachesService: Bool {
+            wait == .up || (wait != .waiting && activatorSeen && !activatorRunning)
         }
     }
 }

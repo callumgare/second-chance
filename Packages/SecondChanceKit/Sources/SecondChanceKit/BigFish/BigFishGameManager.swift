@@ -218,19 +218,18 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         // Play reads the game's record from the installed games, which the
         // page fills in after it has loaded: asked at once, a relaunch's
         // trial failed with "Cannot read property 'extraUrls' of undefined".
-        // Meanwhile the Game Manager may start its game service and look for
-        // its window, and a Play pressed while it looks is lost without a
-        // word: the looks stop at once and the service idles until its own
-        // timer ends it (docs/big-fish.md#the-launch-clock). It starts the
-        // service by itself about half a second after its activator, or 60 s
-        // after it, or only when Play comes, when the page holds the Play
-        // until the window is up (December 2026's runs). So Play goes once
-        // the launch clock says the Game Manager has found the window, the
-        // page's time not counted meanwhile, failing if the clock's 10
-        // minutes pass first; or, with no look under way, once 75 s have
-        // passed since the activator started, past the latest start of its
-        // own measured (60.3 s). Going once the game showed instead pressed
-        // Play 10 to 90 ms into a look 8 times in those runs, every one lost.
+        // Meanwhile the Game Manager starts its activator and may start its
+        // game service and look for its window. A Play reaches the service
+        // only if it comes once the Game Manager has found the window, or,
+        // with no look under way, once the activator has ended: the Play
+        // then starts the service and the page holds it until the window is
+        // up. One pressed while it looks, or that starts the service while
+        // the activator runs, is lost without a word, the service idling
+        // until its own timer ends it (docs/big-fish.md#the-launch-clock).
+        // So Play waits for one of those (`playReachesService`), the page's
+        // time not counted meanwhile, failing if the clock's 10 minutes for
+        // a look pass first. The game can't start before the activator ends
+        // whichever way, so waiting for it costs nothing.
         let started = Date()
         var saidWaiting = false
         while true {
@@ -246,14 +245,13 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             if took >= 1 {
                 logger.debug("The Game Manager's page answered after \(String(format: "%.1f", took))s")
             }
-            let (wait, activatorStarted) = state.withLock { (serviceWatch.wait, serviceWatch.activatorStarted) }
-            if wait == .notUp { throw BigFishError.gameServiceDidNotStart }
-            if found != nil, wait == .up { break }
-            // Never while a look is under way. Without an activator seen, the
-            // time counts from when Play was first asked for.
-            if wait != .waiting, Date() >= (activatorStarted ?? started).addingTimeInterval(Self.serviceStartsBy) {
-                let missing = found == nil ? "the game on the Game Manager's page" : "a look for its game service"
-                logger.notice("Pressing Play \(Int(Self.serviceStartsBy)) s after the activator started, without \(missing)")
+            let watch = state.withLock { serviceWatch }
+            if watch.wait == .notUp { throw BigFishError.gameServiceDidNotStart }
+            if found != nil, watch.playReachesService { break }
+            // No activator at all, and no look: go after a while as before,
+            // rather than wait for ever on a sign that isn't coming.
+            if !watch.activatorSeen, watch.wait == nil, Date() >= started.addingTimeInterval(Self.noActivatorWait) {
+                logger.warning("Pressing Play after \(Int(Self.noActivatorWait)) s with no activator or look for the game service seen")
                 break
             }
             if found != nil, !saidWaiting {
@@ -290,10 +288,10 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         }
     }
 
-    /// How long after the activator starts Play goes with no look for the
-    /// game service under way: past the 60 s at which the Game Manager
-    /// starts the service by itself (59.8 to 60.3 s in December 2026).
-    static let serviceStartsBy: TimeInterval = 75
+    /// How long Play waits when the Game Manager shows neither an activator
+    /// nor a look for its game service (every trial's launch has shown its
+    /// activator within seconds).
+    static let noActivatorWait: TimeInterval = 120
 
     private var waitingForService: Bool { state.withLock { serviceWatch.wait == .waiting } }
 
