@@ -42,4 +42,44 @@ public enum BigFishLaunchClock {
         if line.contains("the game service's window isn't up after") { return .notUp }
         return nil
     }
+
+    /// The Windows pid of the process a line of the proxy's comes from:
+    /// `[launch-clock] 464: …` is process 464's.
+    nonisolated static func pid(in line: String) -> Int? {
+        guard let range = line.range(of: "[launch-clock] ") else { return nil }
+        let digits = line[range.upperBound...].prefix { $0.isNumber }
+        return Int(digits)
+    }
+
+    /// The pid of the game service `bfgcommon.dll` started, from the
+    /// proxy's `started bfggameservices.exe (pid 796)`.
+    nonisolated static func startedServicePid(in line: String) -> Int? {
+        guard line.contains("[launch-clock]"), let range = line.range(of: "started bfggameservices.exe (pid ") else {
+            return nil
+        }
+        return Int(line[range.upperBound...].prefix { $0.isNumber })
+    }
+
+    /// The Game Manager's wait for its game service, followed through the
+    /// proxy's lines. The game service loads `bfgcommon.dll`, and so the
+    /// proxy, too, and its own look for its window ("up at the first look")
+    /// says nothing of the Game Manager's: only the lines of processes other
+    /// than the services it started count.
+    nonisolated public struct ServiceWatch: Equatable, Sendable {
+        /// Where the Game Manager's wait has got to; nil before it begins.
+        public private(set) var wait: ServiceWait?
+        private var servicePids: Set<Int> = []
+
+        public init() {}
+
+        public mutating func read(_ line: String) {
+            if let service = BigFishLaunchClock.startedServicePid(in: line) {
+                servicePids.insert(service)
+                return
+            }
+            guard let said = BigFishLaunchClock.serviceWait(in: line) else { return }
+            if let pid = BigFishLaunchClock.pid(in: line), servicePids.contains(pid) { return }
+            wait = said
+        }
+    }
 }

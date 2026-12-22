@@ -399,19 +399,33 @@ window`), a pause in it (`hasn't looked for the game service's window for
 running) and its cap (`the game service's window isn't up after 10
 minutes`). It also logs each program `bfgcommon.dll` starts and how long the
 start took (`bfgcommon.dll started bfggameservices.exe (pid 512) in 0.3 s`),
-so a service that was never started shows in the log as such. The wrapp's
-Play Now follows those lines (`BigFishLaunchClock.serviceWait`): while a look
-is under way, Play waits until the proxy says the window is up, and a page
-that doesn't answer meanwhile isn't a failure; if the cap passes, the launch
+so a service that was never started shows in the log as such.
+
+The wrapp presses Play Now only once the proxy says the Game Manager has
+found the window (`BigFishLaunchClock.ServiceWatch`). A page that doesn't
+answer meanwhile isn't a failure. If the 10-minute cap passes, the launch
 fails at once with that reason rather than pressing a Play that would be
-lost. With no look under way, Play goes as soon as the page shows the game:
-the Game Manager often starts its service only when Play comes (a trial's
-`gmActivator.exe` runs first), so waiting for an "up" then would only hold
-Play back. Until December 2026 Play waited up to 60 s for one in every
-launch, which put every trial's Play at the moment its `gmActivator.exe`
-had run 60 s; in the four trials of one run that never started their game,
-`gmActivator.exe` was still running then and ran on for minutes (whether
-that timing is why is unconfirmed).
+lost. The game service loads `bfgcommon.dll`, and so the proxy, too, and
+its own look for its window (`is up at the first look`, from the service's
+pid) says nothing of the Game Manager's. So the wrapp counts only the lines
+of processes other than the services `bfgcommon.dll` started, read from
+`started bfggameservices.exe (pid …)`.
+
+Every trial's launch in December 2026's runs (138) started
+`gmActivator.exe` and then the game service before its Play. The game's
+record shows on the page at about the moment the service starts. Two earlier
+rules pressed Play into the looks, and all 8 such launches lost it:
+
+- Going as soon as the page showed the game, unless a look was already said
+  to be under way, pressed Play 10 to 90 ms after the looks began, before
+  the wrapp had read the line that said so.
+- Waiting up to 60 s for a look pressed Play at 60 s. The Game Manager
+  starts its service by itself 60 s after `gmActivator.exe` when nothing
+  else has made it start sooner, so Play and the looks came together.
+
+Every launch whose Play came after the Game Manager's "up" started its game.
+Only if 2 minutes pass with no look under way and no "up" (or the game not
+yet on the page) does Play go regardless, as it went after 60 s before.
 
 The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
 session and the Game Manager's environment sets it for a trial

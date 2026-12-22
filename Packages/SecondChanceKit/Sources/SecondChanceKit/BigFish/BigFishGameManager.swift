@@ -74,9 +74,9 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
     /// The Game Manager this started: `wine` waits for it (`start.exe
     /// /exec`), so it runs exactly as long as the Game Manager does.
     private var client: WineProcess?
-    /// What the launch clock last said of `bfgcommon.dll`'s wait for the game
+    /// What the launch clock has said of `bfgcommon.dll`'s wait for the game
     /// service's window, from the Game Manager's output.
-    private var serviceWait: BigFishLaunchClock.ServiceWait?
+    private var serviceWatch = BigFishLaunchClock.ServiceWatch()
     /// The exe of the game the Game Manager will start, whose in-process
     /// helpers (native fullscreen, mode scaling) are armed through the Game
     /// Manager's environment: a game it starts gets its, as one Steam starts
@@ -135,8 +135,8 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         let client = try wine.start(.program(Self.windowsClient, ["--remote-debugging-port=\(port)"]),
                                     environment: environment,
                                     output: .log(outputLogger, onLine: { [weak self] line in
-                                        if let wait = BigFishLaunchClock.serviceWait(in: line) {
-                                            self?.state.withLock { self?.serviceWait = wait }
+                                        if line.contains("[launch-clock]") {
+                                            self?.state.withLock { self?.serviceWatch.read(line) }
                                         }
                                         onOutputLine?(line)
                                     }))
@@ -211,15 +211,20 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         // Meanwhile the Game Manager starts its game service and looks for
         // its window, and a Play pressed before it has found it is lost
         // without a word: the looks stop at once and the service idles until
-        // its own timer ends it (December 2026, twice in one run, Play having
-        // come 40 ms into the looks). So while the launch clock says a look
-        // is under way (docs/big-fish.md#the-launch-clock), Play waits until
-        // it says the window is up, the page's time not counted meanwhile,
-        // and fails if the clock's 10 minutes pass first. With no look under
-        // way, Play goes once the game shows: the Game Manager often starts
-        // its service only when Play comes, so waiting for an "up" then only
-        // held every trial's Play back 60 s (December 2026).
-        var deadline = Date().addingTimeInterval(60)
+        // its own timer ends it. So Play waits until the launch clock says
+        // the Game Manager has found the window
+        // (docs/big-fish.md#the-launch-clock), the page's time not counted
+        // meanwhile, and fails if the clock's 10 minutes pass first. Every
+        // trial's launch starts the activator and then the service before
+        // its Play (all 138 in December 2026's runs), and the game's record
+        // shows on the page at about the moment the service starts: going
+        // once the game showed, unless a look was already said to be under
+        // way, pressed Play 10 to 90 ms into the looks in 8 launches of
+        // those runs, every one lost. The Game Manager starts the service by
+        // itself within 60 s of the activator even with no Play, so only if
+        // no look has begun in twice that does Play go regardless, as it
+        // went after 60 s before when the game hadn't shown.
+        let noLookDeadline = Date().addingTimeInterval(120)
         var saidWaiting = false
         while true {
             let asked = Date()
@@ -234,12 +239,16 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             if took >= 1 {
                 logger.debug("The Game Manager's page answered after \(String(format: "%.1f", took))s")
             }
-            let wait = state.withLock { serviceWait }
+            let wait = state.withLock { serviceWatch.wait }
             if wait == .notUp { throw BigFishError.gameServiceDidNotStart }
-            let lookUnderWay = wait == .waiting
-            if lookUnderWay { deadline = Date().addingTimeInterval(60) }
-            if found != nil, !lookUnderWay { break }
-            if Date() >= deadline { break }
+            if found != nil, wait == .up { break }
+            // Never while a look is under way; otherwise, after 2 minutes, go
+            // as before rather than wait for ever on a sign that isn't coming.
+            if wait != .waiting, Date() >= noLookDeadline {
+                let missing = found == nil ? "the game on the Game Manager's page" : "a look for its game service"
+                logger.warning("Pressing Play after 2 minutes without \(missing)")
+                break
+            }
             if found != nil, !saidWaiting {
                 logger.notice("Waiting for the Game Manager's game service before pressing Play")
                 saidWaiting = true
@@ -250,7 +259,7 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         logger.notice("Asked the Game Manager to start \(sku)")
     }
 
-    private var waitingForService: Bool { state.withLock { serviceWait == .waiting } }
+    private var waitingForService: Bool { state.withLock { serviceWatch.wait == .waiting } }
 
     public func status(of sku: BigFishSKU) async throws -> BigFishGameStatus? {
         try await currentPage().evaluate(Script.status(sku: sku.description), as: BigFishGameStatus?.self)
