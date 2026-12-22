@@ -275,7 +275,10 @@ The rules a host must keep, each learnt the hard way:
   running beside the game raises) both take key that way. Whether key went to
   such a panel or to a window of the wrapp's own is only known a turn of the
   run loop after the window resigns (`decideLostFocus`), logged `another
-  app's panel took key while the app stays active`. The program is told
+  app's panel took key while the app stays active`. A window the program
+  hid resigns key as it goes, before the window it shows next takes it, and
+  isn't taken for one under a panel: the program did it, and is told as
+  ever. The program is told
   after all if the wrapp is left while the panel has the key
   (`appResigned`), as for any switch away. A Mac app stays active under such a
   panel, and a fullscreen Direct3D game told it lost focus minimises itself

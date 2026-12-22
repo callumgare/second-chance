@@ -920,8 +920,10 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         }
         // Nor, until the app is left, to another app's panel that takes key
         // while this app stays active, which only a turn later tells apart
-        // from a window of the app's own taking it.
-        if NSApp.isActive, !host.appResigning {
+        // from a window of the app's own taking it. Not a window the program
+        // hid, which resigns key as it goes: that's the program's own doing
+        // (Iji hiding its loading window for its game's), told as ever.
+        if NSApp.isActive, !host.appResigning, isVisible {
             lostFocusPending = true
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated { self?.decideLostFocus() }
