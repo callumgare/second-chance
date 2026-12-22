@@ -153,7 +153,6 @@ final class ScenarioRunner {
             logger.notice("  ℹ️  \(list.count) screen(s) tagged \(tag) for \(wrapp.gameSlug): \(list.map(\.name).joined(separator: ", "))")
         }
         if let goalTag, screens[goalTag] == nil, readNeedles.allSatisfy({ !$0.spec.tags.contains(goalTag) }) {
-            session.forceQuit()
             return "The scenario's \(stage.id) stage waits for \(goalTag), but \(wrapp.gameSlug) has no needle tagged so"
         }
         let watch = GoalWatch(goal: stage.goal, session: session)
@@ -178,7 +177,6 @@ final class ScenarioRunner {
             if let front = session.lostFocus() {
                 if ended { return nil }
                 logger.error("❌ The game lost focus before its goal (in front: \(front))")
-                session.forceQuit()
                 return notFound
             }
             logger.notice("  → Attempt \(attempt) (elapsed: \(String(format: "%.1f", Date().timeIntervalSince(startTime)))s)")
@@ -249,7 +247,6 @@ final class ScenarioRunner {
         session.diagnosticCapture(prefix: "exit-not-found")
         session.optionalScreenshot(prefix: "exit-not-found")
         WindowFinder.logAllWindows()
-        session.forceQuit()
         return notFound
     }
 
@@ -309,7 +306,6 @@ final class ScenarioRunner {
             }
             if let failure = click(at: point, untilEnded: !ended) {
                 session.journal.failed(inHandler: handler.id)
-                session.forceQuit()
                 return .finished(failure)
             }
             screensRecognised.insert(name)
@@ -363,7 +359,6 @@ final class ScenarioRunner {
             logger.notice("  ✓ At the menu: quitting through the game's Quit menu item, as ⌘⌥Q does...")
             if let failure = pressQuit(times: quits ?? 1) {
                 session.journal.failed(inHandler: handler.id)
-                session.forceQuit()
                 return .finished(failure)
             }
             return .finished(nil)

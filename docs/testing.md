@@ -629,7 +629,10 @@ force quits them** (`FailureCapture`): 3 s of each one's stacks (`sample`),
 then the wrapp's own diagnostics bundle (SIGUSR1), waited for up to 45 s.
 The test attaches the stacks and the bundle's summary, and names the
 bundle, which stays in the slot's `~/Library/Logs/SecondChance/diagnostics`.
-Without it, a wrapp that stopped answering left no sign of why.
+Without it, a wrapp that stopped answering left no sign of why. A
+scenario that fails leaves the wrapp and the game running for this, and
+the run ends them once it's done: the scenario once ended them itself, so
+the capture found them gone, as it did a Lost Queen frozen at its menu.
 
 **A wrapp that freezes fails the test, saying so** (`WrappHeartbeat`). The
 wrapp answers `info` on its socket from its main thread, so one that goes

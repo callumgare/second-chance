@@ -137,13 +137,15 @@ struct ProgramRun {
                 return watchOnly(up, seconds: seconds)
             }
             let runner = ScenarioRunner(session: up, test: test)
+            // A failed scenario leaves the wrapp and the game running, so
+            // what they were doing is caught before they're ended (a frozen
+            // Lost Queen was once ended first, leaving nothing of it).
             if let failure = runner.run() {
                 let wrappFrozen = !up.app.isTerminated && WrappHeartbeat(socket: up.wrappSocket).confirmFrozen()
                 FailureCapture.capture(wrappPid: up.app.processIdentifier, gamePid: up.gamePid)
                 up.recorder?.stop()
-                guard wrappFrozen else { return .failed(failure) }
                 up.forceQuit()
-                return .failed("The wrapp froze (\(failure))")
+                return .failed(wrappFrozen ? "The wrapp froze (\(failure))" : failure)
             }
             session = up
         case .over(let result):

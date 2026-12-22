@@ -25,7 +25,6 @@ extension ScenarioRunner {
         case .check(let check):
             guard !ended, found else { return .next }
             guard check == "menu" else {
-                session.forceQuit()
                 return .finished("The scenario asks for a check called \(check), which WrappPuppeteer doesn't have")
             }
             switch MenuCheck(session: session).run(state: state, shotPath: look.shotPath, switchedAway: &switchedAway) {
@@ -39,7 +38,6 @@ extension ScenarioRunner {
                 return .lookAgain
             case .done: return .next
             case .failed(let failure):
-                session.forceQuit()
                 return .finished(failure)
             }
 
@@ -47,7 +45,6 @@ extension ScenarioRunner {
             if let front = session.lostFocus() {
                 if ended { return .finished(nil) }
                 logger.error("❌ The game lost focus before \(handler.id)'s click (in front: \(front))")
-                session.forceQuit()
                 return .finished(notFound)
             }
             var clickAt = point
@@ -56,7 +53,6 @@ extension ScenarioRunner {
             }
             logger.notice(remembered.acted ? "  ✓ \(handler.id): clicking its \(handler.when) again..." : "  ✓ \(handler.id): found its \(handler.when), clicking...")
             if let failure = click(at: clickAt, untilEnded: !ended) {
-                session.forceQuit()
                 return .finished(failure)
             }
             remembered.acted = true
@@ -85,7 +81,6 @@ extension ScenarioRunner {
             logger.notice("  ✓ \(handler.id): found its \(handler.when), listening for its sound...")
             if let failure = soundFailure() {
                 session.diagnosticCapture(prefix: "no-sound")
-                session.forceQuit()
                 return .finished(failure)
             }
             remembered.acted = true
@@ -95,7 +90,6 @@ extension ScenarioRunner {
         case .quit(let times):
             logger.notice("  ✓ \(handler.id): found its \(handler.when), quitting the program as its app's Quit does...")
             if let failure = pressQuit(times: times) {
-                session.forceQuit()
                 return .finished(failure)
             }
             return .finished(nil)
@@ -227,7 +221,6 @@ extension ScenarioRunner {
         do {
             sequence = try KeySequence(parsing: keys)
         } catch {
-            session.forceQuit()
             return .finished("The scenario's keys \(keys) can't be pressed: \(error)")
         }
         // Keys that give their own pace (`gap=`, or typing) change the picture
@@ -255,7 +248,6 @@ extension ScenarioRunner {
                 switch session.regainFocus(before: pressing) {
                 case .focused: return .startHandlerAgain
                 case .timedOut, .blocked:
-                    session.forceQuit()
                     return .finished(notFound)
                 }
             }
@@ -264,7 +256,6 @@ extension ScenarioRunner {
                 before = session.pictureProbe()
             }
             guard session.game.press(pressing) else {
-                session.forceQuit()
                 return .finished("Couldn't press \(pressing) in the program (its helper may predate keys)")
             }
             last = pressing
