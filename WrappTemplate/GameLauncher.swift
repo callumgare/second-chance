@@ -900,6 +900,10 @@ class GameLauncher {
         frozenAtEnd = freezeWatch?.frozenFor
         freezeWatch?.stop()
         if freezeWatch?.isFrozen == true { onResumed?() }
+        // Its clock is read no more: left, one a launch would pile up in the
+        // temporary folder (a launch removes its own, by the wrapp's pid,
+        // only as it starts).
+        watchers.frameClock?.remove()
         gameWindowPid.withLock { $0 = nil }
         // Judged straight away: how soon after a Wine error it came matters.
         // A wrapp that is quitting stopped the game itself, and a game killed
