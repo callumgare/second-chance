@@ -7,9 +7,11 @@
 //  - starts with `runWithoutCrashHandler()`, so it doesn't inherit Sentry's
 //    exception ports (docs/failure-reports.md#child-processes)
 //  - gets stdin from /dev/null, unless it's run in the terminal
-//  - has its output logged line by line, each line carrying its pid
+//  - has its output logged line by line, each line carrying its pid, read
+//    from a socket pair rather than a pipe (`OutputChannel`), so output held
+//    open for a whole session takes nothing from the Mac's pipe memory
 //  - is never waited on for EOF for more than a few seconds, since Wine's
-//    background services inherit its pipes and hold them open.
+//    background services inherit its output and hold it open.
 
 import Foundation
 import Synchronization
@@ -133,9 +135,9 @@ nonisolated extension Wine {
 
     // MARK: - Launching
 
-    /// How many of a program's pipes are still open, to wait (briefly) for
-    /// their last lines. Unlike a `DispatchGroup`, it can be let go with
-    /// pipes still open, which Wine's background services make routine: a
+    /// How many of a program's output channels are still open, to wait
+    /// (briefly) for their last lines. Unlike a `DispatchGroup`, it can be
+    /// let go with channels still open, which Wine's background services make routine: a
     /// group freed while entered crashes the process.
     final class OpenPipes: Sendable {
         private let open: Mutex<Int>
@@ -162,9 +164,9 @@ nonisolated extension Wine {
     private struct Launched {
         let process: WineProcess
         let name: String
-        /// Counts down once per pipe, at its EOF.
+        /// Counts down once per channel, at its EOF.
         let eofs: OpenPipes
-        let pipes: [Pipe]
+        let channels: [OutputChannel]
     }
 
     private func launch(
@@ -192,7 +194,7 @@ nonisolated extension Wine {
         process.currentDirectoryURL = command.directory ?? defaultDirectory
         let wineProcess = WineProcess(process)
 
-        var pipes: [Pipe] = []
+        var channels: [OutputChannel] = []
         switch output {
         case .terminal:
             // Wired explicitly: Foundation nominally inherits them, but not
@@ -206,22 +208,34 @@ nonisolated extension Wine {
             process.standardError = capture ?? FileHandle.nullDevice
         case .log:
             process.standardInput = FileHandle.nullDevice
-            pipes = [Pipe(), Pipe()]
-            process.standardOutput = pipes[0]
-            process.standardError = pipes[1]
+            // Socket pairs, not pipes: a program's output stays open as long
+            // as its session, and read slowly on a busy Mac, pipes held that
+            // long spent the Mac's store of pipe memory (`OutputChannel`).
+            do {
+                channels = [try OutputChannel(), try OutputChannel()]
+            } catch {
+                launcherLogger.error("Could not start \(command.displayName): \(error)")
+                throw error
+            }
+            process.standardOutput = channels[0].fileHandleForWriting
+            process.standardError = channels[1].fileHandleForWriting
         }
 
         do {
             try process.runWithoutCrashHandler()
         } catch {
+            channels.forEach { $0.closeWritingEnd() }
             launcherLogger.error("Could not start \(command.displayName): \(error)")
             throw error
         }
+        // The program has its own copies; ours would keep its output from
+        // ever ending.
+        channels.forEach { $0.closeWritingEnd() }
         watch?.started(pid: process.processIdentifier, detail: command.arguments.joined(separator: " "))
 
-        // Attached once the pid is known, so every line carries it; the pipes
-        // hold anything written in the meantime.
-        let eofs = OpenPipes(pipes.count)
+        // Attached once the pid is known, so every line carries it; the
+        // channels hold anything written in the meantime.
+        let eofs = OpenPipes(channels.count)
         if case .log(let logger, let onLine) = output {
             let metadata: Logger.Metadata = ["pid": "\(process.processIdentifier)", "program": "\(command.displayName)"]
             let seeLine: @Sendable (String) -> Void = { line in
@@ -229,12 +243,12 @@ nonisolated extension Wine {
                 extraOnLine?(line)
                 onLine?(line)
             }
-            for (pipe, level) in zip(pipes, [Logger.Level.notice, .warning]) {
-                ProcessLineLogger.attach(to: pipe, logger: logger, level: level, metadata: metadata,
+            for (channel, level) in zip(channels, [Logger.Level.notice, .warning]) {
+                ProcessLineLogger.attach(to: channel, logger: logger, level: level, metadata: metadata,
                                          onLine: seeLine, onEOF: { eofs.closed() })
             }
         }
-        return Launched(process: wineProcess, name: command.displayName, eofs: eofs, pipes: pipes)
+        return Launched(process: wineProcess, name: command.displayName, eofs: eofs, channels: channels)
     }
 
     // MARK: - Waiting
@@ -301,16 +315,16 @@ nonisolated extension Wine {
         }
 
         // Let the last lines through, but don't wait long for EOF: Wine's
-        // background services inherit the pipes and hold them open until the
+        // background services inherit its output and hold it open until the
         // wineserver exits, a few seconds after the last Windows process.
-        if !launched.pipes.isEmpty {
+        if !launched.channels.isEmpty {
             let eofs = launched.eofs
             _ = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
                     continuation.resume(returning: eofs.wait(timeout: .now() + 5))
                 }
             }
-            launched.pipes.forEach { $0.fileHandleForReading.readabilityHandler = nil }
+            launched.channels.forEach { $0.fileHandleForReading.readabilityHandler = nil }
         }
         return ending
     }

@@ -641,7 +641,8 @@ another), and a `WineCommand` says what to run: `.program(exe, args)`,
 
 Each process starts with `runWithoutCrashHandler()`, gets stdin from
 `/dev/null` (unless it runs in the terminal), and has its output logged line by
-line with its pid. Facades on `Wine` cover the rest: `wine.registry` sets,
+line with its pid, read from a socket pair rather than a pipe
+([logging.md](logging.md#subprocess-output) has why). Facades on `Wine` cover the rest: `wine.registry` sets,
 imports and reads registry values with named keys (`.x11Driver`,
 `.wineDrives`, `.videoDeviceMap`), `wine.server` checks on, waits for and ends
 the prefix's session (`shutDown(gracePeriod:)` escalates from waiting to

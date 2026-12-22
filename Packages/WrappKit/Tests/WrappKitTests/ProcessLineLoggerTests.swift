@@ -89,6 +89,47 @@ struct ProcessLineLoggerTests {
         #expect(seen.withLock { $0 } == ["early", "late"])
     }
 
+    @Test("A program's output read from a socket pair comes through to its end, children's too")
+    func outputChannel() async throws {
+        let seen = Mutex<[String]>([])
+        let finished = DispatchSemaphore(value: 0)
+        // As WineKit's WineProcess starts a Wine program: the channel's
+        // writing end given as its output and closed here once it runs.
+        func start() throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", "echo early; (sleep 1; echo late) &"]
+            process.standardInput = FileHandle.nullDevice
+            let channel = try OutputChannel()
+            process.standardOutput = channel.fileHandleForWriting
+            process.standardError = FileHandle.nullDevice
+            process.terminationHandler = { _ in }
+            try process.run()
+            channel.closeWritingEnd()
+            ProcessLineLogger.attach(
+                to: channel, logger: Logger(label: "au.gare.callum.second-chance.Test.Lines"), level: .debug,
+                onLine: { line in seen.withLock { $0.append(line) } },
+                onEOF: { finished.signal() }
+            )
+        }
+        try start()
+        let ended = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                continuation.resume(returning: finished.wait(timeout: .now() + 10))
+            }
+        }
+        #expect(ended == .success)
+        #expect(seen.withLock { $0 } == ["early", "late"])
+    }
+
+    @Test("A socket pair's ends aren't passed to anything else this process starts")
+    func outputChannelNotInherited() throws {
+        let channel = try OutputChannel()
+        for handle in [channel.fileHandleForReading, channel.fileHandleForWriting] {
+            #expect(fcntl(handle.fileDescriptor, F_GETFD) & FD_CLOEXEC != 0)
+        }
+    }
+
     @Test("A line repeated back to back is logged a few times, then counted")
     func repeatedLines() {
         let messages = Messages()

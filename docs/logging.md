@@ -143,6 +143,17 @@ children wrote after that was lost. For an owned Big Fish game,
 `bfgprocess.exe` exits within seconds, so the game service's launch-clock
 lines and the game's own Wine errors never reached the wrapp's log.
 
+A Wine program's output comes over a Unix socket pair (`OutputChannel`), not a
+pipe. Every pipe on a Mac draws its buffer from one store of 16 MB. A pipe
+grows to 64 KB when its reader falls behind and never shrinks, and a Wine
+program's output stays open for its whole session. So on a busy Mac, four
+builds at once held enough grown pipes to use the store up. After that every
+new pipe on the Mac stayed at 512 bytes. The disk service's check of a disc
+image then couldn't write its message, and the attach hung until it timed
+out. A socket's buffers come from the much larger network memory and are
+freed with it. Anything else that runs for long and is read slowly should
+use one as well.
+
 | Line | Level |
 | --- | --- |
 | Wine `err:` (`0124:err:module:import_dll …`) | error, except the `experimental wow64 mode` notice every launch prints (debug) |

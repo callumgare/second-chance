@@ -47,6 +47,37 @@ nonisolated public enum ProcessLineLogger {
         onLine: (@Sendable (String) -> Void)? = nil,
         onEOF: (@Sendable () -> Void)? = nil
     ) {
+        attach(reading: pipe.fileHandleForReading, holding: pipe, logger: logger, level: level, classify: classify,
+               levelFor: levelFor, metadata: metadata, onLine: onLine, onEOF: onEOF)
+    }
+
+    /// The same, read from an `OutputChannel` (a socket pair, which takes
+    /// nothing from the Mac's store of pipe memory), held until its end.
+    public static func attach(
+        to channel: OutputChannel,
+        logger: Logging.Logger,
+        level: Logging.Logger.Level,
+        classify: Bool = true,
+        levelFor: (@Sendable (String) -> Logging.Logger.Level)? = nil,
+        metadata: Logging.Logger.Metadata? = nil,
+        onLine: (@Sendable (String) -> Void)? = nil,
+        onEOF: (@Sendable () -> Void)? = nil
+    ) {
+        attach(reading: channel.fileHandleForReading, holding: channel, logger: logger, level: level, classify: classify,
+               levelFor: levelFor, metadata: metadata, onLine: onLine, onEOF: onEOF)
+    }
+
+    private static func attach(
+        reading fh: FileHandle,
+        holding owner: AnyObject & Sendable,
+        logger: Logging.Logger,
+        level: Logging.Logger.Level,
+        classify: Bool,
+        levelFor: (@Sendable (String) -> Logging.Logger.Level)?,
+        metadata: Logging.Logger.Metadata?,
+        onLine: (@Sendable (String) -> Void)?,
+        onEOF: (@Sendable () -> Void)?
+    ) {
         let levelOf: @Sendable (String) -> Logging.Logger.Level
         if let levelFor {
             levelOf = levelFor
@@ -55,14 +86,13 @@ nonisolated public enum ProcessLineLogger {
         } else {
             levelOf = { _ in level }
         }
-        let fh = pipe.fileHandleForReading
         let pending = PendingBytes()
         // The pipe is read on a queue of its own, outside the task that
         // started the program, so carry its build across to each line.
         let build = LogContext.build
 
         fh.readabilityHandler = { handle in
-            withExtendedLifetime(pipe) {}
+            withExtendedLifetime(owner) {}
             let data = handle.availableData
             guard !data.isEmpty else {
                 // EOF — flush any trailing partial line.
