@@ -114,4 +114,25 @@ struct ProcessListTests {
         let read = try #require(ProcessList.cpuSeconds(of: getpid()))
         #expect(abs(read - expected) < max(0.2, expected * 0.1))
     }
+    @Test("A listing from ps leaves no pipe open behind it")
+    func listingClosesItsPipe() throws {
+        // Each listing's pipe grows to 64 KB, and the Mac has 16 MB for every
+        // pipe; left for the handle's freeing, polled listings held megabytes.
+        // Other suites open pipes of their own meanwhile, so the margin is wide.
+        let before = try #require(Self.openPipes())
+        for _ in 0..<30 { _ = ProcessList.current() }
+        let after = try #require(Self.openPipes())
+        #expect(after - before < 10)
+    }
+
+    /// How many pipe ends this process has open.
+    private static func openPipes() -> Int? {
+        let pid = getpid()
+        let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard bytes > 0 else { return nil }
+        var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / MemoryLayout<proc_fdinfo>.stride + 32)
+        let filled = fds.withUnsafeMutableBytes { proc_pidinfo(pid, PROC_PIDLISTFDS, 0, $0.baseAddress, Int32($0.count)) }
+        guard filled > 0 else { return nil }
+        return fds.prefix(Int(filled) / MemoryLayout<proc_fdinfo>.stride).filter { $0.proc_fdtype == PROX_FDTYPE_PIPE }.count
+    }
 }

@@ -147,6 +147,12 @@ nonisolated public struct ProcessList: Sendable {
         let reading = pipe.fileHandleForReading
         DispatchQueue.global(qos: .userInitiated).async {
             let data = reading.readDataToEndOfFile()
+            // Closed now, not when the handle is freed: freed on this queue's
+            // thread, it lingered, and every listing's pipe, grown to 64 KB
+            // by a whole Mac's processes, stayed open with it. Run every
+            // second or so, they held megabytes of the Mac's 16 MB of pipe
+            // memory (docs/logging.md#subprocess-output).
+            do { try reading.close() } catch { logger.debug("[ProcessList] Couldn't close ps's pipe: \(error)") }
             output.withLock { $0 = data }
             read.signal()
         }

@@ -154,6 +154,11 @@ out. A socket's buffers come from the much larger network memory and are
 freed with it. Anything else that runs for long and is read slowly should
 use one as well.
 
+A pipe read to its end is closed as soon as it's read, not left for its handle
+to be freed. `ProcessList`'s `ps` listing, run about once a second, grows its
+pipe to 64 KB, and freed on a dispatch queue's thread its handle lingered.
+Dozens of those pipes stayed open at once, megabytes of the same store.
+
 | Line | Level |
 | --- | --- |
 | Wine `err:` (`0124:err:module:import_dll …`) | error, except the `experimental wow64 mode` notice every launch prints (debug) |
