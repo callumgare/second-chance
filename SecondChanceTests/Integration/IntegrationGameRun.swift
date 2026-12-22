@@ -285,8 +285,11 @@ struct IntegrationGameRun {
         Attachment.record(Data(recorder.events.map { "\($0)" }.joined(separator: "\n").utf8), named: "\(source)-events-\(label).txt")
 
         guard afterBuild(recorder, outcome) else { return nil }
-        outcome.expect(succeeded, "The build did not complete within the timeout")
+        // A build that failed isn't one that timed out: its own failure is
+        // what the run's summary should show (every failed build read as a
+        // timeout there before).
         try #require(recorder.failedError == nil, "The build failed: \(String(describing: recorder.failedError))")
+        outcome.expect(succeeded, "The build did not complete within the timeout")
 
         outcome.expect(recorder.detectedGame?.id == game.id,
                        "Detected game \(recorder.detectedGame?.id ?? "nil") but expected \(game.id)")
