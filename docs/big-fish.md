@@ -419,21 +419,23 @@ pid) says nothing of the Game Manager's. So the wrapp counts only the lines
 of processes other than the services `bfgcommon.dll` started, read from
 `started bfggameservices.exe (pid …)`.
 
-Every trial's launch in December 2026's runs (138) started
-`gmActivator.exe` and then the game service before its Play. The game's
-record shows on the page at about the moment the service starts. Two earlier
-rules pressed Play into the looks, and all 8 such launches lost it:
+The Game Manager starts its service in one of three ways, all seen in
+December 2026's runs: by itself about half a second after `gmActivator.exe`
+starts, by itself 60 s after it (59.8 to 60.3 s, four times), or only when
+Play comes, when the page holds that Play until the window is up. The game's
+record shows on the page at about the moment of the first. Two earlier rules
+pressed Play into the looks, and all 8 such launches lost it:
 
 - Going as soon as the page showed the game, unless a look was already said
   to be under way, pressed Play 10 to 90 ms after the looks began, before
   the wrapp had read the line that said so.
-- Waiting up to 60 s for a look pressed Play at 60 s. The Game Manager
-  starts its service by itself 60 s after `gmActivator.exe` when nothing
-  else has made it start sooner, so Play and the looks came together.
+- Waiting up to 60 s for a look pressed Play at 60 s, just as the Game
+  Manager started its service by itself.
 
 Every launch whose Play came after the Game Manager's "up" started its game.
-Only if 2 minutes pass with no look under way and no "up" (or the game not
-yet on the page) does Play go regardless, as it went after 60 s before.
+With no look under way, Play goes 75 s after `gmActivator.exe` started
+(`BigFishGameManager.serviceStartsBy`), past the latest start of its own,
+and that Play starts the service (three of three reruns).
 
 The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
 session and the Game Manager's environment sets it for a trial

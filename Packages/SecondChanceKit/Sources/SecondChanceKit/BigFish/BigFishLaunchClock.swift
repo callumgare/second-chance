@@ -68,18 +68,23 @@ public enum BigFishLaunchClock {
     nonisolated public struct ServiceWatch: Equatable, Sendable {
         /// Where the Game Manager's wait has got to; nil before it begins.
         public private(set) var wait: ServiceWait?
+        /// When the Game Manager's activator (or another program it started
+        /// that slows its clock) was first said to be running.
+        public private(set) var activatorStarted: Date?
         private var servicePids: Set<Int> = []
 
         public init() {}
 
-        public mutating func read(_ line: String) {
+        public mutating func read(_ line: String, at now: Date = Date()) {
             if let service = BigFishLaunchClock.startedServicePid(in: line) {
                 servicePids.insert(service)
                 return
             }
-            guard let said = BigFishLaunchClock.serviceWait(in: line) else { return }
             if let pid = BigFishLaunchClock.pid(in: line), servicePids.contains(pid) { return }
-            wait = said
+            if activatorStarted == nil, line.contains(" is running: the clock creeps") {
+                activatorStarted = now
+            }
+            if let said = BigFishLaunchClock.serviceWait(in: line) { wait = said }
         }
     }
 }

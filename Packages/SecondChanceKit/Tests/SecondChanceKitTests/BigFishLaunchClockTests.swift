@@ -93,4 +93,16 @@ struct BigFishLaunchClockTests {
         #expect(BigFishLaunchClock.startedServicePid(in: managerStartsService[1]) == 796)
         #expect(BigFishLaunchClock.startedServicePid(in: managerStartsService[0]) == nil)
     }
+    @Test("The activator's start is when the Game Manager's clock first creeps, not the service's")
+    func activatorStart() {
+        let first = Date(timeIntervalSince1970: 1000), later = Date(timeIntervalSince1970: 1060)
+        var watch = BigFishLaunchClock.ServiceWatch()
+        watch.read("[launch-clock] 464: bfgcommon.dll started bfggameservices.exe (pid 848) in 0.1 s", at: first)
+        // The service's Armadillo launcher, which says nothing of the activator.
+        watch.read("[launch-clock] 848: ztjwjlb.exe is running: the clock creeps at 0.02 until it ends", at: first)
+        #expect(watch.activatorStarted == nil)
+        watch.read("[launch-clock] 464: gmActivator.exe is running: the clock creeps at 0.02 until it ends", at: first)
+        watch.read("[launch-clock] 464: gmActivator.exe is running: the clock creeps at 0.02 until it ends", at: later)
+        #expect(watch.activatorStarted == first)
+    }
 }
