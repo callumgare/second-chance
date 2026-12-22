@@ -48,19 +48,4 @@ struct BigFishLaunchClockTests {
     func otherLinesSayNothingOfIt(line: String) {
         #expect(BigFishLaunchClock.serviceWait(in: line) == nil)
     }
-
-    @Test(arguments: [
-        (Self.installLine(waits: "yes"), Optional(true)),
-        (Self.installLine(waits: "no"), false),
-        ("[launch-clock] 488: bfgcommon.dll isn't loaded: the clock is left alone", false),
-        ("[launch-clock] 488: gmActivator.exe is running: the clock creeps at 0.02 until it ends", nil),
-    ])
-    func readsWhetherTheWaitIsWatched(line: String, watched: Bool?) {
-        #expect(BigFishLaunchClock.watchesServiceWait(in: line) == watched)
-    }
-
-    private nonisolated static func installLine(waits: String) -> String {
-        "[launch-clock] 488: bfgcommon.dll's clock creeps at 0.02 while the DRM runs, until Thornton.exe starts (GetTickCount yes, "
-            + "QueryPerformanceCounter yes, timeGetTime yes, SetTimer yes, timeSetEvent yes, waits for the game service \(waits), logs its starts yes)"
-    }
 }

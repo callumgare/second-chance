@@ -400,12 +400,18 @@ running) and its cap (`the game service's window isn't up after 10
 minutes`). It also logs each program `bfgcommon.dll` starts and how long the
 start took (`bfgcommon.dll started bfggameservices.exe (pid 512) in 0.3 s`),
 so a service that was never started shows in the log as such. The wrapp's
-Play Now follows those lines (`BigFishLaunchClock.serviceWait`): while the
-proxy watches the looks, Play waits until it says the window is up, and a
-page that doesn't answer meanwhile isn't a failure; if the cap passes, the
-launch fails at once with that reason rather than pressing a Play that would
-be lost. Without the proxy watching (`SECOND_CHANCE_LAUNCH_CLOCK=0`), Play
-goes as soon as the page shows the game.
+Play Now follows those lines (`BigFishLaunchClock.serviceWait`): while a look
+is under way, Play waits until the proxy says the window is up, and a page
+that doesn't answer meanwhile isn't a failure; if the cap passes, the launch
+fails at once with that reason rather than pressing a Play that would be
+lost. With no look under way, Play goes as soon as the page shows the game:
+the Game Manager often starts its service only when Play comes (a trial's
+`gmActivator.exe` runs first), so waiting for an "up" then would only hold
+Play back. Until December 2026 Play waited up to 60 s for one in every
+launch, which put every trial's Play at the moment its `gmActivator.exe`
+had run 60 s; in the four trials of one run that never started their game,
+`gmActivator.exe` was still running then and ran on for minutes (whether
+that timing is why is unconfirmed).
 
 The wrapp sets `SECOND_CHANCE_LAUNCH_CLOCK_GAME` for an owned game's Wine
 session and the Game Manager's environment sets it for a trial

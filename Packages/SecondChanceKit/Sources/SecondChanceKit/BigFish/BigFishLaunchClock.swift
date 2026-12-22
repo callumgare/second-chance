@@ -34,17 +34,6 @@ public enum BigFishLaunchClock {
         case notUp
     }
 
-    /// Whether the proxy watches that wait, from the line it logs once it's
-    /// in place (`… waits for the game service yes, …`): nil for any other
-    /// line. Without it watching (turned off, or `bfgcommon.dll` not as
-    /// expected), nothing is said of the wait, and Play can't wait on it.
-    public nonisolated static func watchesServiceWait(in line: String) -> Bool? {
-        guard line.contains("[launch-clock]") else { return nil }
-        if line.contains("waits for the game service yes") { return true }
-        if line.contains("waits for the game service no") || line.contains("the clock is left alone") { return false }
-        return nil
-    }
-
     /// What a line of the proxy's output says of that wait, if anything.
     public nonisolated static func serviceWait(in line: String) -> ServiceWait? {
         guard line.contains("[launch-clock]") else { return nil }
