@@ -127,7 +127,12 @@ account owns as `INSTALL` runs. Step by step:
    drive ([wrapp-build.md](wrapp-build.md#what-a-wrapp-holds)), so it
    searches only C:.
 3. **It starts** with its DevTools port (`BigFishGameManager.start`), in the
-   picking tree and again in the edition's, for `BIG-FISH.INSTALL`.
+   picking tree and again in the edition's, for `BIG-FISH.INSTALL`. The port
+   is a free one the system gives (`DevToolsPage.freePort`), but never 65535:
+   the Game Manager's Chromium (75) takes `--remote-debugging-port` only
+   below it, and given 65535 opens no DevTools at all and says nothing, so
+   its page would be waited for until the start's 10 minutes ran out. The
+   system's ephemeral ports reach 65535, so about one start in 16,000 drew it.
 4. **Sign-in.** A sign-in kept from an earlier build is put back first
    ([below](#the-kept-sign-in)), so the Game Manager usually starts signed
    in, and already signed in is fine. Otherwise, from the app, the
@@ -184,7 +189,14 @@ account owns as `INSTALL` runs. Step by step:
    after two in a row the build samples the Game Manager's main process,
    keeps the sample in `~/Library/Logs/SecondChance/diagnostics/` and logs
    whether it shows the lock cycle of
-   [Steam's web helper deadlock](wine.md#steams-web-helper-deadlock).
+   [Steam's web helper deadlock](wine.md#steams-web-helper-deadlock) (it
+   didn't, the one time since); a launch whose Play can't be pressed for the
+   same reason does the same before it gives up. And when the Game Manager's
+   state and percentage haven't moved for 10 minutes (`stallLookAfter`; a
+   trial's install once sat at 99% for 40), the build lists its Wine
+   programs with their CPU and samples each but the Game Manager's own,
+   once. The samples keep their own newest 20 there, apart from the wrapps'
+   diagnostics bundles, whose pruning once took the only one.
    Meanwhile, as `--decline-directx` says,
    `big-fish-directx-cancel.au3` cancels Microsoft's DirectX web setup, which
    each game's installer starts and would otherwise sit on its licence page.

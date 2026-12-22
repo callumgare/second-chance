@@ -58,10 +58,15 @@ nonisolated public protocol BigFishGameManaging: Sendable {
     /// kept in the diagnostics folder, and whether it shows Wine's lock
     /// cycle (`WineLockCycle`). Nil when there's nothing to sample.
     func sampleWhileUnanswering() async -> String?
+    /// When a download or install has stopped moving: the programs in its
+    /// Wine session, with their CPU, and a `sample` of each but the Game
+    /// Manager's own, kept in the diagnostics folder. Nil when none run.
+    func sampleStalledSession() async -> String?
 }
 
 extension BigFishGameManaging {
     public func sampleWhileUnanswering() async -> String? { nil }
+    public func sampleStalledSession() async -> String? { nil }
 }
 
 nonisolated public final class BigFishGameManager: BigFishGameManaging, @unchecked Sendable {
@@ -240,6 +245,14 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             } catch DevToolsPage.DevToolsError.timedOut where waitingForService {
                 logger.notice("The Game Manager's page is busy while it waits for its game service")
                 continue
+            } catch let error as DevToolsPage.DevToolsError where error == .timedOut {
+                // Its page stopped answering for good as its activator ended
+                // in a December 2026 run, the game service never looked for:
+                // looked at once, while it's stuck, before giving up.
+                if let sampled = await sampleWhileUnanswering() {
+                    logger.warning("The Game Manager's page isn't answering: \(sampled)")
+                }
+                throw error
             }
             let took = Date().timeIntervalSince(asked)
             if took >= 1 {
@@ -272,19 +285,81 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             entry.name.lowercased() == "bfgclient.exe"
                 && !(ProcessName.arguments(ofPID: entry.pid) ?? []).contains { $0.contains("--type=") }
         }) else { return nil }
-        let folder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/SecondChance/diagnostics", isDirectory: true)
-        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime])
-        let file = folder.appendingPathComponent("big-fish-game-manager-\(stamp)-\(main.pid).txt")
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let result = try await Process.output(of: "/usr/bin/sample", [String(main.pid), "1", "-mayDie", "-file", file.path])
-            guard result.succeeded else { return "sample of bfgclient.exe (pid \(main.pid)) exited \(result.status)" }
+            let file = try await Self.sample(pid: main.pid, name: "bfgclient.exe")
             let finding = WineLockCycle.analyse(sample: try String(contentsOf: file, encoding: .utf8))
             return "bfgclient.exe (pid \(main.pid)) \(finding.isDeadlock ? "is in Wine's lock cycle" : "isn't in Wine's lock cycle")"
                 + " (\(finding)); its sample: \(file.path)"
         } catch {
             return "couldn't sample bfgclient.exe (pid \(main.pid)): \(error)"
+        }
+    }
+
+    public func sampleStalledSession() async -> String? {
+        let wine = wine
+        let programs = await Blocking.run { wine.server.programs() }
+        guard !programs.isEmpty else { return nil }
+        var lines: [String] = []
+        for entry in programs {
+            var line = "\(entry.name) (pid \(entry.pid), parent \(entry.parent)): \(Int(entry.cpuPercent))% CPU now, "
+                + "\(Int(entry.cpuSeconds)) s of CPU in \(Int(entry.elapsedSeconds)) s"
+            // The Game Manager's own (a browser's dozens of threads) is
+            // sampled when its page stops answering; here, what it waits on.
+            if !Self.programs.contains(entry.name.lowercased()) {
+                do {
+                    line += "; sample: \(try await Self.sample(pid: entry.pid, name: entry.name).path)"
+                } catch {
+                    line += "; couldn't sample it: \(error)"
+                }
+            }
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The diagnostics folder the wrapps' bundles are in, which the Game
+    /// Manager's samples share.
+    static var samplesFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/SecondChance/diagnostics", isDirectory: true)
+    }
+
+    /// One second's `sample` of `pid`, kept in the diagnostics folder.
+    private static func sample(pid: pid_t, name: String) async throws -> URL {
+        struct Failed: Error, CustomStringConvertible { let description: String }
+        let folder = samplesFolder
+        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate, .withTime])
+        let safeName = name.replacingOccurrences(of: "/", with: "-")
+        let file = folder.appendingPathComponent("big-fish-game-manager-\(stamp)-\(safeName)-\(pid).txt")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let result = try await Process.output(of: "/usr/bin/sample", [String(pid), "1", "-mayDie", "-file", file.path])
+        guard result.succeeded else { throw Failed(description: "sample exited \(result.status)") }
+        pruneSamples(in: folder, keep: samplesKept)
+        return file
+    }
+
+    /// How many of its samples the diagnostics folder keeps: the wrapp's own
+    /// bundles there are pruned apart from them.
+    static let samplesKept = 20
+
+    /// Keep the newest `keep` of the Game Manager's samples in `folder`.
+    static func pruneSamples(in folder: URL, keep: Int) {
+        let fm = FileManager.default
+        let samples: [URL]
+        do {
+            samples = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])
+                .filter { $0.lastPathComponent.hasPrefix("big-fish-game-manager-") && $0.pathExtension == "txt" }
+        } catch {
+            logger.debug("Couldn't list the Game Manager's samples: \(error)")
+            return
+        }
+        let created = { (url: URL) in (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast }
+        for old in samples.sorted(by: { created($0) > created($1) }).dropFirst(keep) {
+            do {
+                try fm.removeItem(at: old)
+            } catch {
+                logger.debug("Couldn't remove the old sample \(old.lastPathComponent): \(error)")
+            }
         }
     }
 

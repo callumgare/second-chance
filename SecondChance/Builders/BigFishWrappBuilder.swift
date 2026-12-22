@@ -494,6 +494,10 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
     static let startTimeout: TimeInterval = 10 * 60
     /// A whole download, for the slowest connection worth waiting on.
     static let installTimeout: TimeInterval = 4 * 60 * 60
+    /// How long the Game Manager's state and percentage may stay as they are
+    /// before its Wine programs are listed and sampled, once, for the log
+    /// (a percent of the slowest download worth waiting on comes sooner).
+    static let stallLookAfter: TimeInterval = 10 * 60
     /// How long the test harness's sign-in may take to go through.
     static let testSignInTimeout: TimeInterval = 2 * 60
     static let shutdownTimeout: TimeInterval = 60
@@ -857,6 +861,11 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
         var sawInstalling = false
         var missingChecks = 0
         var statusFailures = 0
+        // When it last moved (its state or percentage), and whether its
+        // stalled session has been looked at yet.
+        var lastMove = Date()
+        var lastPosition: String?
+        var sampledStall = false
         while Date() < deadline {
             missingChecks = await Blocking.run { manager.isRunning() } ? 0 : missingChecks + 1
             if missingChecks >= managerExitedChecks {
@@ -910,6 +919,20 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
                 sawInstalling = true
             case .downloading, .waiting:
                 break
+            }
+            // A December 2026 trial's install stopped at 99% for 40 minutes
+            // with nothing to say what it waited on: looked at once.
+            let position = "\(status?.state ?? -1) \(Self.fraction(of: phase).map { Int(($0 * 100).rounded(.down)) } ?? -1)"
+            if position != lastPosition {
+                lastPosition = position
+                lastMove = Date()
+            } else if !sampledStall, Date().timeIntervalSince(lastMove) >= Self.stallLookAfter {
+                sampledStall = true
+                if let session = await manager.sampleStalledSession() {
+                    let minutes = Int(Self.stallLookAfter / 60)
+                    logger.warning("The Game Manager hasn't moved on \(sku) in \(minutes) minutes (state \(status?.state ?? 0)). Its Wine programs:\n\(session)")
+                    logGameManagerLog(manager)
+                }
             }
             let substep = Self.substep(for: phase, afterInstalling: sawInstalling)
             if substep != lastSubstep {

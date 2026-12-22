@@ -129,7 +129,35 @@ struct BigFishGameManagerTests {
 
     @Test func findsAFreePort() throws {
         let port = try #require(DevToolsPage.freePort())
-        #expect((1024...65535).contains(port))
+        #expect((1024...65534).contains(port))
+    }
+
+    /// Its samples keep their own newest few, and leave the wrapps' bundles
+    /// and anything else in the diagnostics folder alone.
+    @Test func keepsTheNewestSamplesOnly() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bfg-samples-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for index in 0..<5 {
+            let file = folder.appendingPathComponent("big-fish-game-manager-\(index).txt")
+            try Data().write(to: file)
+            let date = Date(timeIntervalSince1970: TimeInterval(1_000_000 + index))
+            try FileManager.default.setAttributes([.creationDate: date], ofItemAtPath: file.path)
+        }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("old-clock-launch-slow-start"),
+                                                withIntermediateDirectories: true)
+        BigFishGameManager.pruneSamples(in: folder, keep: 2)
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+        #expect(left == ["big-fish-game-manager-3.txt", "big-fish-game-manager-4.txt", "old-clock-launch-slow-start"])
+    }
+
+    /// The Game Manager's Chromium opens no DevTools on 65535, so its page
+    /// never loads: the next port the system gives is taken instead.
+    @Test func neverGivesTheGameManagerPort65535() {
+        var ports = [65535, 65535, 51234].makeIterator()
+        #expect(DevToolsPage.freePort(from: { ports.next() }) == 51234)
+        #expect(DevToolsPage.freePort(from: { 65535 }) == nil)
+        #expect(DevToolsPage.freePort(from: { 65534 }) == 65534)
     }
 
     @Test func keepsItsWindowsHiddenAndArmsTheGamesHelpersOnlyForAGame() {

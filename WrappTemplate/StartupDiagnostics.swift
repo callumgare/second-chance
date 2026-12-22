@@ -470,10 +470,14 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
 
     /// Keep the newest `maxBundles - 1`, making room for the one about to be
     /// written — but none from the last 15 minutes, which may be another
-    /// game's, still being written while several start at once.
+    /// game's, still being written while several start at once. Only bundles
+    /// (folders) count: a file here is someone else's, such as a sample of Big
+    /// Fish's Game Manager, which keeps its own.
     private func prune(_ base: URL) {
         let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: [.creationDateKey]) else { return }
+        guard let all = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: [.creationDateKey, .isDirectoryKey])
+        else { return }
+        let entries = all.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
         let created = { (url: URL) in (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast }
         let sorted = entries.sorted { created($0) > created($1) }
         let recent = Date().addingTimeInterval(-15 * 60)

@@ -231,8 +231,30 @@ public actor DevToolsPage {
 
     /// A TCP port on 127.0.0.1 nothing is listening on, for the app to listen
     /// on: each build's Game Manager gets its own, so builds side by side don't
-    /// meet.
+    /// meet. Never 65535, which the system's ephemeral range includes: the
+    /// Game Manager's Chromium takes `--remote-debugging-port` only below it,
+    /// and given 65535 opens no DevTools at all, without a word, so its page
+    /// is waited for until the start's timeout.
     public nonisolated static func freePort() -> Int? {
+        freePort(from: systemPort)
+    }
+
+    /// The highest port the Game Manager's Chromium listens on for DevTools.
+    nonisolated static let highestDevToolsPort = 65534
+
+    /// The first of `next`'s ports Chromium takes, trying a few: the system
+    /// hands out its ephemeral ports in no fixed order, so the next is
+    /// another.
+    nonisolated static func freePort(from next: () -> Int?) -> Int? {
+        for _ in 0..<8 {
+            guard let port = next() else { return nil }
+            if port <= highestDevToolsPort { return port }
+        }
+        return nil
+    }
+
+    /// The port the system gives a socket bound to port 0 on 127.0.0.1.
+    private nonisolated static func systemPort() -> Int? {
         let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
         defer { Darwin.close(fd) }
