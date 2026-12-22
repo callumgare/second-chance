@@ -990,7 +990,7 @@ armed line says `armed in Game.exe, timing frames` when the clock is open.
 Wine passes the app's Quit (⌘Q, the menu, a logout) on to a game as
 `WM_QUERYENDSESSION`, and some games ignore it. Iji, a Game Maker game, also
 ignores its window closing (`SC_CLOSE`, which is all Alt+F4 does) and Alt+F4
-itself, but quits on F12 held down. A launch that says `--wine.quit-key=f12:hold=5s`
+itself, but quits on F12 held down. A launch that says `--wine.quit-key=f12:hold=60frames`
 (`RecordedLaunch.quitKey`, in the [key notation](wrappfile.md#key-sequences))
 sets `QUIT_KEY`, and then the quit watch, once it has reported `quit
 requested`, presses those keys in the game's window instead and cancels the
@@ -1033,7 +1033,20 @@ The wrapp (`Wine.inProcessHelperVariables`) hands the quit watch the keys in
 [canonical form](#the-canonical-key-sequence), made from the launch's own
 by `RecordedLaunch.quitKeySequence` and `quitConfirmKeySequence`, exactly
 as written: a key with nothing after it is pressed once, and one held says
-how long (`f12:hold=5s` is handed over as `f12:hold=5000ms`). Between two
+how long (`f12:hold=5s` is handed over as `f12:hold=5000ms`), or for how
+many of the game's frames (`f12:hold=60frames`, as written). A key held for
+frames is held, repeating, until the quit watch has counted that many more
+frames (it counts every one, a clock or not), checked at each repeat, or
+for 60 s at most; the quit watch logs how many it held it for and how long
+that took (`f12 held for 60 frames in 4.7 s`). Iji's F12 is: Game Maker
+looks at its keys once a frame, and Iji quits once F12 has been held for
+about 25 of them, which took 2 s on a quiet Mac and nearly 6 s with every
+performance core busy, so the 5 s it was held for until December 2026
+sometimes wasn't enough under a parallel integration run. A game whose
+windows are the wrapp's own has its keys held by the wrapp instead
+(`WineRuntime.press`), timed by the game's
+[frame clock](#the-frame-clock), which, written at most twice a second,
+holds a key up to half a second longer. Between two
 presses is the quit keys' usual gap, 2.5 s from one's release to the next's
 press (`RecordedLaunch.quitKeyGapMilliseconds`: Icy Tower's menu, back from
 a game, takes over 1.2 s to read keys again), unless the keys say otherwise
@@ -1070,7 +1083,7 @@ between them:
   (`escape`, `return`, `delete`), or the character it types; `+` itself is
   the last part after `++` or alone;
 - every hold its length in whole milliseconds: `:hold=5s` is written
-  `:hold=5000ms`.
+  `:hold=5000ms`; or, held for frames, its count, as `:hold=60frames`.
 
 `f12:hold=5000ms`, `up wait=2500ms return wait=2500ms return` (`up
 return*2` as quit keys), `ctrl+shift+cmd+s`, `escape wait=300ms
@@ -1277,7 +1290,7 @@ macOS 26 doesn't leave the surface undersized.
 | `down <x> <y>`, `up <x> <y>` `[button=]` | `ok`: a press, or a release, alone |
 | `drag <x> <y> <x2> <y2> [steps=<n>] [hold=<ms>]` | `ok`: a press at the start, `steps` moves (10) along the line with the button down, a release at the end |
 | `scroll <x> <y> <lines> [across=<n>]` | `ok`: a mouse move to the point, 150 ms, then one scroll-wheel turn of `lines` lines down (negative: up) and `across` right (negative: left), as a wheel's notches are; a `CGEvent`, as AppKit can't make a scroll event, told the game window is under it |
-| `key <keys> [hold=<ms>]` | `ok`: a whole key sequence in [canonical form](#the-canonical-key-sequence) (`cmd+s`, `up wait=300ms return`, `escape:hold=4000ms`), done in turn, each key with its own virtual keycode (US layout), which is what Wine and SDL read. A press is modifiers down, the key down, held 60 ms (or `hold=`), up, modifiers up; `:hold=` holds it that long, repeating as a held Mac key does; each `wait=` is the time from the press before's release to the next's press (its `wait=` words are the sequence's, never options). The helper logs each key with the time since the last and its uptime (`key up down 60 ms, 300 ms after the last (t=…)`). The reply comes once the last is up; a game that goes once the key is down (a held Escape walking it to its Exit) ends it, with `ok`. Names and modifiers are [the notation's](wrappfile.md#key-sequences); a version 5 helper took one step a request, with `gap=` |
+| `key <keys> [hold=<ms>]` | `ok`: a whole key sequence in [canonical form](#the-canonical-key-sequence) (`cmd+s`, `up wait=300ms return`, `escape:hold=4000ms`), done in turn, each key with its own virtual keycode (US layout), which is what Wine and SDL read. A press is modifiers down, the key down, held 60 ms (or `hold=`), up, modifiers up; `:hold=` holds it that long, repeating as a held Mac key does (`:hold=<n>frames` until the game has drawn that many, logged as `key held for 60 frames in 4.7 s`); each `wait=` is the time from the press before's release to the next's press (its `wait=` words are the sequence's, never options). The helper logs each key with the time since the last and its uptime (`key up down 60 ms, 300 ms after the last (t=…)`). The reply comes once the last is up; a game that goes once the key is down (a held Escape walking it to its Exit) ends it, with `ok`. Names and modifiers are [the notation's](wrappfile.md#key-sequences); a version 5 helper took one step a request, with `gap=` |
 | `type <text>` | `ok`: each character as its key, with shift where it needs it, 40 ms apart; the text percent-encoded (`Hi%20there`) |
 | `focus` | `ok`: the app made active and the game window key |
 | `quit` | `ok`: the app is asked to quit as its Quit menu item (Wine's ⌘⌥Q) does, with `-[NSApplication terminate:]`, not waited for, since a hang would be inside it |

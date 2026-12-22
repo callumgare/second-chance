@@ -243,11 +243,13 @@ nonisolated public enum PuppetRequest: Sendable, Equatable {
     }
 
     /// How long to wait for its reply: keys are answered once they've all
-    /// been pressed, held and waited between.
+    /// been pressed, held and waited between, a hold for frames at most
+    /// `KeySequence.longestFramesHoldMilliseconds`.
     public var timeout: TimeInterval {
         guard case let .key(text, hold) = self, let sequence = try? KeySequence(parsing: text) else { return 45 }
         let milliseconds = sequence.presses(defaultGapMilliseconds: 0).reduce(0) { total, press in
-            total + (press.gapMilliseconds ?? 0) + (press.step.holdMilliseconds ?? hold ?? 60)
+            let held = press.step.holdFrames != nil ? KeySequence.longestFramesHoldMilliseconds : press.step.holdMilliseconds
+            return total + (press.gapMilliseconds ?? 0) + (held ?? hold ?? 60)
         }
         return 20 + Double(milliseconds) / 1000
     }

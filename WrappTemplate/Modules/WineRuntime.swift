@@ -35,6 +35,8 @@ final class WineRuntime: GameStarting {
     /// When the player last asked a hosted game to quit, and whether that
     /// pressed its quit keys (a confirm press may follow).
     private var lastQuitAsked: (at: Date, pressedQuitKeys: Bool)?
+    /// The game's frame clock, which a key held for frames is timed by.
+    private var frameClock: FrameClock?
     /// Captures a diagnostics bundle if the game starts badly. Made with the
     /// module, so a launch that stalls before the game starts can be
     /// captured too.
@@ -115,6 +117,7 @@ final class WineRuntime: GameStarting {
             let clock = FrameClock(url: URL(fileURLWithPath: path))
             clock.remove()
             watchers.frameClock = clock
+            frameClock = clock
         }
         watchers.copyProtection = CopyProtection(exeAt: gameExe)
         if let copyProtection = watchers.copyProtection {
@@ -368,7 +371,10 @@ final class WineRuntime: GameStarting {
     nonisolated static let quitConfirmSeconds: TimeInterval = 10
 
     /// Presses `keys` into `window` as keycodes, each held 60 ms or as long
-    /// as it says, with the sequence's waits between.
+    /// as it says, with the sequence's waits between: a key held for frames
+    /// until the game's frame clock has counted them, which is how long a
+    /// game that looks at its keys once a frame sees it held, however slowly
+    /// it runs (Iji's F12 on a busy Mac).
     /// Each press goes to the game's window as it is then, its largest: a key
     /// that closes the window it was pressed in (Alt+F4 on one of several,
     /// as Encarta 97's Media Features over its home screen) leaves the next
@@ -391,11 +397,37 @@ final class WineRuntime: GameStarting {
                 if key.shift, !press.step.modifiers.contains(.shift) { modifiers.append(KeySequence.Modifier.shift.macKeyCode) }
                 modifiers.forEach { host.postKey($0, down: true, in: window) }
                 host.postKey(key.code, down: true, in: window)
-                try? await Task.sleep(for: .milliseconds(press.step.holdMilliseconds ?? 60))
+                if let frames = press.step.holdFrames {
+                    await holdForFrames(frames, key: press.step.chord)
+                } else {
+                    try? await Task.sleep(for: .milliseconds(press.step.holdMilliseconds ?? 60))
+                }
                 host.postKey(key.code, down: false, in: window)
                 modifiers.reversed().forEach { host.postKey($0, down: false, in: window) }
             }
         }
+    }
+
+    /// Waits while a key is held for `frames` of the game's: until its frame
+    /// clock has counted that many more (it's written at most twice a
+    /// second, so a little more), or `KeySequence.longestFramesHoldMilliseconds`
+    /// have gone, as a game that has stopped drawing never draws them.
+    private func holdForFrames(_ frames: Int, key: String) async {
+        let started = FrameClock.now()
+        let longest = TimeInterval(KeySequence.longestFramesHoldMilliseconds) / 1000
+        guard let clock = frameClock else {
+            logger.warning("[Wine] \(key) is held for \(frames) frames, but the game's frames aren't counted: held \(Int(longest)) s")
+            try? await Task.sleep(for: .seconds(longest))
+            return
+        }
+        let first = clock.read()?.frames ?? 0
+        var counted: UInt64 = 0
+        while FrameClock.now() - started < longest {
+            try? await Task.sleep(for: .milliseconds(50))
+            counted = (clock.read()?.frames ?? first) &- first
+            if counted >= UInt64(frames) { break }
+        }
+        logger.notice("[Wine] \(key) held for \(counted) of the game's frames in \(String(format: "%.1f", FrameClock.now() - started)) s")
     }
 
     /// A modifier's Mac key as Wine's Mac driver reads it: Windows' Alt is

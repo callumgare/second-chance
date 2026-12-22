@@ -75,6 +75,8 @@ struct KeySequenceTests {
         ("+*3", 300, "+ wait=300ms + wait=300ms +"),
         ("**2", 300, "* wait=300ms *"),
         ("escape escape:hold=5s", 2500, "escape wait=2500ms escape:hold=5000ms"),
+        ("f12:hold=60frames", 2500, "f12:hold=60frames"),
+        ("up f12:hold=0060frames", 300, "up wait=300ms f12:hold=60frames"),
         // A wait= in place of the gap there; wait=0 at once.
         ("escape wait=1s return", 2500, "escape wait=1000ms return"),
         ("escape wait=0 escape", 300, "escape wait=0ms escape"),
@@ -100,6 +102,7 @@ struct KeySequenceTests {
         ("gap=0.3s up wait=1s return*2", "gap=300ms up wait=1000ms return*2"),
         ("command+S wait=0 esc:hold=2s", "cmd+S wait=0ms escape:hold=2000ms"),
         ("return*1", "return"),
+        ("f12:hold=15frames", "f12:hold=15frames"),
     ])
     func notation(_ text: String, _ expected: String) throws {
         let keys = try KeySequence(parsing: text)
@@ -112,6 +115,15 @@ struct KeySequenceTests {
         let gaps = try KeySequence(parsing: "up*2 wait=0 return down").presses().map(\.gapMilliseconds)
         #expect(gaps == [nil, nil, 0, nil])
         #expect(try KeySequence(parsing: "gap=50ms up*2 wait=0 return").presses().map(\.gapMilliseconds) == [nil, 50, 0])
+    }
+
+    @Test("A hold for frames is said apart from one for a time, and a press")
+    func holdsForFrames() throws {
+        #expect(try KeySequence(parsing: "up f12:hold=60frames").holdsForFrames)
+        #expect(try !KeySequence(parsing: "f12:hold=5s return").holdsForFrames)
+        #expect(try KeySequence(parsing: "alt+f4:hold=1frames").steps == [Step(modifiers: [.alt], key: "f4", action: .holdFrames(1))])
+        let step = try #require(try KeySequence(parsing: "f12:hold=60frames").steps.first)
+        #expect(step.isHeld && step.holdFrames == 60 && step.holdMilliseconds == nil && step.pressCount == 1)
     }
 
     @Test("Refused, naming the bad part", arguments: [
@@ -136,6 +148,11 @@ struct KeySequenceTests {
         ("escape:held", "a hold is written"),
         ("q+cmd", "cmd is a modifier"),
         ("return*101", "at most 100"),
+        ("f12:hold=0frames", "0 frames isn't a number of them"),
+        ("f12:hold=frames", "frames isn't a number of them"),
+        ("f12:hold=1.5frames", "1.5 frames isn't a number of them"),
+        ("f12:hold=601frames", "at most 600frames"),
+        ("f12:hold=60frames*2", "not both"),
         // Waits and gaps.
         ("wait=1s escape", "wait=1s: a wait goes between two steps, not before the first"),
         ("escape wait=1s", "wait=1s: a wait goes between two steps, not after the last"),

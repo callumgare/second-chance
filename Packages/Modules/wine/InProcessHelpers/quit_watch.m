@@ -89,8 +89,9 @@ static void noteFrame(void) {
     if (!atomic_exchange(&gFrameReported, true)) {
         helperReport("QuitWatch", "notice", "first frame on screen");
     }
-    if (gFrameClockFD < 0) return;
+    // Counted whether or not there's a clock: a key held for frames waits on it.
     uint64_t frames = atomic_fetch_add(&gFrames, 1) + 1;
+    if (gFrameClockFD < 0) return;
     uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     uint64_t last = atomic_load(&gFrameClockWrittenAt);
     if (last != 0 && now - last < kFrameClockEveryNanoseconds) return;
@@ -102,6 +103,10 @@ static void noteFrame(void) {
     pthread_threadid_np(NULL, &thread);
     uint64_t record[3] = { now, frames, thread };
     pwrite(gFrameClockFD, record, sizeof(record), 0);
+}
+
+uint64_t helperFramesShown(void) {
+    return atomic_load(&gFrames);
 }
 
 /// Opens the frame clock's file, when the wrapp asked for one.
@@ -223,26 +228,57 @@ static NSInteger nextQuitWindow(NSInteger previous) {
 /// can be held up for seconds (Icy Tower's menu, back from a game), and a
 /// down and up let out together are a press a game polling its keyboard
 /// never sees.
+static void runQuitSteps(NSData *steps, NSUInteger index, NSInteger windowNumber);
+
+/// A step's key and modifiers up, and the next step its `wait=` after.
+static void releaseQuitStep(NSData *steps, NSUInteger index, NSInteger windowNumber) {
+    HelperKeyStep step = ((const HelperKeyStep *)steps.bytes)[index];
+    postQuitKey(NSEventTypeKeyUp, step, step.flags, windowNumber, NO);
+    postQuitModifiers(step, NO, windowNumber);
+    if (index + 1 >= steps.length / sizeof(HelperKeyStep)) return;
+    HelperKeyStep next = ((const HelperKeyStep *)steps.bytes)[index + 1];
+    afterSeconds(next.waitMilliseconds / 1000.0, ^{ runQuitSteps(steps, index + 1, nextQuitWindow(windowNumber)); });
+}
+
+/// A step held for frames, repeating as a held Mac key does until the game
+/// has drawn them (helperFramesHoldDone): checked at each repeat.
+static void holdQuitStepForFrames(NSData *steps, NSUInteger index, NSInteger windowNumber,
+                                  uint64_t startFrames, double startUptime, double after) {
+    afterSeconds(after, ^{
+        HelperKeyStep step = ((const HelperKeyStep *)steps.bytes)[index];
+        if (helperFramesHoldDone(startFrames, startUptime, step.holdFrames)) {
+            helperReport("QuitWatch", "notice", "%s held for %llu frames in %.1f s", step.name,
+                         helperFramesShown() - startFrames, NSProcessInfo.processInfo.systemUptime - startUptime);
+            releaseQuitStep(steps, index, windowNumber);
+            return;
+        }
+        postQuitKey(NSEventTypeKeyDown, step, step.flags, windowNumber, YES);
+        holdQuitStepForFrames(steps, index, windowNumber, startFrames, startUptime, kQuitKeyRepeatSeconds);
+    });
+}
+
 static void runQuitSteps(NSData *steps, NSUInteger index, NSInteger windowNumber) {
     NSUInteger count = steps.length / sizeof(HelperKeyStep);
     if (index >= count) return;
     HelperKeyStep step = ((const HelperKeyStep *)steps.bytes)[index];
-    BOOL held = step.holdMilliseconds > 0;
-    double seconds = held ? step.holdMilliseconds / 1000.0 : kQuitKeyPressSeconds;
     postQuitModifiers(step, YES, windowNumber);
     postQuitKey(NSEventTypeKeyDown, step, step.flags, windowNumber, NO);
+    // Held for frames: as long as the game takes to draw them, which is how
+    // long a game that looks at its keys once a frame sees it held, however
+    // slowly it runs (Iji's F12 on a busy Mac).
+    if (step.holdFrames > 0) {
+        holdQuitStepForFrames(steps, index, windowNumber, helperFramesShown(),
+                              NSProcessInfo.processInfo.systemUptime, kQuitKeyRepeatDelaySeconds);
+        return;
+    }
+    BOOL held = step.holdMilliseconds > 0;
+    double seconds = held ? step.holdMilliseconds / 1000.0 : kQuitKeyPressSeconds;
     if (held) {
         for (double at = kQuitKeyRepeatDelaySeconds; at < seconds; at += kQuitKeyRepeatSeconds) {
             afterSeconds(at, ^{ postQuitKey(NSEventTypeKeyDown, step, step.flags, windowNumber, YES); });
         }
     }
-    afterSeconds(seconds, ^{
-        postQuitKey(NSEventTypeKeyUp, step, step.flags, windowNumber, NO);
-        postQuitModifiers(step, NO, windowNumber);
-        if (index + 1 >= count) return;
-        HelperKeyStep next = ((const HelperKeyStep *)steps.bytes)[index + 1];
-        afterSeconds(next.waitMilliseconds / 1000.0, ^{ runQuitSteps(steps, index + 1, nextQuitWindow(windowNumber)); });
-    });
+    afterSeconds(seconds, ^{ releaseQuitStep(steps, index, windowNumber); });
 }
 
 /// A launch's quit keys in canonical form (helperKeySteps); nil when there

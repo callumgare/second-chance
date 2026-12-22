@@ -124,15 +124,23 @@ static long canonicalMilliseconds(NSString *value, BOOL allowNone) {
     return milliseconds >= (allowNone ? 0 : 1) ? milliseconds : -1;
 }
 
-/// One canonical press, `[<mod>+...]<key>[:hold=<ms>ms]`, or why not.
+/// One canonical press, `[<mod>+...]<key>[:hold=<ms>ms]` or
+/// `[<mod>+...]<key>:hold=<n>frames`, or why not.
 static NSString *readKeyStep(NSString *word, HelperKeyStep *step) {
     memset(step, 0, sizeof(*step));
     NSString *chord = word;
     NSRange hold = [word rangeOfString:@":hold=" options:NSBackwardsSearch];
     if (hold.location != NSNotFound && hold.location > 0) {
-        long milliseconds = canonicalMilliseconds([word substringFromIndex:NSMaxRange(hold)], NO);
-        if (milliseconds < 1) return [NSString stringWithFormat:@"%@: a hold is :hold=<n>ms", word];
-        step->holdMilliseconds = (int)milliseconds;
+        NSString *value = [word substringFromIndex:NSMaxRange(hold)];
+        if ([value hasSuffix:@"frames"]) {
+            long frames = wholeNumber([value substringToIndex:value.length - 6]);
+            if (frames < 1) return [NSString stringWithFormat:@"%@: a hold for frames is :hold=<n>frames", word];
+            step->holdFrames = (int)frames;
+        } else {
+            long milliseconds = canonicalMilliseconds(value, NO);
+            if (milliseconds < 1) return [NSString stringWithFormat:@"%@: a hold is :hold=<n>ms or :hold=<n>frames", word];
+            step->holdMilliseconds = (int)milliseconds;
+        }
         chord = [word substringToIndex:hold.location];
     }
     // The last part is the key, `+` itself when the chord ends `++` or is `+`.

@@ -5,8 +5,11 @@
 //  Keys to press, as people write them: steps separated by spaces, done in
 //  turn; keys pressed together joined with `+`, modifiers first (`cmd+s`);
 //  `*N` to press a step N times (`return*2`), `:hold=<duration>` to hold it
-//  down that long, repeating as a held Mac key does (`escape:hold=5s`): a
-//  hold always says how long, as nothing can end one early. `wait=<duration>`
+//  down that long, repeating as a held Mac key does (`escape:hold=5s`), or
+//  `:hold=<n>frames` for as long as the program takes to draw that many
+//  frames (`f12:hold=60frames`), which is how long a program that looks at
+//  its keys once a frame sees it held, however slowly it runs: a hold
+//  always says how long, as nothing can end one early. `wait=<duration>`
 //  between two steps is the time between those two (`escape wait=1s
 //  return`), and `gap=<duration>` first the time between every two
 //  (`gap=300ms up up return`); otherwise whoever presses them leaves its own.
@@ -60,6 +63,10 @@ nonisolated public struct KeySequence: Sendable, Equatable, CustomStringConverti
         /// `:hold=<duration>`: held down that long, repeating as a held Mac
         /// key does.
         case hold(milliseconds: Int)
+        /// `:hold=<n>frames`: held down, repeating, until the program has
+        /// drawn that many frames, which only a program its quit watch
+        /// counts the frames of (one drawing with Direct3D) can be held for.
+        case holdFrames(Int)
     }
 
     /// One step: keys pressed together, what's done with them, and any
@@ -88,11 +95,21 @@ nonisolated public struct KeySequence: Sendable, Equatable, CustomStringConverti
             return 1
         }
 
-        /// How long it's held, in ms; nil when it's pressed.
+        /// How long it's held, in ms; nil when it's pressed or held for frames.
         public var holdMilliseconds: Int? {
             if case .hold(let milliseconds) = action { return milliseconds }
             return nil
         }
+
+        /// How many of the program's frames it's held for; nil unless it's
+        /// held for frames.
+        public var holdFrames: Int? {
+            if case .holdFrames(let frames) = action { return frames }
+            return nil
+        }
+
+        /// Whether it's held rather than pressed.
+        public var isHeld: Bool { holdMilliseconds != nil || holdFrames != nil }
 
         /// The keys pressed together, as the notation writes them: `cmd+s`.
         public var chord: String {
@@ -106,6 +123,7 @@ nonisolated public struct KeySequence: Sendable, Equatable, CustomStringConverti
             case .press: chord
             case .presses(let count): count == 1 ? chord : "\(chord)*\(count)"
             case .hold(let milliseconds): "\(chord):hold=\(milliseconds)ms"
+            case .holdFrames(let frames): "\(chord):hold=\(frames)frames"
             }
         }
 
@@ -123,8 +141,17 @@ nonisolated public struct KeySequence: Sendable, Equatable, CustomStringConverti
         public var gapMilliseconds: Int?
     }
 
+    /// Whether a step is held for frames, which only a program whose
+    /// frames are counted can be.
+    public var holdsForFrames: Bool { steps.contains { $0.holdFrames != nil } }
+
     /// The longest hold, wait or gap it takes.
     public static let longestHoldMilliseconds = 30000
+    /// The most frames a hold takes.
+    public static let mostHoldFrames = 600
+    /// The longest a hold for frames lasts, however few the program has
+    /// drawn by then: one that has stopped drawing never finishes it.
+    public static let longestFramesHoldMilliseconds = 60000
     /// The most presses `*N` takes.
     public static let mostPresses = 100
 
@@ -135,8 +162,7 @@ nonisolated public struct KeySequence: Sendable, Equatable, CustomStringConverti
         let gap = gapMilliseconds ?? defaultGapMilliseconds
         var presses: [Press] = []
         for step in steps {
-            let pressed = Step(modifiers: step.modifiers, key: step.key,
-                               action: step.holdMilliseconds.map { .hold(milliseconds: $0) } ?? .press)
+            let pressed = Step(modifiers: step.modifiers, key: step.key, action: step.isHeld ? step.action : .press)
             for press in 0..<step.pressCount {
                 let before = presses.isEmpty ? nil : press == 0 ? (step.waitMilliseconds ?? gap) : gap
                 presses.append(Press(step: pressed, gapMilliseconds: before))
@@ -258,13 +284,24 @@ nonisolated public struct KeySequence: Sendable, Equatable, CustomStringConverti
                 if duration.contains("*") {
                     throw ParseError("\(word): a step is pressed several times (*N) or held (:hold), not both")
                 }
-                guard let milliseconds = Self.milliseconds(duration) else {
-                    throw ParseError("\(word): \(duration.isEmpty ? "hold= needs" : "\(duration) isn't") a duration, such as 500ms, 2s or 1.5s")
+                if duration.hasSuffix("frames") {
+                    let count = duration.dropLast("frames".count)
+                    guard !count.isEmpty, count.allSatisfy({ $0.isASCII && $0.isNumber }), let frames = Int(count), frames >= 1 else {
+                        throw ParseError("\(word): \(count) frames isn't a number of them, such as 60frames")
+                    }
+                    guard frames <= mostHoldFrames else {
+                        throw ParseError("\(word): a key is held at most \(mostHoldFrames)frames")
+                    }
+                    action = .holdFrames(frames)
+                } else {
+                    guard let milliseconds = Self.milliseconds(duration) else {
+                        throw ParseError("\(word): \(duration.isEmpty ? "hold= needs" : "\(duration) isn't") a duration, such as 500ms, 2s, 1.5s or 60frames")
+                    }
+                    guard milliseconds <= longestHoldMilliseconds else {
+                        throw ParseError("\(word): a key is held at most \(longestHoldMilliseconds / 1000)s")
+                    }
+                    action = .hold(milliseconds: milliseconds)
                 }
-                guard milliseconds <= longestHoldMilliseconds else {
-                    throw ParseError("\(word): a key is held at most \(longestHoldMilliseconds / 1000)s")
-                }
-                action = .hold(milliseconds: milliseconds)
             }
             if Self.countSuffix(in: chord) != nil {
                 throw ParseError("\(word): a step is pressed several times (*N) or held (:hold), not both")

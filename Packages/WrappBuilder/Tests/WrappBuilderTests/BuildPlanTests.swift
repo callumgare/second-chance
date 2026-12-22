@@ -363,6 +363,29 @@ struct BuildPlanTests {
         }
     }
 
+    @Test("A key held for frames is taken only in a launch drawing with Direct3D, whose frames are counted")
+    func quitKeyHeldForFrames() throws {
+        func plan(_ options: String) throws -> BuildPlan {
+            let (planner, _, bundle) = try planner("""
+            FROM --module=wine@11.22-macfixes.1 prefix AS only
+            LAUNCH \(options) C:/Game/Game.exe
+            """)
+            return try planner.plan(edition: bundle.manifest.editions[0].id, target: "only",
+                                    conditions: BuildConditions(arch: "arm64", macos: 15))
+        }
+        #expect(try plan("--wine.graphics=direct-3d --wine.quit-key=f12:hold=60frames").launch?.quitKey == "f12:hold=60frames")
+        #expect(try plan("--wine.graphics=direct-3d --wine.close-key=alt+f4:hold=15frames").launch?.closeKey == "alt+f4:hold=15frames")
+        for options in ["--wine.graphics=direct-draw --wine.quit-key=f12:hold=60frames",
+                        "--wine.quit-key=f12:hold=60frames",
+                        "--wine.graphics=direct-draw --wine.close-key=alt+f4:hold=15frames"] {
+            #expect {
+                try plan(options)
+            } throws: { error in
+                "\(error)".contains("held for frames only in a program drawing with Direct3D")
+            }
+        }
+    }
+
     @Test("--wine.fullscreen-setting is recorded with ${…} filled in, and a bad one refused saying why")
     func fullscreenSetting() throws {
         func plan(_ setting: String) throws -> BuildPlan {

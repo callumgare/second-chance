@@ -554,7 +554,7 @@ app keeps no Wine.
 - **`--wine.quit-key=<keys>`** makes the app's Quit press those keys in the
   program, written in the [key notation](#key-sequences), for one that
   ignores Wine's quit but quits on a key of its own: Iji's is
-  `--wine.quit-key=f12:hold=5s`, F12 held down. Keys that quit through the
+  `--wine.quit-key=f12:hold=60frames`, F12 held down for 60 of its frames. Keys that quit through the
   program's own menus are pressed in turn
   (`--wine.quit-key="escape escape return"`). Either way the program's close
   button does the same as Quit
@@ -569,14 +569,15 @@ app keeps no Wine.
   for a game whose windows the wrapp shows itself
   ([wine.md](wine.md#the-close-button)), once the player has confirmed they
   want to quit, in a program that ignores its window closing: Iji's is
-  `--wine.close-key=alt+f4:hold=1s`, as its title bar says, held as Game
-  Maker reads the keys once a frame. Without it the button asks the
+  `--wine.close-key=alt+f4:hold=15frames`, as its title bar says, held as
+  Game Maker reads the keys once a frame. Without it the button asks the
   program to close its window, as Windows does. `alt` is pressed as
   Windows' Alt, which Wine's Mac driver reads from Command.
 - **Quit and close keys are checked when planning**, and keys the
   notation refuses are refused, naming the bad part; they're recorded, and
   pressed, as written: a key with nothing after it is pressed once, so a
-  game that quits on a held key says so, and how long (`f12:hold=5s`).
+  game that quits on a held key says so, and how long (`f12:hold=5s`), or
+  for how many of its frames (`f12:hold=60frames`).
 - **`--wine.fullscreen-setting=<fields>`** names where the program keeps
   its own fullscreen setting, so the app can keep it in step with the
   window's green button: when the player last moved the window into or out
@@ -716,6 +717,18 @@ read by one parser, `KeySequence` (WrappKit's `KeyNotation`):
   presses sees what a player holding the key would. A hold always says how
   long, as nothing ends one early (one that outlasts the program ends with
   it). A step is pressed several times or held, not both.
+- **`:hold=<n>frames` holds a step down until the program has drawn that
+  many frames** (`f12:hold=60frames`, at most 600), repeating as a held key
+  does. A program that looks at its keys once a frame, as a Game Maker game
+  does, counts how long a key is held in its frames, so a hold for a time is
+  too short once a busy Mac slows its frames: Iji quits on F12 held for
+  about 25 of its frames, 2 s on a quiet Mac and nearly 6 s on one with
+  every performance core busy, which a 5 s hold missed. Only a program
+  drawing with Direct3D has its frames counted (its quit watch's
+  [frame clock](wine-in-process-helpers.md#the-frame-clock)), so planning
+  takes one only in a launch that says `--wine.graphics=direct-3d`. A hold
+  for frames ends after 60 s however few have been drawn, as a program
+  that has stopped drawing never draws them.
 - **`wait=<duration>` between two steps is the time between those two**,
   from the first's release to the second's press, in place of the usual
   gap there, not added to it: `escape wait=1s return` leaves one second
@@ -726,10 +739,11 @@ read by one parser, `KeySequence` (WrappKit's `KeyNotation`):
   one: `gap=300ms up up up return`. A `wait=` still has its say where one is
   written: `gap=1s up wait=0 down return` waits a second only before Return.
 
-`f12:hold=5s`, `escape:hold=2s`, `up return*2`, `cmd+q`, `escape wait=1s
-return` and `gap=100ms down down return` are all sequences. An unknown key
+`f12:hold=5s`, `f12:hold=60frames`, `escape:hold=2s`, `up return*2`,
+`cmd+q`, `escape wait=1s return` and `gap=100ms down down return` are all
+sequences. An unknown key
 or modifier, `*0`, `:hold` without a duration, a bad duration, a hold, wait
-or gap over 30 s, `*N` with `:hold`, a `wait=` before the first step or after
+or gap over 30 s, a hold for no frames or over 600, `*N` with `:hold`, a `wait=` before the first step or after
 the last, two waits in a row, a `gap=` anywhere but first or given twice, a
 modifier, `*N` or `:hold` on a wait or gap, or no key at all is refused,
 saying which part is wrong.

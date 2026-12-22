@@ -1196,10 +1196,17 @@ public nonisolated struct BuildPlanner {
                 }
                 for option in ["wine.quit-key", "wine.quit-confirm-key", "wine.close-key"] {
                     guard let keys = options[option] else { continue }
+                    let sequence: KeySequence
                     do {
-                        _ = try KeySequence(parsing: keys)
+                        sequence = try KeySequence(parsing: keys)
                     } catch {
                         throw PlanError(description: "\(origin): --\(option)=\(keys): \(error) (docs/wrappfile.md#key-sequences)")
+                    }
+                    // Only a Direct3D game's frames are counted (FrameClock).
+                    if sequence.holdsForFrames, options["wine.graphics"] != "direct-3d" {
+                        throw PlanError(description: "\(origin): --\(option)=\(keys): a key is held for frames only in a program "
+                                        + "drawing with Direct3D, whose frames are counted: say --wine.graphics=direct-3d, "
+                                        + "or hold it for a time (docs/wrappfile.md#key-sequences)")
                     }
                 }
                 if let setting = options[FullscreenSetting.option] {

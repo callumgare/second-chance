@@ -385,12 +385,31 @@ typedef struct {
     char name[16];            // the key's name, for its characters (helperKeyCharacters)
     unsigned short code;      // its keycode
     NSEventModifierFlags flags;
-    int holdMilliseconds;     // 0: pressed; otherwise held this long
+    int holdMilliseconds;     // 0: pressed, or held for frames; otherwise held this long
+    int holdFrames;           // 0: pressed, or held for a time; otherwise held until the game draws this many
     int waitMilliseconds;     // from the step before's release (0 for the first)
 } HelperKeyStep;
 
+/// How many frames the game has put on screen, as the quit watch counts
+/// them (quit_watch.m's noteFrame); 0 before the first.
+uint64_t helperFramesShown(void);
+
+/// The longest a key held for frames is held, however few the game has
+/// drawn by then: one that has stopped drawing never finishes the hold.
+/// KeySequence.longestFramesHoldMilliseconds says the same.
+static const double kHelperFramesHoldLongestSeconds = 60;
+
+/// Whether a key held for `frames` of the game's frames, from when it had
+/// shown `startFrames` at uptime `startUptime`, can go up: the game has
+/// drawn that many since, or kHelperFramesHoldLongestSeconds have gone.
+static inline BOOL helperFramesHoldDone(uint64_t startFrames, double startUptime, int frames) {
+    return helperFramesShown() - startFrames >= (uint64_t)frames
+        || NSProcessInfo.processInfo.systemUptime - startUptime >= kHelperFramesHoldLongestSeconds;
+}
+
 /// A key sequence's canonical form -- presses separated by waits, `<press>
-/// wait=<ms>ms <press> ...`, each press `[<mod>+...]<key>[:hold=<ms>ms]`
+/// wait=<ms>ms <press> ...`, each press `[<mod>+...]<key>[:hold=<ms>ms]` or
+/// `[<mod>+...]<key>:hold=<n>frames`
 /// (docs/wine-in-process-helpers.md#the-canonical-key-sequence) -- read into
 /// HelperKeySteps, packed in the data, each with the wait before it; nil,
 /// saying why in `error`, for anything else, a press without a wait before

@@ -724,8 +724,10 @@ static const useconds_t kKeyRepeatMicroseconds = 50 * 1000;
 
 /// Post a key's events on the game window: modifiers down (as flag changes,
 /// which is how Wine learns of them), the key down, held, up, the modifiers
-/// up. With `repeat`, the hold repeats as a held Mac key does.
-static NSString *postKey(int code, NSString *characters, NSEventModifierFlags flags, useconds_t hold, BOOL repeat) {
+/// up. With `repeat`, the hold repeats as a held Mac key does. With
+/// `holdFrames`, it's held, repeating, until the game has drawn that many
+/// frames (helperFramesHoldDone), whatever `hold` says.
+static NSString *postKey(int code, NSString *characters, NSEventModifierFlags flags, useconds_t hold, int holdFrames, BOOL repeat) {
     __block NSString *error = @"error no game window";
     BOOL (^keyEvent)(NSEventType, NSEventModifierFlags, unsigned short, NSString *, BOOL) =
         ^BOOL(NSEventType type, NSEventModifierFlags held, unsigned short keyCode, NSString *chars, BOOL isRepeat) {
@@ -766,7 +768,17 @@ static NSString *postKey(int code, NSString *characters, NSEventModifierFlags fl
     // From here a window that's gone is the key doing its work -- a held
     // Escape walking a game to its Exit -- not a failure: the game's own
     // quit ends the hold, as it ends a player's.
-    if (repeat && hold > kKeyRepeatDelayMicroseconds) {
+    if (holdFrames > 0) {
+        uint64_t startFrames = helperFramesShown();
+        double startUptime = NSProcessInfo.processInfo.systemUptime;
+        usleep(kKeyRepeatDelayMicroseconds);
+        while (!helperFramesHoldDone(startFrames, startUptime, holdFrames)) {
+            if (!keyEvent(NSEventTypeKeyDown, held, (unsigned short)code, characters, YES)) return nil;
+            usleep(kKeyRepeatMicroseconds);
+        }
+        debugLog("key held for %llu frames in %.1f s", helperFramesShown() - startFrames,
+                 NSProcessInfo.processInfo.systemUptime - startUptime);
+    } else if (repeat && hold > kKeyRepeatDelayMicroseconds) {
         usleep(kKeyRepeatDelayMicroseconds);
         for (useconds_t at = kKeyRepeatDelayMicroseconds; at < hold; at += kKeyRepeatMicroseconds) {
             if (!keyEvent(NSEventTypeKeyDown, held, (unsigned short)code, characters, YES)) return nil;
@@ -798,11 +810,17 @@ static NSString *keyCommand(NSString *keys, NSDictionary<NSString *, NSString *>
         HelperKeyStep step = ((const HelperKeyStep *)steps.bytes)[index];
         if (step.waitMilliseconds > 0) usleep((useconds_t)step.waitMilliseconds * 1000);
         NSString *characters = helperKeyCharacters(@(step.name), step.code);
-        BOOL held = step.holdMilliseconds > 0;
-        useconds_t down = held ? (useconds_t)step.holdMilliseconds * 1000 : milliseconds(options[@"hold"], kKeyHoldMilliseconds);
-        debugLog("key %s%s down %u ms, %d ms after the last (t=%.3f)", step.name, held ? " held" : "", down / 1000,
-                 step.waitMilliseconds, NSProcessInfo.processInfo.systemUptime);
-        NSString *error = postKey(step.code, characters, step.flags, down, held);
+        BOOL held = step.holdMilliseconds > 0 || step.holdFrames > 0;
+        useconds_t down = step.holdMilliseconds > 0 ? (useconds_t)step.holdMilliseconds * 1000
+            : milliseconds(options[@"hold"], kKeyHoldMilliseconds);
+        if (step.holdFrames > 0) {
+            debugLog("key %s held for %d frames, %d ms after the last (t=%.3f)", step.name, step.holdFrames,
+                     step.waitMilliseconds, NSProcessInfo.processInfo.systemUptime);
+        } else {
+            debugLog("key %s%s down %u ms, %d ms after the last (t=%.3f)", step.name, held ? " held" : "", down / 1000,
+                     step.waitMilliseconds, NSProcessInfo.processInfo.systemUptime);
+        }
+        NSString *error = postKey(step.code, characters, step.flags, down, step.holdFrames, held);
         if (error) return error;
     }
     return @"ok";
@@ -821,7 +839,7 @@ static NSString *typeCommand(NSString *encoded) {
             *stop = YES;
             return;
         }
-        error = postKey(code, character, shift ? NSEventModifierFlagShift : 0, kKeyHoldMilliseconds * 1000, NO);
+        error = postKey(code, character, shift ? NSEventModifierFlagShift : 0, kKeyHoldMilliseconds * 1000, 0, NO);
         if (error) *stop = YES;
         usleep(kBetweenKeysMicroseconds);
     }];

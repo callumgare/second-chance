@@ -62,6 +62,7 @@ struct PuppetRequestTests {
         #expect(PuppetRequest.key("escape:hold=25000ms").timeout == 45)
         #expect(PuppetRequest.key("escape").timeout < 21)
         #expect(PuppetRequest.key("up wait=30000ms up wait=30000ms up").timeout > 80)
+        #expect(PuppetRequest.key("f12:hold=60frames").timeout == 80)
         #expect(PuppetRequest.key("up wait=1000ms up", hold: 500).timeout == 22)
     }
 
