@@ -407,11 +407,7 @@ looking, and a Play Now pressed then is dropped silently: the service sits
 idle until its 300 s timer ends it, and the wrapp says Big Fish's launcher
 has exited without starting the game. Pausing the service as it starts makes
 this happen every time (the clock creeps while `gmActivator.exe` runs, so
-the looks last about 30 s after it ends). A Play Now pressed *while* it
-looks is lost the same way: the page usually holds such a press until the
-window is up, but not always, and twice in one run (December 2026) a Play
-that came 40 ms into the looks ended them after two, and the game never
-started. So the proxy also watches `bfgcommon.dll`'s looks: it finds
+the looks last about 30 s after it ends). So the proxy also watches `bfgcommon.dll`'s looks: it finds
 `FindWindowW` by name rather than importing it, so the proxy points
 `user32.dll`'s export of it at its own before `bfgcommon.dll` runs, passing
 every other caller's straight on. While a look for the game service's window
@@ -448,7 +444,10 @@ cases only:
   Play then started the service, and the page held it until the window was
   up.
 
-Every other Play was lost (17 launches). Some came during a look: going as
+Every other Play was lost (17 launches), their looks ending after two. A
+fault in the launch clock, since fixed, ended looks like that and may
+have been behind all of them ([below](#the-clock-never-steps-back)); the
+wrapp still waits, as it costs nothing. Some came during a look: going as
 soon as the page showed the game pressed Play 10 to 90 ms after the looks
 began, because the game shows on the page at about the moment the Game
 Manager starts its service by itself. Others started the service while
@@ -487,6 +486,23 @@ started by the game service while the Game Manager waits on the service, so
 a program any of Big Fish's started counts in both. A game that is ready with an
 activation error's code fails the build as an activation that failed
 (`BigFishGameStatus.phase`).
+
+### The clock never steps back
+
+`bfgcommon.dll` waits for the game service with
+`while (timeGetTime() - start < 30000)`, unsigned, so a reading even 1 ms
+before `start` ends the wait at once and what was to be handed over is
+dropped. Until December 2026 the proxy's `timeGetTime` worked out its offset
+from the tick count anew at each call, from two clocks read a moment apart,
+which varied by 1 ms. At real speed the 10 ms between looks hid that; with
+the clock creeping nothing did. When `start` happened to be the later of the
+two, the looks ended after exactly two. In a build, a trial's download then
+never started: the page stayed in state 16 for good, about one build in seven
+on a busy Mac. Now the offset is read once, and the real time under the
+clock's lock, so a change of speed can't take it back either. After changing
+the clock, run `Packages/Modules/big-fish/LaunchClock/clock_check.c` under
+Wine (its first lines say how): the old clock ended 269 of 400 such waits
+early, the fixed one none.
 
 ## Armadillo under Rosetta
 

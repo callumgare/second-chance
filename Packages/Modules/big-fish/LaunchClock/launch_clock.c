@@ -90,7 +90,14 @@ static void say(const char *format, ...) {
 // The clock: each reading is `base` plus the real time since `base_real`
 // times `speed`, where speed is 1 or `rate`; changing speed moves the base to
 // now first, so the clock never jumps, except forward to real time once
-// released. Readers and the one writer share a lock.
+// released. Readers and the one writer share a lock, and the real time is
+// read while it's held, so it's never from before the base it's measured
+// from.
+//
+// The clock must never step back, even by 1 ms: bfgcommon.dll times its waits
+// as `timeGetTime() - start < 30000`, unsigned, so a reading before `start`
+// ends the wait at once. At its creeping rate the clock hardly moves between
+// two readings, so nothing hides such a step.
 
 static double rate = 0.02;
 static SRWLOCK lock = SRWLOCK_INIT;
@@ -107,19 +114,23 @@ static ULONGLONG clock_ms_locked(ULONGLONG real) {
     return base_ms + (ULONGLONG)((double)(real - base_real_ms) * speed);
 }
 
-static ULONGLONG clock_ms(ULONGLONG real) {
-    if (released) return real;
+// The clock without its jump to real time once released.
+static ULONGLONG steady_ms(void) {
     AcquireSRWLockShared(&lock);
-    ULONGLONG value = clock_ms_locked(real);
+    ULONGLONG value = clock_ms_locked(real_GetTickCount64());
     ReleaseSRWLockShared(&lock);
     return value;
 }
 
+static ULONGLONG clock_ms(void) {
+    return released ? real_GetTickCount64() : steady_ms();
+}
+
 static void set_speed(double new_speed) {
+    AcquireSRWLockExclusive(&lock);
     LARGE_INTEGER counter;
     real_QueryPerformanceCounter(&counter);
     ULONGLONG real = real_GetTickCount64();
-    AcquireSRWLockExclusive(&lock);
     base_ms = clock_ms_locked(real);
     base_real_ms = real;
     base_counter = base_counter + (LONGLONG)((double)(counter.QuadPart - base_real_counter) * speed);
@@ -139,26 +150,26 @@ static void update_speed_locked(void) {
 }
 
 static DWORD WINAPI slow_GetTickCount(void) {
-    return (DWORD)clock_ms(real_GetTickCount64());
+    return (DWORD)clock_ms();
 }
 
+// timeGetTime counts from its own start. How far that is from the tick
+// count's is read once: read anew each time, from two clocks a moment apart,
+// it varied by 1 ms and took the clock back with it. That ended
+// bfgcommon.dll's wait for the game service after two looks, and what it was
+// to hand over (a Play, a trial's download) was lost (December 2026).
+static DWORD time_offset;
+
 static DWORD WINAPI slow_timeGetTime(void) {
-    // timeGetTime counts from its own start; keep its offset from the tick count.
-    ULONGLONG real = real_GetTickCount64();
-    DWORD offset = real_timeGetTime() - (DWORD)real;
-    return (DWORD)clock_ms(real) + offset;
+    return (DWORD)clock_ms() + time_offset;
 }
 
 static BOOL WINAPI slow_QueryPerformanceCounter(LARGE_INTEGER *counter) {
+    if (released || !counter) return real_QueryPerformanceCounter(counter);
+    AcquireSRWLockShared(&lock);
     LARGE_INTEGER real;
     BOOL ok = real_QueryPerformanceCounter(&real);
-    if (!ok || !counter) return ok;
-    if (released) {
-        *counter = real;
-        return ok;
-    }
-    AcquireSRWLockShared(&lock);
-    counter->QuadPart = base_counter + (LONGLONG)((double)(real.QuadPart - base_real_counter) * speed);
+    if (ok) counter->QuadPart = base_counter + (LONGLONG)((double)(real.QuadPart - base_real_counter) * speed);
     ReleaseSRWLockShared(&lock);
     return ok;
 }
@@ -170,14 +181,6 @@ static BOOL WINAPI slow_QueryPerformanceCounter(LARGE_INTEGER *counter) {
 // once released, so a timer doesn't fire early when the game starts.
 
 enum { LONG_TIMER_MS = 5000, CHECK_EVERY_MS = 250, MAX_TIMERS = 64 };
-
-static ULONGLONG steady_ms(void) {
-    ULONGLONG real = real_GetTickCount64();
-    AcquireSRWLockShared(&lock);
-    ULONGLONG value = clock_ms_locked(real);
-    ReleaseSRWLockShared(&lock);
-    return value;
-}
 
 typedef struct {
     BOOL used, oneshot;
@@ -580,7 +583,7 @@ static DWORD WINAPI watch(void *unused) {
         Sighting seen = look();
         if (seen.game) {
             say("%s is running after %.1f s: the clock is real again, %.1f s ahead",
-                game_exe, (real - start_ms) / 1000.0, (real - clock_ms(real)) / 1000.0);
+                game_exe, (real - start_ms) / 1000.0, (real - steady_ms()) / 1000.0);
             break;
         }
         if (installing && drm[0] && real - crept_since >= RELEASE_AFTER_MS) {
@@ -618,6 +621,20 @@ static DWORD WINAPI watch(void *unused) {
     return 0;
 }
 
+// Find the real clocks and start this one level with them.
+static BOOL start_clock(HMODULE kernel32, HMODULE winmm) {
+    real_GetTickCount64 = (ULONGLONG (WINAPI *)(void))(void *)GetProcAddress(kernel32, "GetTickCount64");
+    real_QueryPerformanceCounter = (BOOL (WINAPI *)(LARGE_INTEGER *))(void *)GetProcAddress(kernel32, "QueryPerformanceCounter");
+    real_timeGetTime = winmm ? (DWORD (WINAPI *)(void))(void *)GetProcAddress(winmm, "timeGetTime") : NULL;
+    if (!real_GetTickCount64 || !real_QueryPerformanceCounter) return FALSE;
+    LARGE_INTEGER now;
+    real_QueryPerformanceCounter(&now);
+    start_ms = base_real_ms = base_ms = real_GetTickCount64();
+    base_real_counter = base_counter = now.QuadPart;
+    if (real_timeGetTime) time_offset = real_timeGetTime() - (DWORD)start_ms;
+    return TRUE;
+}
+
 static void install(void) {
     DWORD length = GetEnvironmentVariableA("SECOND_CHANCE_LAUNCH_CLOCK_GAME", game_exe, sizeof game_exe);
     if (length >= sizeof game_exe) return;
@@ -639,18 +656,11 @@ static void install(void) {
         return;
     }
     HMODULE kernel32 = GetModuleHandleA("kernel32.dll");
-    real_GetTickCount64 = (ULONGLONG (WINAPI *)(void))(void *)GetProcAddress(kernel32, "GetTickCount64");
-    real_QueryPerformanceCounter = (BOOL (WINAPI *)(LARGE_INTEGER *))(void *)GetProcAddress(kernel32, "QueryPerformanceCounter");
     HMODULE winmm = GetModuleHandleA("winmm.dll");
-    real_timeGetTime = winmm ? (DWORD (WINAPI *)(void))(void *)GetProcAddress(winmm, "timeGetTime") : NULL;
-    if (!real_GetTickCount64 || !real_QueryPerformanceCounter) {
+    if (!start_clock(kernel32, winmm)) {
         say("no GetTickCount64 or QueryPerformanceCounter: the clock is left alone");
         return;
     }
-    LARGE_INTEGER now;
-    real_QueryPerformanceCounter(&now);
-    start_ms = base_real_ms = base_ms = real_GetTickCount64();
-    base_real_counter = base_counter = now.QuadPart;
 
     InitializeCriticalSection(&state_lock);
     BOOL tick = point_import(common, "KERNEL32.dll", "GetTickCount", (void *)slow_GetTickCount);
