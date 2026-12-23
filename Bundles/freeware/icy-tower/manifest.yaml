@@ -20,8 +20,11 @@ editions:
       inputs:
         game:
           type: "download"
-          urls: # Free Lunch Design's own download host, gone: its 2006 Wayback copy
+          urls: # Free Lunch Design's own download host, gone: several Wayback copies of it, as the Wayback Machine sometimes can't serve one capture and answers with a later one, by then a Download.com page
             - "https://web.archive.org/web/20061006092817id_/http://www.dtek.chalmers.se:80/~d98peitz/fld/win32/icytower13_install.exe"
+            - "https://web.archive.org/web/20060820040549id_/http://www.dtek.chalmers.se:80/~d98peitz/fld/win32/icytower13_install.exe"
+            - "https://web.archive.org/web/20060513142054id_/http://www.dtek.chalmers.se/~d98peitz/fld/win32/icytower13_install.exe"
+            - "https://web.archive.org/web/20051212053241id_/http://www.dtek.chalmers.se:80/~d98peitz/fld/win32/icytower13_install.exe"
           sha256: "e8a6ddc8a11d49b1e68484f725afc9204d9d15e0bf6cf90f0b14f0d1c9d24302"
           size: 2647172
           unpack: "none"

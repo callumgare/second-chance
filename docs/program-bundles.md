@@ -264,7 +264,10 @@ editions:
 - **`urls`**: the publisher's, or a distributor it names; then the Wayback
   Machine's `id_` copy of that same URL with its full 14-digit timestamp (a
   partial one redirects to whichever capture is nearest); then archive.org
-  items. No fan sites and no servers of ours. Every lookup in an archive is done
+  items. Where the Wayback Machine has several captures of the file, list
+  more than one: it sometimes can't serve a capture, even with the full
+  timestamp, and then answers with the nearest it can, which may be a
+  later capture of a page that replaced the file. No fan sites and no servers of ours. Every lookup in an archive is done
   when the bundle is written, never by the app: the Wayback index's `digest`
   is the file's SHA-1, so a capture can be checked without downloading it.
 - **`licence`** says what the person is told before it downloads, never a
