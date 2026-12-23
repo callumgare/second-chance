@@ -223,7 +223,13 @@ The rules a host must keep, each learnt the hard way:
   minimised itself. Nor is a fullscreen Direct3D game's minimising itself
   as it loses focus (wined3d does, as Windows does): the window stays, and
   coming back to it restores it, as in its Space; Secrets Can Kill
-  Remastered's went to the Dock at every switch to another app. The
+  Remastered's went to the Dock at every switch to another app. A game slow
+  to read its events can be given focus back before it has minimised itself
+  for losing it, so a minimise that comes then, with the window key again,
+  is restored too (`FocusReturn`, logged `minimised itself for a loss of
+  focus since made good`): Warnings at Waverly Academy, left for half a
+  second on a busy Mac, stayed minimised to Wine with its window on screen,
+  its picture still and no click taken. The
   person's minimise is the host's, as the program, covering its screen,
   has no minimise box and ignores it; minimised, the window loses focus
   and the game minimises itself. It has limits of its own instead of the program's, the

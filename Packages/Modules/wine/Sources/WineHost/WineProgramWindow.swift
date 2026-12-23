@@ -89,6 +89,8 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// Resigned key while the app stays active: where key went is decided
     /// a turn of the run loop later, once whichever window takes it has it.
     private var lostFocusPending = false
+    /// Tells a minimise that answers a loss of focus already made good.
+    private var focusReturn = FocusReturn()
     /// The frame to go back to when leaving fullscreen in a Space.
     private var frameBeforeFullScreen: wmh_rect?
     /// The display its fullscreen Space was on as it went in.
@@ -198,6 +200,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
     /// game window taking key from each other 130 times a second, the title
     /// bar and the cursor flickering.
     func focusForProgram(orderingFront: Bool = true) {
+        focusReturn.programFocused()
         focusingForProgram = true
         host.causingKeyWindow = self
         if orderingFront { makeKeyAndOrderFront(nil) } else { makeKey() }
@@ -884,7 +887,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
         focusKeptForApp = false
         focusKeptForPanel = false
         lostFocusPending = false
-        if told { event(WMH_EV_WINDOW_GOT_FOCUS) }
+        if told { tellGotFocus() }
         // The driver's GetCursorPos is the last point sent: tell it where the
         // pointer is before the program reads it or a first move's delta.
         host.sendPointer(to: self)
@@ -930,7 +933,17 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             }
             return
         }
+        tellLostFocus()
+    }
+
+    private func tellLostFocus() {
+        focusReturn.told(lost: true)
         event(WMH_EV_WINDOW_LOST_FOCUS)
+    }
+
+    private func tellGotFocus() {
+        focusReturn.told(lost: false)
+        event(WMH_EV_WINDOW_GOT_FOCUS)
     }
 
     /// Whether the program is told it lost focus, once key has gone where it
@@ -948,7 +961,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             focusKeptForPanel = true
             return
         }
-        event(WMH_EV_WINDOW_LOST_FOCUS)
+        tellLostFocus()
     }
 
     /// The app has been left while another app's panel had the window's key:
@@ -962,7 +975,7 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             focusKeptForApp = true
             return
         }
-        event(WMH_EV_WINDOW_LOST_FOCUS)
+        tellLostFocus()
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -1040,6 +1053,15 @@ final class WineProgramWindow: NSWindow, NSWindowDelegate {
             // person's minimise is the host's (`miniaturize`).
             if scaledWindow, !(isKeyWindow && NSApp.isActive) {
                 logger.debug("[WineHost] \(connection.exeName) window \(id) minimised itself out of focus; kept on screen")
+                return
+            }
+            // The same game told it lost focus and got it back before it
+            // read either: it minimises with its window key again, and
+            // `windowDidBecomeKey` has been and gone.
+            if styleMask.contains(.fullScreen) || scaledWindow, isKeyWindow, NSApp.isActive, focusReturn.programMinimised() {
+                logger.notice("[WineHost] \(connection.exeName) window \(id) minimised itself for a loss of focus since made good; restoring it")
+                restoredByPerson()
+                event(WMH_EV_WINDOW_GOT_FOCUS)
                 return
             }
             minimizingForProgram = true
