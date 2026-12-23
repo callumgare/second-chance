@@ -92,6 +92,13 @@ struct SteamLogsTests {
         """) == .failed("Disk Write Failure"))
     }
 
+    @Test("Only a lost connection is an install that can still carry on", arguments: [
+        ("No connection", true), ("No connection to content servers", true), ("Disk Write Failure", false), ("Not enough disk space", false),
+    ])
+    func offlineInstall(reason: String, offline: Bool) {
+        #expect(SteamLogs.InstallPhase.failed(reason).isOffline == offline)
+    }
+
     @Test("A launch waiting on a prompt reports it until the next step")
     func launchPrompt() {
         // The shape of a real launch's lines (console_log.txt), with the

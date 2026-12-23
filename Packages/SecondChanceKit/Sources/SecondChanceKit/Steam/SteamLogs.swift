@@ -77,6 +77,15 @@ nonisolated public enum SteamLogs {
         case installed
         /// The scheduler finished with something other than `No Error`.
         case failed(String)
+
+        /// Whether the install stopped because Steam lost its connection
+        /// ("No connection", or "No connection to content servers"), rather
+        /// than for something wrong with the install: it can still finish
+        /// once Steam is back online.
+        public var isOffline: Bool {
+            if case .failed(let reason) = self { return reason.hasPrefix("No connection") }
+            return false
+        }
     }
 
     /// The latest phase of `appID`'s install in `contentLog`.

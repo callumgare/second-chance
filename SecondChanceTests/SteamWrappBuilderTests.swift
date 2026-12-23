@@ -32,6 +32,9 @@ final class FakeSteamClient: SteamClientDriving, @unchecked Sendable {
     var exitsWhileInstalling = false
     /// How many install checks find Steam still downloading a 1 MB game.
     var downloadingChecks = 0
+    /// How many install checks after those find Steam offline, the install
+    /// stopped for want of a connection.
+    var offlineChecks = 0
     /// When Steam last wrote to its logs while it isn't updating itself;
     /// while it is, every check finds a new write.
     var logWrite: Date?
@@ -107,6 +110,11 @@ final class FakeSteamClient: SteamClientDriving, @unchecked Sendable {
             lock.withLock { downloadChecksSeen += 1 }
             return .updating(phase: "Downloading", bytesToDownload: 1_000_000)
         }
+        let offline = lock.withLock {
+            defer { offlineChecks = max(offlineChecks - 1, 0) }
+            return offlineChecks > 0
+        }
+        if offline { return .failed("No connection to content servers") }
         if install == .installed, let queued, let game = GameInfoProvider.shared.allGames().first(where: { $0.steamAppID == queued.appID }) {
             let exe = prefix.appendingPathComponent(SteamClient.steamDirInPrefix)
                 .appendingPathComponent("steamapps/common/\(queued.installDir)/\(game.steamExePath ?? "Game.exe")")
@@ -592,6 +600,38 @@ struct SteamWrappBuilderTests {
         let failed = run.events.firstIndex { if case .failed = $0 { return true }; return false }
         #expect(told != nil)
         #expect(told.flatMap { told in failed.map { told < $0 } } == true)
+    }
+
+    @Test("Steam losing its connection partway doesn't fail the build, which finishes once Steam is back online")
+    func offlineThenBack() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let run = await build(game: "thornton-hall", network: [5_000], stallNote: 0, stallLimit: 3600) {
+            $0.downloadingChecks = 2
+            $0.offlineChecks = 3
+        }
+        _ = try run.result.get()
+        #expect(run.events.contains {
+            if case .progress(.installingGame(substep: "Waiting for Steam to reconnect", _)) = $0 { return true }
+            return false
+        })
+        // Told to check the internet, and the note taken down again.
+        let notes = run.events.compactMap { event -> String?? in
+            if case .instructions(let text) = event { return .some(text) }
+            return nil
+        }
+        #expect(notes.contains(SteamWrappBuilder.downloadStalledInstructions))
+        #expect(notes.last == .some(nil))
+    }
+
+    @Test("Steam that stays offline fails the build as a stalled download, once the person has been told")
+    func staysOffline() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let run = await build(game: "thornton-hall", stallNote: 0, stallLimit: 0) { $0.offlineChecks = 10_000 }
+        #expect(throws: WrappBuildError.steamDownloadStalled) { try run.result.get() }
+        #expect(run.events.contains {
+            if case .instructions(SteamWrappBuilder.downloadStalledInstructions) = $0 { return true }
+            return false
+        })
     }
 
     @Test("Without Wine's network counts, a download shows its phase alone")

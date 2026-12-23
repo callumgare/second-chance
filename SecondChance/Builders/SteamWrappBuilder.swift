@@ -689,7 +689,9 @@ final class SteamWrappBuilder: WrappBuildStrategy {
     /// build: it would otherwise sit out the whole timeout for a Steam that
     /// was gone. A download that stops getting anywhere is told to the
     /// person after `downloadStallNote`, and fails the build after
-    /// `downloadStallLimit`.
+    /// `downloadStallLimit`, and so is a Steam that lost its connection: a
+    /// Mac busy enough, or an internet that drops out, stops an install that
+    /// can still finish.
     private func waitForInstall(client: SteamClientDriving, appID: Int) async throws {
         let deadline = Date().addingTimeInterval(Self.installTimeout)
         var lastSubstep = ""
@@ -698,8 +700,13 @@ final class SteamWrappBuilder: WrappBuildStrategy {
         var meterUnavailable = false
         var loggedTenth = -1
         var stalled = false
+        var offlineSince: Date?
         while Date() < deadline {
             let phase = client.installPhase(appID: appID)
+            if !phase.isOffline, let since = offlineSince {
+                offlineSince = nil
+                logger.notice("[Steam] Back online after \(Int(Date().timeIntervalSince(since)))s; the install carries on")
+            }
             switch phase {
             case .installed:
                 if client.manifest(appID: appID)?.isFullyInstalled != false {
@@ -708,6 +715,20 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                 }
             case .failed(let reason) where reason == "Not enough disk space":
                 throw WrappBuildError.notEnoughSpace(needed: nil, available: nil)
+            case .failed(let reason) where phase.isOffline:
+                let since = offlineSince ?? Date()
+                if offlineSince == nil {
+                    offlineSince = since
+                    logger.warning("[Steam] The install stopped, with Steam offline (\(reason)); waiting for it to reconnect")
+                }
+                let offline = Date().timeIntervalSince(since)
+                if offline >= downloadStallNote, !stalled {
+                    stalled = true
+                    await bus.publishWrappBuild(.instructions(Self.downloadStalledInstructions))
+                } else if offline >= downloadStallLimit, stalled {
+                    logger.error("Steam was still offline after \(Int(offline))s (\(reason))")
+                    throw WrappBuildError.steamDownloadStalled
+                }
             case .failed(let reason):
                 throw WrappBuildError.steamInstallFailed(reason: reason)
             case .waiting, .updating:
@@ -757,7 +778,10 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                     meterUnavailable = true
                     logger.warning("Can't read Wine's network traffic, so the download's progress won't show")
                 }
-            } else if meter != nil {
+            } else if phase.isOffline {
+                // Measured afresh once it carries on.
+                meter = nil
+            } else if meter != nil || stalled {
                 // Past the download: checking and committing it are the
                 // disk's work, with nothing to measure.
                 meter = nil
@@ -800,6 +824,8 @@ final class SteamWrappBuilder: WrappBuildStrategy {
             }
         case .installed:
             return "Installed"
+        case .failed where phase.isOffline:
+            return "Waiting for Steam to reconnect"
         case .failed(let reason):
             return "Install failed: \(reason)"
         }

@@ -205,7 +205,10 @@ thrown away after, then the edition is built. In order:
    below). A download that gets nowhere for a minute says so on the
    progress screen (check the internet; Steam carries on by itself once it
    can), and one that gets nowhere for 30 minutes fails the build with
-   `steamDownloadStalled`. A Steam that exits meanwhile, missing from eight
+   `steamDownloadStalled`. Steam losing its connection ("No connection" in
+   its content log) is waited out the same way, with the same note and limit,
+   as the install can still finish once it's back online
+   (`InstallPhase.isOffline`). A Steam that exits meanwhile, missing from eight
    checks in a row as during the sign-in, fails the build with
    `steamExitedWhileInstalling` rather than leaving it to wait out the
    four-hour limit.
