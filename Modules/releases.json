@@ -383,6 +383,28 @@
         "versions" : [
           "1"
         ]
+      },
+      {
+        "data" : [
+          "routine-errors.yaml"
+        ],
+        "files" : {
+          "assets/launch-clock/shfolder.dll" : "3559fa97e38d4f7f5722966b39db794b101ae66c1b4c02b384faf2caca507da5",
+          "functions/cnc-ddraw" : "wrappfile:c844d7d78a9f067476e1af3910bd93cba2bfd17dcc5591ca0967baa04d450ee8",
+          "functions/install" : "wrappfile:14031cc861f6059e93701343c56e62faf0108005c4da595b02920d8b7d6f33ba",
+          "module.yaml" : "yaml:b452e217b8cddae5ab3b83fdcb65a79ca1a4212bc07d2c18a4d99d1c559e78f2",
+          "routine-errors.yaml" : "yaml:5d56c3a7839e31a2b625b6f929b56fa8f4efdfdfaa30fff3d8c041402f92533f",
+          "stages/manager" : "wrappfile:1595491bda52affcd43db68207bd7e82265ca981bb6c661988d48b3f616f153c",
+          "stores" : "wrappfile:9e61c9cf6a2f107d15935e264055c3efbaed21c036241e527c98d178a8b57612"
+        },
+        "functions" : [
+          "functions/install",
+          "functions/cnc-ddraw"
+        ],
+        "release" : 16,
+        "versions" : [
+          "1"
+        ]
       }
     ],
     "disc" : [

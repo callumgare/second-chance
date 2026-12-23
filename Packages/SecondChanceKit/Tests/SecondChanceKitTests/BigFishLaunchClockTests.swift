@@ -25,6 +25,14 @@ struct BigFishLaunchClockTests {
                                              environment: ["SECOND_CHANCE_LAUNCH_CLOCK": "1"]).count == 1)
     }
 
+    @Test func aBuildsGameManagerHoldsItBackWithNoGameToStart() {
+        #expect(BigFishLaunchClock.installVariables(environment: [:]) == ["SECOND_CHANCE_LAUNCH_CLOCK_INSTALL": "1"])
+        #expect(BigFishLaunchClock.installVariables(environment: ["SECOND_CHANCE_LAUNCH_CLOCK": "0"]).isEmpty)
+        let wrapp = URL(fileURLWithPath: "/tmp/none.app")
+        #expect(BigFishGameManager(wrappPath: wrapp).environment[BigFishLaunchClock.installVariable] == "1")
+        #expect(BigFishGameManager(wrappPath: wrapp, gameExe: gameExe).environment[BigFishLaunchClock.installVariable] == nil)
+    }
+
     // The proxy's own lines (launch_clock.c), as Wine's output carries them.
     @Test(arguments: [
         ("[launch-clock] 464: bfgcommon.dll is waiting for the game service's window: the clock creeps until it's up",

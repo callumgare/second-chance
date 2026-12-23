@@ -467,9 +467,26 @@ session and the Game Manager's environment sets it for a trial
 (`BigFishLaunchClock`); `SECOND_CHANCE_LAUNCH_CLOCK=0` (`--debug
 no-launch-clock` on `sc wrapp run`) leaves it unset, so
 the clock runs at its real rate, and the Game Manager's wait for its game
-service is left alone. The proxy logs to the wrapp's log as
+service is left alone, in a build's Game Manager too. The proxy logs to the wrapp's log as
 `[launch-clock]`: when the DRM started and ended, how the wait for the game
 service went, and how far ahead the clock jumped when the game started.
+
+**A build's Game Manager has it too.** Activating a bought game runs the
+launcher three times, and the Game Manager gives all of it 300 s, then error
+802 ("request timed out" in `bfglog.txt`). Pausing the launcher during a build
+brings it on every time. On a loaded Mac in December
+2026 the Game Manager then left White Wolf in its ready state (5) with only
+the error code to say so, the build took it as activated, and the app it made
+asked to be activated when opened. So a build sets
+`SECOND_CHANCE_LAUNCH_CLOCK_INSTALL` (no game starts in a build, so there's
+none to name), and the clock creeps while the DRM runs, as in a launch. The 30
+minutes then count from when the DRM started, as the download before it can
+take longer, and the game's own installer (`setup_….exe`), which the Game
+Manager runs as well, isn't counted as DRM. In a build the launcher is
+started by the game service while the Game Manager waits on the service, so
+a program any of Big Fish's started counts in both. A game that is ready with an
+activation error's code fails the build as an activation that failed
+(`BigFishGameStatus.phase`).
 
 ## Armadillo under Rosetta
 

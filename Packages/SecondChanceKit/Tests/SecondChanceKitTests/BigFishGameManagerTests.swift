@@ -43,6 +43,17 @@ struct BigFishGameManagerTests {
         #expect(BigFishGameStatus(state: 9, pageError: "900").phase == .installFailed)
     }
 
+    /// A build took White Wolf for activated in state 5 with error 802 (timed
+    /// out); its app then asked to be activated again (December 2026).
+    @Test func aReadyGameWhoseActivationFailedIsNotReady() {
+        #expect(BigFishGameStatus(state: 5, errorCode: 802).phase == .activationFailed)
+        #expect(BigFishGameStatus(state: 5, errorCode: 1402).phase == .activationFailed)
+        // Not activation's: a build that ended with 703 made an app that plays.
+        #expect(BigFishGameStatus(state: 5, errorCode: 703).phase == .ready)
+        // Still at work: only the ready state is final.
+        #expect(BigFishGameStatus(state: 4, errorCode: 802, installProgress: 100).phase == .activating)
+    }
+
     @Test func downloadAndInstallProgress() {
         #expect(BigFishGameStatus(state: 1, downloadProgress: 25, downloadSize: 100).phase == .downloading(0.25))
         #expect(BigFishGameStatus(state: 16, downloadProgress: 5, downloadSize: 0).phase == .downloading(nil))

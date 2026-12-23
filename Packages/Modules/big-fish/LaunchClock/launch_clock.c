@@ -38,8 +38,18 @@
 // exists (looked for twice a second), or 30 minutes have passed, the clock
 // jumps forward to real time and stays there, so whatever Big Fish measures
 // from then on (a trial's playing time included) is measured in real time.
+//
+// A build has the Game Manager activate a game it installed, with no game
+// started: SECOND_CHANCE_LAUNCH_CLOCK_INSTALL is set instead. The activation
+// is timed too (300 s, then error 802, "request timed out"), so the clock creeps in the
+// same way, but there's no game to put it back
+// for, the 30 minutes count from when the DRM started rather than from the
+// Game Manager's start (a download can take longer), and the game's own
+// installer (setup_….exe), which the Game Manager runs too, isn't DRM.
+// There the launcher is the game service's, and the Game Manager waits on the
+// service, so what any of Big Fish's programs started counts in each of them.
 // Nothing else in the process, and no other process, is touched; no file of
-// Big Fish's is changed. Without the variable it only passes shfolder.dll's
+// Big Fish's is changed. Without either variable it only passes shfolder.dll's
 // two functions on to Wine's own.
 //
 // Loaded through Wine's per-program DLL overrides
@@ -502,7 +512,8 @@ static BOOL WINAPI clock_CreateProcessW(LPCWSTR application, LPWSTR command, LPS
 // ---------------------------------------------------------------------------
 // Watching for the DRM, and for the game.
 
-static char game_exe[MAX_PATH];
+static char game_exe[MAX_PATH];  // "" while a build installs a game
+static BOOL installing = FALSE;
 enum { RELEASE_AFTER_MS = 30 * 60 * 1000, LOOK_EVERY_MS = 500 };
 
 typedef struct {
@@ -519,6 +530,20 @@ static BOOL is_wines(const char *exe) {
     return FALSE;
 }
 
+// Whether `parent` is a process whose programs are the DRM at work on this
+// one's behalf: itself, or, while a build installs a game, any of Big Fish's
+// programs, as the Game Manager waits then on what its game service starts.
+static BOOL starts_drm(HANDLE snapshot, DWORD parent) {
+    if (parent == GetCurrentProcessId()) return TRUE;
+    if (!installing) return FALSE;
+    PROCESSENTRY32 entry;
+    ZeroMemory(&entry, sizeof entry);
+    entry.dwSize = sizeof entry;
+    for (BOOL more = Process32First(snapshot, &entry); more; more = Process32Next(snapshot, &entry))
+        if (entry.th32ProcessID == parent) return _strnicmp(entry.szExeFile, "bfg", 3) == 0;
+    return FALSE;
+}
+
 static Sighting look(void) {
     Sighting seen = { FALSE, "" };
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -526,12 +551,19 @@ static Sighting look(void) {
     PROCESSENTRY32 entry;
     ZeroMemory(&entry, sizeof entry);
     entry.dwSize = sizeof entry;
-    DWORD self = GetCurrentProcessId();
-    for (BOOL more = Process32First(snapshot, &entry); more; more = Process32Next(snapshot, &entry)) {
-        if (_stricmp(entry.szExeFile, game_exe) == 0) {
+    // Read whole first: a lookup of a parent walks the same snapshot.
+    static PROCESSENTRY32 entries[256];
+    size_t count = 0;
+    for (BOOL more = Process32First(snapshot, &entry); more && count < 256; more = Process32Next(snapshot, &entry))
+        entries[count++] = entry;
+    for (size_t i = 0; i < count; i++) {
+        entry = entries[i];
+        if (!installing && _stricmp(entry.szExeFile, game_exe) == 0) {
             seen.game = TRUE;
-        } else if (entry.th32ParentProcessID == self && _strnicmp(entry.szExeFile, "bfg", 3) != 0
-                   && !is_wines(entry.szExeFile)) {
+        } else if (_strnicmp(entry.szExeFile, "bfg", 3) != 0
+                   && !is_wines(entry.szExeFile)
+                   && !(installing && _strnicmp(entry.szExeFile, "setup", 5) == 0)
+                   && starts_drm(snapshot, entry.th32ParentProcessID)) {
             lstrcpynA(seen.drm, entry.szExeFile, sizeof seen.drm);
         }
     }
@@ -551,7 +583,11 @@ static DWORD WINAPI watch(void *unused) {
                 game_exe, (real - start_ms) / 1000.0, (real - clock_ms(real)) / 1000.0);
             break;
         }
-        if (real - start_ms >= RELEASE_AFTER_MS) {
+        if (installing && drm[0] && real - crept_since >= RELEASE_AFTER_MS) {
+            say("%s is still running after %d minutes: the clock is real again", drm, RELEASE_AFTER_MS / 60000);
+            break;
+        }
+        if (!installing && real - start_ms >= RELEASE_AFTER_MS) {
             say("%s didn't start in %d minutes: the clock is real again", game_exe, RELEASE_AFTER_MS / 60000);
             break;
         }
@@ -584,8 +620,14 @@ static DWORD WINAPI watch(void *unused) {
 
 static void install(void) {
     DWORD length = GetEnvironmentVariableA("SECOND_CHANCE_LAUNCH_CLOCK_GAME", game_exe, sizeof game_exe);
-    if (length == 0 || length >= sizeof game_exe) return;
+    if (length >= sizeof game_exe) return;
     char value[32];
+    if (length == 0) {
+        game_exe[0] = 0;
+        length = GetEnvironmentVariableA("SECOND_CHANCE_LAUNCH_CLOCK_INSTALL", value, sizeof value);
+        if (length != 1 || value[0] != '1') return;
+        installing = TRUE;
+    }
     length = GetEnvironmentVariableA("SECOND_CHANCE_LAUNCH_CLOCK_RATE", value, sizeof value);
     if (length && length < sizeof value) {
         double asked = atof(value);
@@ -644,7 +686,7 @@ static void install(void) {
         && (point_import(common, "KERNEL32.dll", "CreateProcessW", (void *)clock_CreateProcessW)
             || point_export(kernel32, "CreateProcessW", (void *)clock_CreateProcessW));
     say("bfgcommon.dll's clock creeps at %.2f while the DRM runs, until %s starts (GetTickCount %s, QueryPerformanceCounter %s, timeGetTime %s, SetTimer %s, timeSetEvent %s, waits for the game service %s, logs its starts %s)",
-        rate, game_exe, tick ? "yes" : "no", counter ? "yes" : "no", time ? "yes" : "no",
+        rate, installing ? "nothing" : game_exe, tick ? "yes" : "no", counter ? "yes" : "no", time ? "yes" : "no",
         window_timers ? "yes" : "no", time_events ? "yes" : "no", service ? "yes" : "no", starts ? "yes" : "no");
     HANDLE thread = CreateThread(NULL, 0, watch, NULL, 0, NULL);
     if (thread) CloseHandle(thread);

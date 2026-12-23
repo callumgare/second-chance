@@ -67,17 +67,26 @@ nonisolated public struct BigFishGameStatus: Codable, Equatable, Sendable {
     }
 
     public var phase: Phase {
-        guard let pageError else { return progress }
-        // Its activation errors are 801–811, and 1401–1402 when it couldn't
-        // ask Big Fish for a key; any other is the step it was on failing.
-        let code = Int(pageError.prefix { $0.isNumber }) ?? 0
-        if (800..<900).contains(code) || (1401...1402).contains(code) { return .activationFailed }
+        guard let pageError else {
+            // An activation that ran out of time (802) leaves the game in the
+            // ready state, with no error on the page: only its code says that
+            // it wasn't activated (December 2026).
+            return progress == .ready && Self.isActivationError(errorCode) ? .activationFailed : progress
+        }
+        // Any other error is the step it was on failing.
+        if Self.isActivationError(Int(pageError.prefix { $0.isNumber }) ?? 0) { return .activationFailed }
         switch progress {
         case .waiting, .downloading: return .downloadFailed
         case .installing: return .installFailed
         case .activating, .ready: return .activationFailed
         case let failed: return failed
         }
+    }
+
+    /// The Game Manager's activation errors: 801–811, and 1401–1402 when it
+    /// couldn't ask Big Fish for a key.
+    private static func isActivationError(_ code: Int) -> Bool {
+        (800..<900).contains(code) || (1401...1402).contains(code)
     }
 
     /// Where it has got to by its state alone.

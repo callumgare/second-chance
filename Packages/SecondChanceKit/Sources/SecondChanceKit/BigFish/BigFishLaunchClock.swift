@@ -11,6 +11,9 @@ import Foundation
 public enum BigFishLaunchClock {
     /// What names the game's program to the proxy.
     public nonisolated static let gameVariable = "SECOND_CHANCE_LAUNCH_CLOCK_GAME"
+    /// What has the proxy hold the clock back while a build activates a game,
+    /// when there's no game to start.
+    public nonisolated static let installVariable = "SECOND_CHANCE_LAUNCH_CLOCK_INSTALL"
     /// `0` leaves the clock alone, for an experiment.
     public nonisolated static let switchVariable = "SECOND_CHANCE_LAUNCH_CLOCK"
 
@@ -22,6 +25,14 @@ public enum BigFishLaunchClock {
     ) -> [String: String] {
         guard environment[switchVariable] != "0" else { return [:] }
         return [gameVariable: gameExe.lastPathComponent]
+    }
+
+    /// The variables for a Game Manager that installs and activates a game
+    /// for a build. An activation that outlasts its 300 s fails with 802.
+    public nonisolated static func installVariables(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String: String] {
+        environment[switchVariable] == "0" ? [:] : [installVariable: "1"]
     }
 
     /// Where `bfgcommon.dll` has got to in waiting for the game service's
