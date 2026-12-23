@@ -708,7 +708,10 @@ sc) that uses sc only through its command line, and Screen Slots only through
   at a time, as each start builds here; follows them, each slot's output in
   `test-results/shards/<time>/<slot>.log`; and merges their `--results-json`
   with `sc test results merge`. The slots it claimed are released at the
-  end, and Ctrl-C stops the runs and releases them too.
+  end, and Ctrl-C stops the runs and releases them too. A run outlives a
+  restart of Screen Slots, so when run-in loses touch with one it follows it
+  again; if Screen Slots stays out of reach for 15 minutes, nothing more is
+  started in that slot, as the lost run may still be going there.
 - **`puppet <verb> …`** is [`sc puppet`](#puppet-sessions) in a slot. `start`
   is a project run, as above; the puppet's server is a LaunchAgent in the
   slot's login, so it outlives the run. Every other verb runs with

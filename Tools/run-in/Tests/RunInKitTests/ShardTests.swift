@@ -113,6 +113,71 @@ struct ShardStopTests {
     }
 }
 
+@Suite("Losing touch with Screen Slots")
+struct ShardLostTouchTests {
+    /// Stands in for `screen-slots`: the first `runs attach` loses touch, and
+    /// `runs describe` is out of reach while `unreachable` is there.
+    private static let fake = #"""
+    #!/bin/sh
+    cd "$(dirname "$0")"
+    echo "$*" >> calls
+    case "$1 $2" in
+      "runs attach") [ "$(grep -c "^runs attach $3" calls)" -gt 1 ] || { echo "part"; exit 69; }; echo "whole"; exit 0;;
+      "runs describe") [ ! -e unreachable ] || exit 69; echo '{"run": {"id": "x", "state": "running"}}';;
+      run*) printf '{"run": {"id": "run-%s"}}\n' "$(grep -c '^run ' calls)";;
+    esac
+    """#
+
+    /// Runs one shard of two runs against the fake; its calls, and the first log.
+    private func runShard(outOfReach: Bool, within: Duration) throws -> (calls: [String], log: String, said: String) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shard-lost-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = folder.appendingPathComponent("screen-slots")
+        try Self.fake.write(to: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        if outOfReach { try Data().write(to: folder.appendingPathComponent("unreachable")) }
+        let said = Said()
+        let session = ShardSession(slots: try ScreenSlots(executable: program.path), reachAgainWithin: within) { said.add($0) }
+        let run = ShardPlan.Run(sources: ["disk"], games: ["old-clock"])
+        let plan = ShardPlan(shards: [ShardPlan.Shard(slot: "slot-1", runs: [run, run])])
+        _ = session.runShards(plan, arguments: try ShardArguments([]), folder: folder, relative: "results")
+        let calls = try String(contentsOf: folder.appendingPathComponent("calls"), encoding: .utf8).split(separator: "\n").map(String.init)
+        return (calls, try String(contentsOf: folder.appendingPathComponent("slot-1-1.log"), encoding: .utf8), said.text)
+    }
+
+    private final class Said: @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        func add(_ line: String) { lock.withLock { lines.append(line) } }
+        var text: String { lock.withLock { lines.joined(separator: "\n") } }
+    }
+
+    @Test("A run still going is followed again, and the next starts only after it ends")
+    func followsAgain() throws {
+        let (calls, log, _) = try runShard(outOfReach: false, within: .seconds(60))
+        #expect(log == "whole\n")
+        let first = try #require(calls.lastIndex(of: "runs attach run-1"))
+        let second = try #require(calls.lastIndex { $0.hasPrefix("run ") })
+        #expect(calls.filter { $0 == "runs attach run-1" }.count == 2)
+        #expect(first < second)
+    }
+
+    @Test("When Screen Slots doesn't come back, nothing more is started in the slot")
+    func startsNoMore() throws {
+        let (calls, _, said) = try runShard(outOfReach: true, within: .zero)
+        #expect(calls.filter { $0.hasPrefix("run ") }.count == 1)
+        #expect(said.contains("may still be going"))
+    }
+
+    @Test("How a run stands is read from runs describe")
+    func described() {
+        let ended = ShardSession.describedRun(Data(#"{"run": {"id": "a", "state": "exited", "exitStatus": 69}}"#.utf8))
+        #expect(ended?.state == "exited" && ended?.exitStatus == 69)
+        #expect(ShardSession.describedRun(Data("nothing".utf8)) == nil)
+    }
+}
+
 @Suite("run-in's puppet")
 struct PuppetFilesTests {
     @Test("The files a verb names in the slot's puppet folder are found once each, without trailing punctuation")

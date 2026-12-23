@@ -223,8 +223,12 @@ final class ShardSession: @unchecked Sendable {
     /// (sc runtime prepare), and two builds into one DerivedData collide.
     private let starting = NSLock()
 
-    init(slots: ScreenSlots, say: @escaping (String) -> Void) {
+    /// How long Screen Slots may stay out of reach before a run is given up on.
+    private let reachAgainWithin: Duration
+
+    init(slots: ScreenSlots, reachAgainWithin: Duration = .seconds(15 * 60), say: @escaping (String) -> Void) {
         self.slots = slots
+        self.reachAgainWithin = reachAgainWithin
         self.say = say
     }
 
@@ -309,6 +313,12 @@ final class ShardSession: @unchecked Sendable {
                     do {
                         let status = try self.runOne(slot: shard.slot, command: command, log: log)
                         self.say("\(shard.slot): run \(index + 1) of \(shard.runs.count) ended (\(status)); its output is in \(log.path).")
+                    } catch let error as LostRun {
+                        // It may still be going, and two runs in one slot
+                        // play their games over each other.
+                        self.say("\(shard.slot): \(error) Starting none of its other runs.")
+                        results.add(Result(slot: shard.slot, file: folder.appendingPathComponent(name)), order: shard.slot, index: index)
+                        return
                     } catch {
                         self.say("\(shard.slot): run \(index + 1) didn't run: \(error)")
                     }
@@ -331,6 +341,9 @@ final class ShardSession: @unchecked Sendable {
                 slots.executable, ["run", slot, "--detach", "--json", "--", "./sc"] + command,
                 environment: environment(SCNeeds.of(command)), directory: RunIn.repoRoot)
             guard status == 0, let reply = Self.detachReply(output) else {
+                if status == Self.unreachable {
+                    throw LostRun(description: "Lost touch with Screen Slots while starting a run, which may be going: screen-slots runs list.")
+                }
                 let text = String(decoding: error + output, as: UTF8.self).suffix(2000)
                 throw RunInError("Couldn't start the run in \(slot) (\(status)): \(text)")
             }
@@ -338,7 +351,53 @@ final class ShardSession: @unchecked Sendable {
             lock.withLock { runs.append(reply) }
             return reply
         }
-        return try Shell.runLogged([slots.executable, "runs", "attach", id], log: log)
+        return try follow(id, slot: slot, log: log)
+    }
+
+    /// A run that can't be followed any more, though it may be going.
+    struct LostRun: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    /// What `screen-slots` exits with when it can't reach Screen Slots' core.
+    static let unreachable: Int32 = 69
+
+    /// Follow run `id` to its end. A run outlives a restart of Screen Slots
+    /// (an update of it, say), but following one doesn't: `runs attach` exits
+    /// 69 with the run still going, so it's attached to again. Its output comes
+    /// from the start each time, so `log` ends up whole.
+    private func follow(_ id: String, slot: String, log: URL) throws -> Int32 {
+        var lostSince: ContinuousClock.Instant?
+        while true {
+            let status = try Shell.runLogged([slots.executable, "runs", "attach", id], log: log)
+            // The run's own status could be 69 too, so ask how it stands.
+            guard status == Self.unreachable, !isStopping else { return status }
+            let (described, output, _) = try Shell.collectData(slots.executable, ["runs", "describe", id, "--json"])
+            if described == 0, let run = Self.describedRun(output) {
+                if run.state != "running" { return run.exitStatus ?? status }
+                say("\(slot): lost touch with run \(id), which is still going; following it again.")
+                lostSince = nil
+            } else {
+                let since = lostSince ?? .now
+                if lostSince == nil { say("\(slot): lost touch with Screen Slots during run \(id); waiting for it to come back.") }
+                lostSince = since
+                guard .now - since < reachAgainWithin else {
+                    throw LostRun(description: "Screen Slots didn't come back, so run \(id) can't be followed. It may still be going: "
+                        + "screen-slots runs attach \(id).")
+                }
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
+    struct DescribedRun: Decodable {
+        let state: String
+        let exitStatus: Int32?
+    }
+
+    static func describedRun(_ output: Data) -> DescribedRun? {
+        struct Reply: Decodable { let run: DescribedRun }
+        return try? JSONDecoder().decode(Reply.self, from: output).run
     }
 
     /// The run's id from `run --detach --json`, whose output starts with what
