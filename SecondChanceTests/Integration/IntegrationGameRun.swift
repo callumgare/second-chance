@@ -276,8 +276,10 @@ struct IntegrationGameRun {
         // Only a backstop for a build that hangs: the build times out its own
         // installer, patches, and Steam's sign-in and download, and reports
         // which one, so this must not cut a slow but healthy build short.
-        let succeeded = await recorder.waitForCompletion(timeout: 3000)
-        if !succeeded && recorder.failedError == nil {
+        let limit: TimeInterval = 3000
+        let succeeded = await recorder.waitForCompletion(timeout: limit)
+        let timedOut = !succeeded && recorder.failedError == nil
+        if timedOut {
             await Self.stopTimedOutBuild(viewModel: viewModel, running: running, recorder: recorder, outcome: outcome)
         }
         let finalUse = await Blocking.run { Self.diskUse(of: [outputDir]) }
@@ -285,6 +287,9 @@ struct IntegrationGameRun {
         Attachment.record(Data(recorder.events.map { "\($0)" }.joined(separator: "\n").utf8), named: "\(source)-events-\(label).txt")
 
         guard afterBuild(recorder, outcome) else { return nil }
+        // Said first: stopping it cancels it, which it then reports as the
+        // person having cancelled the build.
+        try #require(!timedOut, "The build was still going after \(Int(limit / 60)) minutes, so the test stopped it")
         // A build that failed isn't one that timed out: its own failure is
         // what the run's summary should show (every failed build read as a
         // timeout there before).
