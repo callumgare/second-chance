@@ -217,6 +217,7 @@ final class ShardSession: @unchecked Sendable {
     private var claimed: [String] = []
     private var runs: [String] = []
     private var finished = false
+    private var stopping = false
     private var signalSources: [DispatchSourceSignal] = []
     /// One run starts at a time: each start runs the project's `before` here
     /// (sc runtime prepare), and two builds into one DerivedData collide.
@@ -301,6 +302,7 @@ final class ShardSession: @unchecked Sendable {
             DispatchQueue.global().async {
                 defer { group.leave() }
                 for (index, run) in shard.runs.enumerated() {
+                    if self.isStopping { return }
                     let name = "\(shard.slot)-\(index + 1).json"
                     let command = arguments.forRun(games: run.games, sources: run.sources, results: "\(relative)/\(name)")
                     let log = folder.appendingPathComponent("\(shard.slot)\(shard.runs.count > 1 ? "-\(index + 1)" : "").log")
@@ -323,6 +325,7 @@ final class ShardSession: @unchecked Sendable {
     /// end, its output to `log`. Its outputs are back by the time it ends.
     private func runOne(slot: String, command: [String], log: URL) throws -> Int32 {
         let id: String = try starting.withLock {
+            guard !isStopping else { throw RunInError("The shards are being stopped.") }
             say("\(slot): ./sc \(command.joined(separator: " "))")
             let (status, output, error) = try Shell.collectData(
                 slots.executable, ["run", slot, "--detach", "--json", "--", "./sc"] + command,
@@ -331,9 +334,10 @@ final class ShardSession: @unchecked Sendable {
                 let text = String(decoding: error + output, as: UTF8.self).suffix(2000)
                 throw RunInError("Couldn't start the run in \(slot) (\(status)): \(text)")
             }
+            // Before `starting` is let go, so a stop that waits for it finds this run.
+            lock.withLock { runs.append(reply) }
             return reply
         }
-        lock.withLock { runs.append(id) }
         return try Shell.runLogged([slots.executable, "runs", "attach", id], log: log)
     }
 
@@ -359,13 +363,23 @@ final class ShardSession: @unchecked Sendable {
             let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
             source.setEventHandler { [self] in
                 say("Stopping the shards…")
-                for id in lock.withLock({ runs }) { _ = try? Shell.collectData(slots.executable, ["runs", "stop", id]) }
+                for id in runsToStop() { _ = try? Shell.collectData(slots.executable, ["runs", "stop", id]) }
                 finish()
                 exit(130)
             }
             source.resume()
             signalSources.append(source)
         }
+    }
+
+    private var isStopping: Bool { lock.withLock { stopping } }
+
+    /// Stops any more runs starting, and gives those started, once one that
+    /// was starting has. Without that, a shard whose run had been stopped went
+    /// on to its next, which kept running in a slot already released.
+    func runsToStop() -> [String] {
+        lock.withLock { stopping = true }
+        return starting.withLock { lock.withLock { runs } }
     }
 
     /// Release the slots this run claimed, once.

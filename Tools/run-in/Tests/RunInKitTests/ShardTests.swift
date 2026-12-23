@@ -62,6 +62,57 @@ struct ShardTests {
     }
 }
 
+@Suite("Stopping shards")
+struct ShardStopTests {
+    /// Stands in for `screen-slots`: `run` starts a run and gives its id, and
+    /// `runs attach` follows it until `runs stop` ends it. Every call is
+    /// added to `calls`.
+    private static let fake = #"""
+    #!/bin/sh
+    cd "$(dirname "$0")"
+    echo "$*" >> calls
+    case "$1 $2" in
+      "runs attach") n=0; until [ -e "stopped-$3" ] || [ $n -gt 600 ]; do sleep 0.05; n=$((n+1)); done; exit 143;;
+      "runs stop") touch "stopped-$3";;
+      run*) printf '{"run": {"id": "run-%s"}}\n' "$(grep -c '^run ' calls)";;
+    esac
+    """#
+
+    @Test("A stop ends the run a shard is on, and none of its others start")
+    func stopStartsNoMore() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shard-stop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let program = folder.appendingPathComponent("screen-slots")
+        try Self.fake.write(to: program, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        func calls(_ prefix: String) -> [String] {
+            ((try? String(contentsOf: folder.appendingPathComponent("calls"), encoding: .utf8)) ?? "")
+                .split(separator: "\n").map(String.init).filter { $0.hasPrefix(prefix) }
+        }
+
+        let slots = try ScreenSlots(executable: program.path)
+        let session = ShardSession(slots: slots) { _ in }
+        let run = ShardPlan.Run(sources: ["disk"], games: ["old-clock"])
+        let plan = ShardPlan(shards: [ShardPlan.Shard(slot: "slot-1", runs: [run, run, run])])
+        let arguments = try ShardArguments([])
+        async let ended: Void = withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                _ = session.runShards(plan, arguments: arguments, folder: folder, relative: "results")
+                continuation.resume()
+            }
+        }
+        let deadline = ContinuousClock.now + .seconds(30)
+        while calls("runs attach").isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+
+        let ids = session.runsToStop()
+        #expect(ids == ["run-1"])
+        for id in ids { _ = try Shell.collectData(slots.executable, ["runs", "stop", id]) }
+        await ended
+        #expect(calls("run ").count == 1)
+    }
+}
+
 @Suite("run-in's puppet")
 struct PuppetFilesTests {
     @Test("The files a verb names in the slot's puppet folder are found once each, without trailing punctuation")
