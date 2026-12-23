@@ -518,22 +518,31 @@ nonisolated final class StartupDiagnostics: @unchecked Sendable {
         } catch {
             return "failed to run \(path): \(error)\n"
         }
-        // Drain while it runs so a large output can't fill the pipe and block it.
+        // Drain while it runs so a large output can't fill the pipe and block
+        // it, keeping what has come so far for one that has to be given up on.
         let output = Mutex(Data())
-        let reader = DispatchQueue(label: "au.gare.callum.second-chance.WrappTemplate.Diagnostics.reader")
-        reader.async {
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            output.withLock { $0 = data }
+        let drained = DispatchSemaphore(value: 0)
+        let reader = Thread {
+            while case let data = pipe.fileHandleForReading.availableData, !data.isEmpty {
+                output.withLock { $0.append(data) }
+            }
+            drained.signal()
         }
+        reader.name = "diagnostics reader"
+        reader.qualityOfService = .userInitiated
+        reader.start()
 
+        var note = ""
         if done.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
             _ = done.wait(timeout: .now() + 2)
-            reader.sync {}
-            return String(decoding: output.withLock { $0 }, as: UTF8.self) + "\n[timed out after \(Int(timeout))s]\n"
+            note = "\n[timed out after \(Int(timeout))s]\n"
         }
-        reader.sync {}
-        return String(decoding: output.withLock { $0 }, as: UTF8.self)
+        // Not waited for without a limit: a `ps` the kernel holds up can't be
+        // killed, and its output ends only when it does. Captures once stopped
+        // there for good, with no samples taken.
+        if drained.wait(timeout: .now() + 2) == .timedOut { note += "\n[its output hadn't ended]\n" }
+        return String(decoding: output.withLock { $0 }, as: UTF8.self) + note
     }
 
     /// Made once: this runs for every line Wine prints.

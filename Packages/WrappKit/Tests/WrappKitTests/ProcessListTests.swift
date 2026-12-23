@@ -125,6 +125,45 @@ struct ProcessListTests {
         #expect(after - before < 10)
     }
 
+    /// A program standing in for `ps` whose output doesn't end, like one the
+    /// kernel holds up, which SIGKILL doesn't stop either: here a child of its
+    /// own keeps the pipe open until `release` is made. It adds a line to
+    /// `starts` each time it's run.
+    private static func heldUpPS(in folder: URL) -> (lister: PSLister, starts: () -> Int, release: () throws -> Void) {
+        let starts = folder.appendingPathComponent("starts"), release = folder.appendingPathComponent("release")
+        let script = """
+            echo x >> '\(starts.path)'
+            [ -e '\(release.path)' ] && { echo '1 0 0 0.0 0:01.00 01:00 /sbin/launchd'; exit; }
+            (n=0; until [ -e '\(release.path)' ] || [ $n -gt 600 ]; do sleep 0.05; n=$((n+1)); done) &
+            wait
+            """
+        let lister = PSLister(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script],
+                              timeLimit: .milliseconds(500), restTime: .zero)
+        return (lister,
+                { ((try? String(contentsOf: starts, encoding: .utf8)) ?? "").filter { $0 == "x" }.count },
+                { try Data().write(to: release) })
+    }
+
+    @Test("While a ps given up on hasn't ended, no other is started; once it has, ps is used again")
+    func heldUpPSIsLeftAlone() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("held-up-ps-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (lister, starts, release) = Self.heldUpPS(in: folder)
+
+        for _ in 0..<100 { #expect(lister.list() == nil) }
+        #expect(starts() == 1)
+        #expect(lister.stuck == 1)
+
+        try release()
+        let deadline = ContinuousClock.now + .seconds(30)
+        while lister.stuck > 0, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(lister.stuck == 0)
+        var list: ProcessList?
+        while list == nil, ContinuousClock.now < deadline { list = lister.list() }
+        #expect(list?.entries.first?.name == "launchd")
+    }
+
     /// How many pipe ends this process has open.
     private static func openPipes() -> Int? {
         let pid = getpid()

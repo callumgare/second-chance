@@ -44,7 +44,14 @@ ScummVM each do in them, [below](#modules)), `LastSession.swift` (the first of t
    one (`ProcessList.mine()`), which doesn't wait where `ps` does: during an
    integration run in December 2026, it took 10 ms while `ps` took 15 s. It
    has no CPU percentages and no other user's processes, so the Mac's load
-   (`SystemLoad`) can't be read from it and goes unread meanwhile. A listing
+   (`SystemLoad`) can't be read from it and goes unread meanwhile. A `ps`
+   the kernel holds up can't be killed either, and has taken 40 minutes to
+   end, so until the one given up on has, no other is started (`PSLister`):
+   one was once tried every half minute, 784 piled up on the Mac, and their
+   blocked readers took all 64 threads GCD gives a priority, so nothing sent
+   to `Blocking.run` ran again and wrapps never saw their game's window.
+   What reads a program that may never end has a thread of its own, not one
+   of GCD's, and is waited for only so long. A listing
    that couldn't be had at all tells nothing: when Steam or Big Fish's service starts the
    game, the wrapp stops waiting once that launcher is missing from three
    listings in a row, and a listing that couldn't be taken isn't one of

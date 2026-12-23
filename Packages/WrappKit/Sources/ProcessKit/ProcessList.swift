@@ -98,76 +98,20 @@ nonisolated public struct ProcessList: Sendable {
     /// kernel, before `ps` is tried again.
     static let psRestTime: Duration = .seconds(30)
 
-    /// Until when `ps` is left alone, having been given up on.
-    private static let psHeldUpUntil = Mutex<ContinuousClock.Instant?>(nil)
+    /// The one that runs `ps`, shared so that all of this process's listings
+    /// know when it's held up.
+    private static let ps = PSLister()
 
     /// A fresh listing, from `ps`. When `ps` takes longer than `psTimeLimit`,
-    /// it's given up on for `psRestTime`, and meanwhile this user's processes
-    /// are listed from the kernel instead (`mine()`), which doesn't wait where
-    /// `ps` does. Nil when neither can be had, so a caller that polls tries
-    /// again.
+    /// it's given up on for `psRestTime`, and for as long as the `ps` given up
+    /// on hasn't ended (`PSLister`); meanwhile this user's processes are listed
+    /// from the kernel instead (`mine()`), which doesn't wait where `ps` does.
+    /// Nil when neither can be had, so a caller that polls tries again.
     public static func current() -> ProcessList? {
         let taken = ContinuousClock.now
-        if let until = psHeldUpUntil.withLock({ $0 }), taken < until { return mineAsLatest(taken: taken) }
-        guard let list = listedByPS() else {
-            psHeldUpUntil.withLock { $0 = ContinuousClock.now + psRestTime }
-            return mineAsLatest(taken: taken)
-        }
-        psHeldUpUntil.withLock { $0 = nil }
+        guard let list = ps.list() ?? mine() else { return nil }
         latest.withLock { $0 = (list, taken) }
         return list
-    }
-
-    private static func mineAsLatest(taken: ContinuousClock.Instant) -> ProcessList? {
-        guard let list = mine() else { return nil }
-        latest.withLock { $0 = (list, taken) }
-        return list
-    }
-
-    /// Every process, from `ps`; nil when it couldn't be run or was given up on.
-    private static func listedByPS() -> ProcessList? {
-        let ps = Process()
-        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
-        ps.arguments = ["-A", "-o", "pid=,ppid=,uid=,pcpu=,time=,etime=,comm="]
-        let pipe = Pipe()
-        ps.standardOutput = pipe
-        ps.standardError = FileHandle.nullDevice
-        let exited = DispatchSemaphore(value: 0)
-        ps.terminationHandler = { _ in exited.signal() }
-        do {
-            try ps.run()
-        } catch {
-            logger.warning("[ProcessList] Couldn't run ps: \(error)")
-            return nil
-        }
-        // Read on a thread of its own, as the list can be bigger than the
-        // pipe's buffer, while this one waits no longer than the limit.
-        let output = Mutex<Data?>(nil)
-        let read = DispatchSemaphore(value: 0)
-        let reading = pipe.fileHandleForReading
-        DispatchQueue.global(qos: .userInitiated).async {
-            let data = reading.readDataToEndOfFile()
-            // Closed now, not when the handle is freed: freed on this queue's
-            // thread, it lingered, and every listing's pipe, grown to 64 KB
-            // by a whole Mac's processes, stayed open with it. Run every
-            // second or so, they held megabytes of the Mac's 16 MB of pipe
-            // memory (docs/logging.md#subprocess-output).
-            do { try reading.close() } catch { logger.debug("[ProcessList] Couldn't close ps's pipe: \(error)") }
-            output.withLock { $0 = data }
-            read.signal()
-        }
-        let limit = psTimeLimit.components
-        let deadline = DispatchTime.now() + Double(limit.seconds) + Double(limit.attoseconds) / 1e18
-        guard exited.wait(timeout: deadline) == .success, read.wait(timeout: deadline) == .success else {
-            // Killed, the reader's end comes when the kernel lets it go.
-            kill(ps.processIdentifier, SIGKILL)
-            logger.warning("""
-                [ProcessList] ps took longer than \(psTimeLimit) and was given up on: the kernel is holding up \
-                process listings, so this user's processes are listed one by one for \(psRestTime)
-                """)
-            return nil
-        }
-        return ProcessList(psOutput: String(decoding: output.withLock { $0 } ?? Data(), as: UTF8.self))
     }
 
     /// This user's processes, read from the kernel one at a time: its list of
