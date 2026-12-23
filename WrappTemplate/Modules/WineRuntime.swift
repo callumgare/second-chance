@@ -110,7 +110,8 @@ final class WineRuntime: GameStarting {
         // launcher's routine errors come down the game's stream as well.
         watchers.quitCheck = GameQuitCheck(
             graphicsAPI: graphics, throughSteam: config.composition.has(.steam),
-            throughBigFish: config.composition.has(.bigFish))
+            throughBigFish: config.composition.has(.bigFish),
+            gameIs64Bit: WindowsExecutable(contentsOf: gameExe)?.is64)
         // A game whose frames say it's alive keeps a clock of them, which
         // the freeze watch reads once the game runs: afresh for this launch.
         if let path = armingVariables[FrameClock.variable] {

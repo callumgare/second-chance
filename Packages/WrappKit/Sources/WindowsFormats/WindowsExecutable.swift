@@ -25,7 +25,7 @@ nonisolated public struct WindowsExecutable: Sendable {
     /// addresses (an import slot's, in a `call [slot]`) assume.
     public let imageBase: Int
     /// PE32+, a 64-bit image: its import tables' entries are 8 bytes.
-    private let is64: Bool
+    public let is64: Bool
 
     struct Section: Sendable {
         let name: String

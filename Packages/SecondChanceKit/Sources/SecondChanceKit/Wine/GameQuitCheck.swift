@@ -24,7 +24,9 @@
 //    since `recurringLead` or more before it quit, or `floodCount` times
 //    before the `errorWindow`;
 //  - quit within `crashWindow` of an exception nothing handled: with no crash
-//    dialog, the program ends once winedbg has written its backtrace.
+//    dialog, the program ends once winedbg has written its backtrace. One
+//    in a program of the other width (a 64-bit Steam helper beside a 32-bit
+//    game) isn't the game's, and says nothing about its exit.
 //
 //  A display mode Wine refused counts only while the game is starting, up to
 //  `settledAfter` past its first frame or window: later, it is the game
@@ -103,6 +105,8 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
 
     private let drawsWithDirect3D: Bool
     private let routine: [String]
+    /// Whether the game's .exe is a 64-bit program; nil when it can't be told.
+    private let gameIs64Bit: Bool?
     private let state = NSLock()
     private var errors: [(at: Date, line: String)] = []
     private var windowAppeared = false
@@ -129,7 +133,8 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     /// takes out doesn't grow it.
     private let errorKindLimit = 200
 
-    public init(graphicsAPI: GameGraphicsAPI, throughSteam: Bool, throughBigFish: Bool = false) {
+    public init(graphicsAPI: GameGraphicsAPI, throughSteam: Bool, throughBigFish: Bool = false, gameIs64Bit: Bool? = nil) {
+        self.gameIs64Bit = gameIs64Bit
         drawsWithDirect3D = graphicsAPI == .direct3D
         routine = Self.routineErrors + (throughSteam ? Self.routineSteamErrors : [])
             + (throughBigFish ? Self.routineBigFishErrors : [])
@@ -154,6 +159,9 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
             return
         }
         guard Self.isWineError(line), !routine.contains(where: line.contains) else { return }
+        // Every program the launcher runs writes to the game's stream, Steam's
+        // among them, and a crash doesn't say whose it is but by its width.
+        if let gameIs64Bit, let crashIs64Bit = Self.crashIs64Bit(line), crashIs64Bit != gameIs64Bit { return }
         let kind = Self.kind(of: line)
         state.withLock {
             errors.append((time, line))
@@ -269,6 +277,19 @@ nonisolated public final class GameQuitCheck: @unchecked Sendable {
     /// didn't handle, which ends it.
     static func isCrash(_ line: String) -> Bool {
         line.contains("Unhandled page fault") || line.contains("Unhandled exception") || line.contains("Unhandled stack overflow")
+    }
+
+    /// Whether the program a crash line is about is a 64-bit one; nil for any
+    /// other line. Wine writes the address as wide as the program's pointers:
+    /// `at address 0045A1B2` in a 32-bit program, `at address
+    /// 00006F9D6E7FFFED` in a 64-bit one.
+    static func crashIs64Bit(_ line: String) -> Bool? {
+        guard isCrash(line), let match = line.firstMatch(of: /at address (?:0x)?([0-9a-fA-F]+)/) else { return nil }
+        switch match.output.1.count {
+        case 8: return false
+        case 16: return true
+        default: return nil
+        }
     }
 
     /// What a Wine error means for the player, for the errors known to end a

@@ -264,6 +264,32 @@ struct GameQuitCheckTests {
         #expect(check.failure(exitedAt: start + 60 + GameQuitCheck.crashWindow + 1) == nil)
     }
 
+    // From a launch of Curse of Blackmoor Manor through Steam, quit from its
+    // own menu 8.5 s after one of Steam's 64-bit programs crashed.
+    private let steamCrash = "wine: Unhandled page fault on read access to 0000000000000010 at address 00006F9D6E7FFFED (thread 05a8), starting debugger..."
+    private let gameCrash = "wine: Unhandled page fault on read access to C11F1B06 at address 7373840A (thread 0024), starting debugger..."
+
+    @Test("A crash in a program of the other width isn't the game's", arguments: [false, true])
+    func crashInAnotherProgram(gameIs64Bit: Bool) throws {
+        func exit(after crash: String, by delay: TimeInterval) -> GameQuitCheck.Failure? {
+            let check = GameQuitCheck(graphicsAPI: .directDraw, throughSteam: true, gameIs64Bit: gameIs64Bit)
+            check.windowDidAppear(at: start)
+            check.observe(line: crash, at: start + 60)
+            return check.failure(exitedAt: start + 60 + delay)
+        }
+        let (own, others) = gameIs64Bit ? (steamCrash, gameCrash) : (gameCrash, steamCrash)
+        #expect(exit(after: others, by: 8.5) == nil)
+        #expect(exit(after: others, by: 0.5) == nil)
+        #expect(exit(after: own, by: 8.5)?.wineErrors == [own])
+    }
+
+    @Test("A crash counts when the game's width can't be told")
+    func crashWithUnknownWidth() {
+        let check = started(.directDraw, throughSteam: true)
+        check.observe(line: steamCrash, at: start + 60)
+        #expect(check.failure(exitedAt: start + 68.5) != nil)
+    }
+
     @Test("An unhandled exception reads as a crash")
     func crash() {
         #expect(GameQuitCheck.isWineError("wine: Unhandled page fault on read access to 00000000 at address 0045A1B2"))

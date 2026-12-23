@@ -952,7 +952,16 @@ failure if nothing asked the game to quit and the game:
   program ends by itself once winedbg has written its backtrace to the log,
   which takes seconds, rather than waiting on a dialog of Wine's: in a build
   nobody would see it and the step hung, and a player sees the wrapp's own
-  error window instead.
+  error window instead. The programs a launcher runs write to the game's
+  stream too, and the line doesn't name the program, but Wine writes its
+  address as wide as the program's pointers, so a crash in a program of the
+  other width than the game's `.exe` is left out (`crashIs64Bit`). Steam's
+  own programs are 64-bit and now and then one crashes in the background
+  (`Unhandled page fault on read access to 0000000000000010 at address
+  00006F9D6E7FFFED`): Curse of Blackmoor Manor, quit from its menu 8.5 s
+  after one, was reported as the game failing. A crash in another program of
+  the game's own width, such as one of Big Fish's, is still taken for the
+  game's.
 
 Asked to quit means the wrapp quitting (⌘Q on its window, a `SIGTERM`, which is
 how the tests stop it), the helper's `quit requested`, or macOS announcing a
