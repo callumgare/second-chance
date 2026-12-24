@@ -40,14 +40,8 @@ exercise, see [wrapp-build.md](wrapp-build.md).
 
 ## Quick Start
 
-These run natively — no Rosetta wrapper. `sc` passes
-`ONLY_ACTIVE_ARCH=NO`, which is what makes them work: the WrappTemplate target
-is `ARCHS = x86_64` (Wine is 32-bit), so an active-arch-only build on Apple
-Silicon emits swift-log for arm64 alone and WrappTemplate then dies with
-`unable to resolve module dependency: 'Logging'`, or at link with `ld: symbol(s)
-not found for architecture x86_64` for every swift-log symbol. That surfaces as
-exit 65 and `** TEST BUILD FAILED **`, which reads like a failing test but is a
-build failure. AGENTS.md's *Build, Run, Test* section has the full story.
+These run natively, with no Rosetta wrapper. `sc` passes
+`ONLY_ACTIVE_ARCH=NO`, so what they test is universal, as a release is.
 
 ```bash
 # Unit tests only (fast, ~6s, no installers needed)

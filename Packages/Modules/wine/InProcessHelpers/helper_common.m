@@ -80,6 +80,17 @@ const struct mach_header_64 *loadedImageNamed(const char *name, intptr_t *slide,
     return NULL;
 }
 
+const struct mach_header_64 *mainImage(intptr_t *slide, const char **path) {
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+        const struct mach_header *header = _dyld_get_image_header(i);
+        if (!header || header->filetype != MH_EXECUTE) continue;
+        if (slide) *slide = _dyld_get_image_vmaddr_slide(i);
+        if (path) *path = _dyld_get_image_name(i);
+        return (const struct mach_header_64 *)header;
+    }
+    return NULL;
+}
+
 void **imageSlotHolding(const struct mach_header_64 *image, intptr_t slide, void *function) {
     void **found = NULL;
     int matches = 0;

@@ -206,6 +206,12 @@ BOOL helperOnMainThread(double timeoutSeconds, BOOL (^block)(void));
 /// path.
 const struct mach_header_64 *loadedImageNamed(const char *name, intptr_t *slide, const char **path);
 
+/// The program itself among the loaded images, with its slide and path. Not
+/// always the first: dyld puts a library DYLD_INSERT_LIBRARIES names before
+/// it, but in an Intel program built for macOS 11 or older, as ScummVM's
+/// Intel half is and its Apple silicon half isn't.
+const struct mach_header_64 *mainImage(intptr_t *slide, const char **path);
+
 /// The one pointer to `function` in `image`'s data (its system call table,
 /// say), leaving out what it imports, or NULL when there's none or more than
 /// one: a pointer found twice can't be told from data that happens to match.

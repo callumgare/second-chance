@@ -2,11 +2,9 @@ import Foundation
 
 /// The one place xcodebuild is run from.
 ///
-/// Every invocation passes `ONLY_ACTIVE_ARCH=NO`, and that is load-bearing:
-/// WrappTemplate is `ARCHS = x86_64` (Wine is 32-bit) while everything else is
-/// universal, so an active-arch-only build on Apple Silicon emits swift-log
-/// for arm64 alone and WrappTemplate then fails to resolve or link `Logging`
-/// — which surfaces as a failing *test* run when it is really a build failure.
+/// Every invocation passes `ONLY_ACTIVE_ARCH=NO`, so the app and the
+/// WrappTemplate inside it are always universal, as the wrapps made from it
+/// must be.
 struct Xcode {
     let session: Session
     /// `--sign`: nil goes by `SC_SIGN`, else the identity when it can be used.

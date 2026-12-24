@@ -136,6 +136,12 @@ changed where the library holds it exactly once: one found twice can't be
 told from data that happens to match. Replacing a library's import is
 `display_below_notch.m`'s `replaceImageImport`, also declared there.
 
+`mainImage` finds the program itself among the loaded images. It isn't always
+the first: dyld lists a library `DYLD_INSERT_LIBRARIES` names before the
+program, except in an Intel program built for macOS 11 or older. ScummVM's
+Intel half is one and its Apple silicon half isn't, so a helper that took
+image 0 worked in the first and did nothing in the second.
+
 ## Native fullscreen
 
 It puts the game's window into a fullscreen Space when the game asks for

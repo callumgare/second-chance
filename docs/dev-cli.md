@@ -91,8 +91,7 @@ keeps every launch's screen recording, not only a failed or warned one's
 app at all — launching a wrapp as it is doesn't need it.
 
 **Every xcodebuild call passes `ONLY_ACTIVE_ARCH=NO`.** `Tools/sc/Sources/SCKit/Support/Xcode.swift`
-is the only place xcodebuild is run from; see AGENTS.md for why the flag is
-load-bearing.
+is the only place xcodebuild is run from; see AGENTS.md for why.
 
 **Sources.** `wrapp build --from disk`, `--from steam`,
 `--from her-download`, `--from big-fish` or `--from download` (a free game, downloaded from where

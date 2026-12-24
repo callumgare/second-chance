@@ -1,29 +1,26 @@
 //
 //  Rosetta.swift
-//  SecondChance
+//  SecondChanceKit
 //
 //  Wine is x86_64, so on Apple silicon every Wine program runs under Rosetta,
 //  which macOS doesn't install until something asks for it. Opening an
-//  Intel-only app from the Finder makes macOS offer it, but Second Chance is
-//  universal, and Wine started from a shell just fails: `sh` reports "Bad CPU
+//  Intel-only app from the Finder makes macOS offer it, but Second Chance and
+//  the wrapps it makes are universal, and Wine started from a shell just fails: `sh` reports "Bad CPU
 //  type in executable" and exits 126, so a build stops at its first Wine
 //  program with `WineError.executionFailed`. So a build checks first and
-//  offers to install it (`WrappBuildInput.ensureRosetta`).
-//
-//  A wrapp needs no check of its own: its executable is x86_64 only, so
-//  without Rosetta none of its code would run, and macOS offers Rosetta when
-//  it is opened, as for any Intel app.
+//  offers to install it (`WrappBuildInput.ensureRosetta`), and so does a wrapp
+//  that runs Wine, as it may be opened on another Mac (`ensureRosetta` in
+//  WrappTemplate).
 //
 
 import Foundation
 import Logging
-import SecondChanceKit
 
-private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.SecondChance.Rosetta")
+private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.Shared.Rosetta")
 
-nonisolated enum Rosetta {
+nonisolated public enum Rosetta {
 
-    enum InstallOutcome: Equatable {
+    public enum InstallOutcome: Equatable {
         case installed
         /// The person cancelled macOS's password prompt.
         case cancelled
@@ -33,7 +30,7 @@ nonisolated enum Rosetta {
 
     /// Whether this Mac can run x86_64 programs: by running one, the way
     /// Wine would be run, rather than by looking for Rosetta's files.
-    static func isInstalled() async -> Bool {
+    public static func isInstalled() async -> Bool {
         #if arch(x86_64)
         // An Intel Mac, or this process is already running under Rosetta.
         return true
@@ -54,12 +51,12 @@ nonisolated enum Rosetta {
     }
 
     /// Install Rosetta with `softwareupdate`, which needs an administrator:
-    /// macOS asks for a password through `osascript`.
-    static func install() async -> InstallOutcome {
+    /// macOS asks for a password through `osascript`, showing `prompt`.
+    public static func install(prompt: String) async -> InstallOutcome {
         logger.notice("Installing Rosetta")
         let command = "/usr/sbin/softwareupdate --install-rosetta --agree-to-license"
         // In an AppleScript string, so a translation's quotes are escaped.
-        let prompt = String(localized: "Second Chance wants to install Rosetta, which the games need.")
+        let prompt = prompt
             .replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let script = "do shell script \"\(command)\" with administrator privileges with prompt \"\(prompt)\""
         let result: ProcessOutput

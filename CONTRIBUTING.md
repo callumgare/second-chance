@@ -88,11 +88,8 @@ folder names in [Bundles/nancy-drew/](Bundles/nancy-drew/), such as `scarlet-han
 
 ### Building without `sc`
 
-`sc` passes `ONLY_ACTIVE_ARCH=NO` to every build, and the build fails without it. The wrapper app is built for Intel
-only (`ARCHS = x86_64`, because Wine is 32-bit), while everything else is universal. A build of only the active
-architecture on Apple silicon gives the swift-log package an arm64 slice alone, and the wrapper then fails with
-`unable to resolve module dependency: 'Logging'`. Running the build under `arch -x86_64` instead doesn't reliably fix
-it. [AGENTS.md](AGENTS.md#build-run-test) has the details.
+`sc` passes `ONLY_ACTIVE_ARCH=NO` to every build, so the app, and the wrapps it makes, run on both Apple silicon and
+Intel Macs. Without it a build on Apple silicon makes wrapps that no Intel Mac can open.
 
 So if you call `xcodebuild` yourself, pass the flag:
 

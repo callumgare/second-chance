@@ -92,7 +92,7 @@ block from `RunContext.logHeader`:
 
 ```text
 ━━━ Second Chance 0.4.0 (build 52), pid 4120, run 3f9a2c1e ━━━
-  macOS 15.6.0, Mac14,6, process x86_64 under Rosetta
+  macOS 15.6.0, Mac14,6, process arm64
   GUI session; WINEDEBUG=-all,err+all,trace+msgbox
   load: other programs are keeping 0.6 cores busy, and this Mac has 8 performance cores
 ```

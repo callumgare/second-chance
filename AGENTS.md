@@ -55,13 +55,11 @@ Commands that need the app build it first; `--skip-app-build` reuses the build i
 `DerivedData/`. Piped or redirected, `sc` prints the tools' raw output
 (`--logs raw`); every step's full log is also kept in `DerivedData/sc-logs/`.
 
-**Every build passes `ONLY_ACTIVE_ARCH=NO`, and that is load-bearing.** The
-WrappTemplate target is `ARCHS = x86_64` (Wine is 32-bit) while everything else
-is universal, so an active-arch-only build on Apple Silicon emits swift-log for
-arm64 alone. WrappTemplate then fails with `unable to resolve module dependency:
-'Logging'`, or at link with `ld: symbol(s) not found for architecture x86_64`
-for every swift-log symbol — which surfaces as exit 65 and `** TEST BUILD
-FAILED **`, looking like a failing test when it is really a build failure.
+**Every build passes `ONLY_ACTIVE_ARCH=NO`**, so the app and the
+WrappTemplate inside it are always universal, as the wrapps they make must be:
+an active-arch-only build on Apple Silicon makes wrapps no Intel Mac can open.
+The wrapp runs natively and only Wine runs under Rosetta
+([docs/wrapp-build.md](docs/wrapp-build.md#before-any-build-rosetta) has why).
 `sc` and CI both set the flag (`Tools/sc/Sources/SCKit/Support/Xcode.swift` is
 sc's only xcodebuild call site), so neither needs a Rosetta wrapper. If you
 invoke `xcodebuild` directly, pass it yourself. Do not reach for `arch -x86_64`

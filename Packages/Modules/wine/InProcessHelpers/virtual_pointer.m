@@ -239,8 +239,9 @@ static NSPoint virtualMouseLocation(id self, SEL _cmd) {
 /// fishhook technique). Returns how many it replaced. basilisk_mac.m uses it
 /// too, for Basilisk II's SDL_RenderPresent (helper_common.h).
 int rebindMainImport(const char *symbol, void *replacement) {
-    const struct mach_header_64 *header = (const struct mach_header_64 *)_dyld_get_image_header(0);
-    intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    intptr_t slide = 0;
+    const struct mach_header_64 *header = mainImage(&slide, NULL);
+    if (!header) return 0;
     const struct symtab_command *symtab = NULL;
     const struct dysymtab_command *dysymtab = NULL;
     const struct segment_command_64 *linkedit = NULL;
@@ -291,9 +292,10 @@ int rebindMainImport(const char *symbol, void *replacement) {
 /// and puppet control tells this where it aims (virtualPointerNotePuppetMove),
 /// since SDL never asks CGEventGetLocation.
 static void armInSDLEngine(void) {
-    const struct mach_header_64 *main = (const struct mach_header_64 *)_dyld_get_image_header(0);
-    if (!main) return;
-    const char *name = processIdentityBasename(_dyld_get_image_name(0));
+    const char *path = NULL;
+    const struct mach_header_64 *main = mainImage(NULL, &path);
+    if (!main || !path) return;
+    const char *name = processIdentityBasename(path);
     if (strcmp(name, "scummvm") != 0 && strcmp(name, "dosbox") != 0) return;
     gTarget = main;
     gGetLocation = CGEventGetLocation;

@@ -48,9 +48,20 @@ under `.settingUpWrapp`. Declining, or cancelling the password prompt, goes
 back to the welcome screen. A headless run fails with
 `WrappBuildError.rosettaMissing`, which says how to install it.
 
-A wrapp has no such check: its executable is x86_64 only, so without
-Rosetta none of its code runs, and macOS offers to install Rosetta when it
-is opened, as for any Intel app.
+A wrapp that runs Wine checks too, as it may be opened on another Mac
+(`ensureRosetta` in `WrappTemplate/AlertHelper.swift`): it offers the same
+install, and quits if Rosetta is still missing.
+
+**The wrapp itself is universal, so it doesn't run under Rosetta**; only
+Wine does. Until 2026-12-24 it was x86_64 only, and on a busy Mac its main
+thread could stop for as long as a minute, its window dead and nothing
+launched. Under Rosetta, Objective-C's runtime reads every other thread's
+registers when it clears out old method caches, which any thread can set off.
+macOS stops a thread while its registers are read, so when the thread doing
+it was a background one, which gets no CPU while every core is busy, the main
+thread stayed stopped until it did. Natively the runtime asks the kernel
+instead, and stops nothing: in the same test (2026-12-24) the main thread
+froze 5 and 3 times a minute under Rosetta, and never natively.
 
 ## The disk build, step by step
 

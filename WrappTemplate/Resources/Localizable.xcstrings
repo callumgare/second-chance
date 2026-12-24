@@ -112,6 +112,9 @@
     "Caused by" : {
 
     },
+    "Check that your Mac is connected to the internet, then open the game again." : {
+
+    },
     "Chosen" : {
 
     },
@@ -224,6 +227,9 @@
 
     },
     "Import Failed" : {
+
+    },
+    "Install Rosetta" : {
 
     },
     "Installation ID" : {
@@ -366,6 +372,9 @@
 
     },
     "Report %@" : {
+
+    },
+    "Rosetta couldn't be installed" : {
 
     },
     "Save Failed" : {
@@ -551,6 +560,9 @@
     "The game runs through Steam, so Steam is starting up first." : {
 
     },
+    "The game was made for Windows, and what lets it run on this Mac needs Rosetta, a free part of macOS from Apple. Installing it takes a minute or two, and means agreeing to Apple's licence for it. Your Mac will ask for your password." : {
+
+    },
     "The game's app" : {
 
     },
@@ -578,7 +590,13 @@
     "This can happen if the game was closed while it was saving them. They've been reset, so you may need to choose your options again. Your saved games are fine." : {
 
     },
+    "This game needs Rosetta" : {
+
+    },
     "This game needs Steam signed in, which needs the internet." : {
+
+    },
+    "This game wants to install Rosetta, which it needs to run." : {
 
     },
     "This is sent, and the files listed beside it:" : {

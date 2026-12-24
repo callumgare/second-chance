@@ -33,4 +33,18 @@ struct InProcessHelpersBuildTests {
         let pointer = try #require(files.firstIndex(of: "virtual_pointer.m"))
         #expect(notch < pointer)
     }
+
+    /// dyld lists an inserted library before the program but in an old enough
+    /// Intel one, so image 0 was the helpers' own dylib in a native ScummVM,
+    /// and its pointer was never redirected.
+    @Test("No helper takes the first loaded image for the program: mainImage finds it")
+    func programIsNotTakenToBeFirst() throws {
+        let helpers = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("InProcessHelpers")
+        for file in try Self.linked() {
+            let source = try String(contentsOf: helpers.appendingPathComponent(file), encoding: .utf8)
+            #expect(!source.contains(/_dyld_get_image_\w+\(0\)/), "\(file)")
+        }
+    }
 }

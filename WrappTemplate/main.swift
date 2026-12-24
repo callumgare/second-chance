@@ -362,6 +362,11 @@ func main() {
     // is: the launch awaits whatever it waits for, so the window keeps going.
     func launchGameAsync() {
         Task {
+            if config.composition.has(.wine), await !ensureRosetta() {
+                // From the run loop, as below: terminating here would hang.
+                RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+                return
+            }
             await waitForLastSession(wine, infoWindow: infoWindow, then: firstStage)
             let outcome = await gameLauncher.launchGame(infoWindow: infoWindow, debugMode: debugMode) {
                 if !warningConfirmed.isSignalled {

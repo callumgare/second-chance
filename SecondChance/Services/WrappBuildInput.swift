@@ -957,7 +957,7 @@ class WrappBuildInput {
         }
 
         await bus.publishWrappBuild(.progress(.settingUpWrapp(substep: String(localized: "Installing Rosetta"))))
-        let outcome = await Rosetta.install()
+        let outcome = await Rosetta.install(prompt: String(localized: "Second Chance wants to install Rosetta, which the games need."))
         // Back to the welcome screen, where the source's prompts appear.
         await bus.publishWrappBuild(.progress(.idle))
         switch outcome {
