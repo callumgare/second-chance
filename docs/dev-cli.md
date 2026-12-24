@@ -704,7 +704,8 @@ sc) that uses sc only through its command line, and Screen Slots only through
   holds first and claims the rest; sends each the copy in turn, the
   `sc runtime check` there telling it, with `SC_RUNTIME_ENV=steam`, whether
   the slot has a Steam sign-in; asks sc for the plan (`--plan-shards`,
-  `:steam` on those that do); starts each shard's runs detached, one start
+  `:steam` on those that do, or only on the slot `--steam-slot` names, for
+  when the slots' Steam accounts own different games); starts each shard's runs detached, one start
   at a time, as each start builds here; follows them, each slot's output in
   `test-results/shards/<time>/<slot>.log`; and merges their `--results-json`
   with `sc test results merge`. The slots it claimed are released at the

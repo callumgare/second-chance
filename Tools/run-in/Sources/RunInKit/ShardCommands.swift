@@ -31,6 +31,10 @@ struct ShardsCommand: ParsableCommand {
     @Flag(help: "Run as many shards as asked whatever the Macs' load.")
     var ignoreLoad = false
 
+    @Option(help: ArgumentHelp("The slot to run the Steam games in: one whose account owns them. Default: the least loaded one with a Steam sign-in.",
+                               valueName: "slot"))
+    var steamSlot: String?
+
     @Argument(parsing: .postTerminator, help: ArgumentHelp("The sc command, after --: test integration ….", valueName: "sc-argument"))
     var scArguments: [String] = []
 
@@ -71,7 +75,7 @@ struct ShardsCommand: ParsableCommand {
 
         let needs = SCNeeds.of(scArguments)
         let wantsSteam = needs.environment.contains("steam")
-        let marked = try session.warmUp(needs: needs, probeSteam: wantsSteam)
+        let marked = try Self.steamOnly(in: steamSlot, session.warmUp(needs: needs, probeSteam: wantsSteam))
 
         // A folder of its own: a slot's workspace keeps earlier runs'
         // results, which mustn't stand in for a shard that didn't report.
@@ -86,6 +90,17 @@ struct ShardsCommand: ParsableCommand {
             + results.flatMap { ["--result", "\($0.slot)=\($0.file.path)"] }
         let status = try Shell.runInForeground(merge)
         if status != 0 { throw ExitCode(status) }
+    }
+
+    /// The slots with Steam's games kept to the one named, as each slot's
+    /// Steam account can own different games.
+    static func steamOnly(in slot: String?, _ slots: [(address: String, steam: Bool)]) throws -> [(address: String, steam: Bool)] {
+        guard let slot else { return slots }
+        guard slots.contains(where: { $0.address == slot && $0.steam }) else {
+            throw RunInError("--steam-slot \(slot) isn't one of this run's slots with a Steam sign-in.",
+                             hints: ["Claim it first (run-in claim … \(slot)): a run uses the slots this session holds before others."])
+        }
+        return slots.map { ($0.address, $0.address == slot) }
     }
 
     static func stamp() -> String {

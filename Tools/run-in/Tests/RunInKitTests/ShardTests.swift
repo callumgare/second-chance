@@ -178,6 +178,26 @@ struct ShardLostTouchTests {
     }
 }
 
+@Suite("Which slot runs Steam's games")
+struct SteamSlotTests {
+    private static let slots = [(address: "slot-1", steam: true), (address: "slot-2", steam: false), (address: "slot-3", steam: true)]
+
+    @Test("With none named, every slot with a sign-in may")
+    func unnamed() throws {
+        #expect(try ShardsCommand.steamOnly(in: nil, Self.slots).map(\.steam) == [true, false, true])
+    }
+
+    @Test("Named, only that one does")
+    func named() throws {
+        #expect(try ShardsCommand.steamOnly(in: "slot-3", Self.slots).map(\.steam) == [false, false, true])
+    }
+
+    @Test("A slot with no sign-in, or not in the run, is refused", arguments: ["slot-2", "slot-4"])
+    func refused(slot: String) {
+        #expect(throws: RunInError.self) { try ShardsCommand.steamOnly(in: slot, Self.slots) }
+    }
+}
+
 @Suite("run-in's puppet")
 struct PuppetFilesTests {
     @Test("The files a verb names in the slot's puppet folder are found once each, without trailing punctuation")
