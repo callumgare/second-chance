@@ -37,6 +37,10 @@ IFS=$'\n\t'
 # the quit watch press by name, and helper_common.m, the code they share. ScummVM wrapps load the same dylib into scummvm, for
 # puppet_control.m alone. ScreenCaptureKit is weak-linked: puppet_control.m
 # needs macOS 14.4 and checks for it.
+#
+# puppet_control.m is linked last: constructors run in link order, and its
+# socket answers as soon as its own has run, so the others must have run by
+# then (docs/wine-in-process-helpers.md, "Puppet control").
 # See docs/wine-in-process-helpers.md.
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -55,7 +59,6 @@ clang -dynamiclib \
     "${HELPERS_DIR}/display_below_notch.m" \
     "${HELPERS_DIR}/cursor_lock.m" \
     "${HELPERS_DIR}/emulated_mode_scaling.m" \
-    "${HELPERS_DIR}/puppet_control.m" \
     "${HELPERS_DIR}/quit_watch.m" \
     "${HELPERS_DIR}/hidden_windows.m" \
     "${HELPERS_DIR}/virtual_pointer.m" \
@@ -65,6 +68,7 @@ clang -dynamiclib \
     "${HELPERS_DIR}/basilisk_display.m" \
     "${HELPERS_DIR}/wine_host_screen.m" \
     "${HELPERS_DIR}/input_recorder.m" \
+    "${HELPERS_DIR}/puppet_control.m" \
     -framework Cocoa \
     -framework OpenGL \
     -framework QuartzCore \

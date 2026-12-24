@@ -1075,6 +1075,9 @@ static void *serve(void *arg) {
     return NULL;
 }
 
+/// The last of the dylib's constructors (build-in-process-helpers.sh links this
+/// file last): the socket answers at once, and a `hello` answered before
+/// wine_host_screen.m's or basilisk_mac.m's had run left out `shownby`.
 __attribute__((constructor))
 static void puppetControlInit(void) {
     gLog = os_log_create("com.secondchance.gamewrapper", "PuppetControl");

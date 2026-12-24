@@ -1267,6 +1267,15 @@ after the arguments. `PUPPET_CONTROL_EXE=*` arms it in every process that loads
 it (an installer, a launcher and the game each get a socket), as
 `HIDDEN_WINDOWS_EXE=*` does for hidden windows.
 
+The socket answers as soon as puppet control's constructor has run, and
+constructors run in the order `build-in-process-helpers.sh` links the files,
+so `puppet_control.m` is linked last. Before 2026-12-24 it came ahead of
+`wine_host_screen.m` and `basilisk_mac.m`, and a `hello` asked in the
+milliseconds between was answered without `shownby`: WrappPuppeteer took the
+game to have a window of its own and waited 5 minutes for it (Shadow at the
+Water's Edge). Asking the moment the socket listened, 198 of 200 were answered
+without it, and none with the file last.
+
 Clients write these requests and read their replies through
 `Packages/PuppetProtocol` (`PuppetRequest`, `WrappRequest`, `PuppetReply`
 and what it reads, `PuppetSocket`), a package needing nothing but
