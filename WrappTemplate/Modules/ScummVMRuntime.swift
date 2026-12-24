@@ -22,27 +22,49 @@ final class ScummVMRuntime: GameStarting {
         self.config = config
     }
 
-    /// When WrappPuppeteer started the wrapp, what loads the in-process
-    /// helpers' puppet control into scummvm, so WrappPuppeteer can capture
-    /// and click the game without any permission. Wine games get it through
-    /// winemac.so; scummvm is an ordinary binary (ad-hoc signed, no hardened
-    /// runtime), so dyld inserts the dylib. The other helpers stay unarmed in
-    /// it, since their variables aren't set. Empty for every player's launch.
+    /// What loads the in-process helpers into scummvm and arms them, made
+    /// once a launch. Wine games get them through winemac.so; scummvm is an
+    /// ordinary binary (ad-hoc signed, no hardened runtime), so dyld inserts
+    /// the dylib. Two are for it, and the rest stay unarmed, since their
+    /// variables aren't set:
+    ///
+    /// - ScummVM asks macOS for its voices as it starts, speech on or off,
+    ///   and a Mac whose background scheduler has deadlocked never answers.
+    ///   While the player has speech off, scummvm_speech.m answers for it.
+    /// - When WrappPuppeteer started the wrapp, puppet control, so it can
+    ///   capture and click the game without any permission.
+    ///
     /// See docs/wine-in-process-helpers.md.
-    private var puppetVariables: [String: String] {
-        guard Wine.puppetDirectory() != nil else { return [:] }
+    private lazy var helperVariables: [String: String] = {
+        var arming: [String: String] = [:]
+        if !speechIsOn { arming["SCUMMVM_NO_SPEECH_EXE"] = "scummvm" }
+        if Wine.puppetDirectory() != nil { arming["PUPPET_CONTROL_EXE"] = "scummvm" }
+        guard !arming.isEmpty else { return [:] }
         let dylib = config.appPath.appendingPathComponent("Contents/Frameworks/in_process_helpers.dylib").path
         // dyld kills a process whose inserted dylib is missing, so a wrapp
-        // built without it runs the game without puppet control instead.
+        // built without it runs the game without the helpers instead.
         guard FileManager.default.fileExists(atPath: dylib) else {
-            logger.error("[Helpers] Puppet control can't be loaded into scummvm: \(dylib) is missing")
+            logger.error("[Helpers] The in-process helpers can't be loaded into scummvm: \(dylib) is missing")
             return [:]
         }
-        return ["DYLD_INSERT_LIBRARIES": dylib, "PUPPET_CONTROL_EXE": "scummvm"]
+        return arming.merging(["DYLD_INSERT_LIBRARIES": dylib]) { $1 }
+    }()
+
+    /// Whether the player has turned ScummVM's text-to-speech on. No settings
+    /// file yet is a first launch, with speech off.
+    private var speechIsOn: Bool {
+        let file = config.scummvmConfigPath
+        guard FileManager.default.fileExists(atPath: file.path) else { return false }
+        do {
+            return ScummVMSettings.speechIsOn(in: try String(contentsOf: file, encoding: .utf8))
+        } catch {
+            logger.warning("[ScummVM] Couldn't read its settings to see whether speech is on, so it's left as it is: \(error)")
+            return true
+        }
     }
 
     func armWatchers(_ watchers: LaunchWatchers, gameExe: URL?) {
-        let variables = puppetVariables
+        let variables = helperVariables
         guard !variables.isEmpty else { return }
         watchers.helperReport = InProcessHelperReport(armingVariables: variables, logger: logger)
     }
@@ -113,9 +135,9 @@ final class ScummVMRuntime: GameStarting {
         let task = TaggedProcess(logger: outputLogger)
         task.executableURL = URL(fileURLWithPath: launchInfo.executable)
         task.arguments = launchInfo.arguments
-        let puppetVariables = puppetVariables
-        if !puppetVariables.isEmpty {
-            task.environment = ProcessInfo.processInfo.environment.merging(puppetVariables) { $1 }
+        let helperVariables = helperVariables
+        if !helperVariables.isEmpty {
+            task.environment = ProcessInfo.processInfo.environment.merging(helperVariables) { $1 }
         }
         let helperReport = launch.watchers.helperReport
         let activity = launch.watchers.activity

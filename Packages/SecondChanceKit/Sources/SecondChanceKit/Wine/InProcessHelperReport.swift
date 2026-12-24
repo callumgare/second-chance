@@ -3,7 +3,7 @@
 //  Shared
 //
 //  What the in-process helpers (native fullscreen, cursor lock, mode
-//  scaling, quit watch, puppet control, input recorder) say about
+//  scaling, quit watch, puppet control, input recorder, ScummVM's speech) say about
 //  themselves, gathered from the game's output, and a check that the ones the
 //  wrapp armed did arm. A helper that never arms is otherwise silent — the
 //  game just runs in a window, or swallows its first click — which is how
@@ -21,6 +21,7 @@ nonisolated public final class InProcessHelperReport: @unchecked Sendable {
         case quitWatch = "QuitWatch"
         case puppetControl = "PuppetControl"
         case inputRecorder = "InputRecorder"
+        case scummvmSpeech = "ScummVMSpeech"
 
         var name: String {
             switch self {
@@ -30,6 +31,7 @@ nonisolated public final class InProcessHelperReport: @unchecked Sendable {
             case .quitWatch: return "Quit watch"
             case .puppetControl: return "Puppet control"
             case .inputRecorder: return "Input recorder"
+            case .scummvmSpeech: return "ScummVM's speech"
             }
         }
 
@@ -42,6 +44,7 @@ nonisolated public final class InProcessHelperReport: @unchecked Sendable {
             case .quitWatch: return "QUIT_WATCH_EXE"
             case .puppetControl: return "PUPPET_CONTROL_EXE"
             case .inputRecorder: return "INPUT_RECORDER_EXE"
+            case .scummvmSpeech: return "SCUMMVM_NO_SPEECH_EXE"
             }
         }
 
@@ -54,6 +57,7 @@ nonisolated public final class InProcessHelperReport: @unchecked Sendable {
             case .quitWatch: return "a game that quits before it has drawn anything won't be reported as failing"
             case .puppetControl: return "WrappPuppeteer can't see or click the game"
             case .inputRecorder: return "the clicks and keys given the game aren't recorded"
+            case .scummvmSpeech: return "the game waits for macOS's voices as it starts, for ever if macOS doesn't answer"
             }
         }
 

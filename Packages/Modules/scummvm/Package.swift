@@ -44,7 +44,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ScummVMExecutorTests",
-            dependencies: ["ScummVMExecutor", .product(name: "WrappModuleKit", package: "WrappKit")],
+            dependencies: ["ScummVMExecutor", "ScummVMKit", .product(name: "WrappModuleKit", package: "WrappKit")],
             swiftSettings: swiftSettings
         ),
     ]

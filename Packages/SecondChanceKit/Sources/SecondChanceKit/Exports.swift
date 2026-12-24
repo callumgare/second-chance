@@ -11,6 +11,7 @@
 @_exported import BasiliskKit
 @_exported import KeyNotation
 @_exported import ProcessKit
+@_exported import ScummVMKit
 @_exported import WindowsFormats
 @_exported import WineHost
 @_exported import WineKit

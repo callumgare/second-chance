@@ -17,6 +17,7 @@ wrapp does not have:
 | Audio levels | `Packages/Modules/wine/InProcessHelpers/audio_levels.m` | Measures how loud the game is from the samples it hands Core Audio, for puppet control's `audio`, so a test can tell a game whose sound works from one playing silence; and, muted, silences them once measured | As puppet control is, in a Wine game only ([below](#audio-levels)); muting by `SECOND_CHANCE_MUTE=1`, in every Wine process ([muting](#muting)) | — (never armed for players) |
 | Virtual pointer | `Packages/Modules/wine/InProcessHelpers/virtual_pointer.m` | Shows the game (Wine, or ScummVM) a pointer that goes where it's put, in a login where the Mac's can't be moved (a background login), so puppet control's clicks land | As puppet control is, and only once a warp is seen not to move the pointer ([below](#virtual-pointer)) | — (never armed for players) |
 | Wine host screen | `Packages/Modules/wine/InProcessHelpers/wine_host_screen.m` | Points puppet control at the wrapp's window when the wrapp shows the game's windows as its own, asking the wrapp for the picture and handing it the input ([wine.md](wine.md#a-programs-windows-in-the-wrapps-own)); gives puppet control back if Wine shows the window itself after all | `WINE_HOST_PUPPET` and `WINE_HOST_PUPPET_PID`, set only when WrappPuppeteer started a hosted wrapp | — (never armed for players) |
+| ScummVM's speech | `Packages/Modules/wine/InProcessHelpers/scummvm_speech.m` | Has ScummVM start without asking macOS for its voices, which it otherwise waits for before its window, for ever on a Mac that never answers ([below](#scummvms-speech)) | `SCUMMVM_NO_SPEECH_EXE`, in every ScummVM game while the player has ScummVM's speech off | Turning on text-to-speech in ScummVM's settings |
 
 ## How they get into the game process
 
@@ -1242,13 +1243,14 @@ looking (`shot`), or push the pointer into a corner first with a long move.
 Not in Wine, whose Mac driver takes a move's distance in place of its
 position while it holds the cursor.
 
-ScummVM games use it too, though nothing else here applies to them.
+ScummVM games use it too, and of the rest here only
+[ScummVM's speech](#scummvms-speech) is for them.
 `scummvm` is an ordinary binary — ad-hoc signed, without hardened runtime — so
-when the directory is set, `GameLauncher` starts it with
-`DYLD_INSERT_LIBRARIES` naming the wrapp's own `in_process_helpers.dylib` and
-`PUPPET_CONTROL_EXE=scummvm`; the other two helpers stay unarmed in it, their
-variables unset. dyld kills a process whose inserted dylib is missing, so the
-wrapp checks the file first and runs the game without puppet control if it
+the wrapp (`ScummVMRuntime`) starts it with `DYLD_INSERT_LIBRARIES` naming its
+own `in_process_helpers.dylib`, and `PUPPET_CONTROL_EXE=scummvm` when the
+directory is set; the other helpers stay unarmed in it, their variables
+unset. dyld kills a process whose inserted dylib is missing, so the
+wrapp checks the file first and runs the game without the helpers if it
 isn't there. ScummVM wrapps keep the dylib for this: it is the launcher's, not
 Wine's, so taking Wine out of a ScummVM wrapp leaves it. If wrapps are ever
 signed with hardened runtime, `scummvm` will need the
@@ -1592,3 +1594,35 @@ starts.
 Swapping a new `in_process_helpers.dylib` into a wrapp by hand, remove the old
 file first: written over in place, its cached code signature no longer
 matches, and dyld kills scummvm, which inserts it, at launch.
+
+## ScummVM's speech
+
+ScummVM sets its text-to-speech up as it starts, on its main thread and
+before its window, whether or not speech is on. It asks macOS for a
+synthesizer and the list of voices, and macOS can leave it waiting for ever.
+The request goes through the login's `axassetsd` to `dasd`, the daemon that
+schedules the whole Mac's background work, and `dasd` can deadlock. On a Mac
+with several users logged in (2026-12-24), some 60 requests reached it within
+15 seconds. They took all 64 threads macOS allows it, each waiting on one
+queue, while the request at the head of that queue waited for an answer from
+`dasd` itself, with no thread left to give one. It stayed so for hours, idle,
+until restarted.
+
+A login whose `axassetsd` started before the deadlock still has the voices;
+in one whose started after, every request for them waits. A ScummVM game
+there shows no window: a sample of `scummvm` has
+`-[NSSpeechSynthesizer initWithVoice:]` on the main thread, or
+`+[AVSpeechSynthesisVoice speechVoices]` in its Apple silicon half, which
+uses the newer API.
+
+So while the player has speech off, `scummvm_speech.m` answers for macOS: no
+voices, and from the older API no synthesizer. ScummVM allows for a Mac with
+no voices, so nothing else changes, and the game's window comes over a second
+sooner. The wrapp reads ScummVM's settings file at each launch
+(`ScummVMSettings.speechIsOn`), and leaves speech alone once any `tts_…`
+setting in it is on. A player who turns speech on hears the Mac's default
+voice until the next launch, which has them all; on an Intel Mac, whose half
+of ScummVM uses the older API, speech starts from the next launch.
+
+To check a Mac: `sudo sample dasd 1` says `Dispatch Thread Soft Limit: 64
+reached` when it's in this state.

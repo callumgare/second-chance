@@ -35,7 +35,8 @@ IFS=$'\n\t'
 # own), input_recorder.m (writes down
 # the clicks and keys a person gives the game, for sc puppet replay), with key_names.m, the keys puppet control and
 # the quit watch press by name, and helper_common.m, the code they share. ScummVM wrapps load the same dylib into scummvm, for
-# puppet_control.m alone. ScreenCaptureKit is weak-linked: puppet_control.m
+# scummvm_speech.m (which has it start without waiting for the Mac's voices)
+# and puppet_control.m. ScreenCaptureKit is weak-linked: puppet_control.m
 # needs macOS 14.4 and checks for it.
 #
 # puppet_control.m is linked last: constructors run in link order, and its
@@ -68,6 +69,7 @@ clang -dynamiclib \
     "${HELPERS_DIR}/basilisk_display.m" \
     "${HELPERS_DIR}/wine_host_screen.m" \
     "${HELPERS_DIR}/input_recorder.m" \
+    "${HELPERS_DIR}/scummvm_speech.m" \
     "${HELPERS_DIR}/puppet_control.m" \
     -framework Cocoa \
     -framework OpenGL \

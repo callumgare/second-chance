@@ -630,6 +630,7 @@
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/emulated_mode_scaling.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/helper_common.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/quit_watch.m",
+				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/scummvm_speech.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/hidden_windows.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/puppet_control.m",
 				"$(SRCROOT)/Packages/Modules/wine/InProcessHelpers/helper_common.h",
