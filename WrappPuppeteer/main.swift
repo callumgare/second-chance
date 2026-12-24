@@ -6,6 +6,7 @@ import AppKit
 import ImageIO
 import Logging
 import SecondChanceKit
+import Synchronization
 import PuppeteerCore
 import WrappBuilder
 
@@ -16,6 +17,13 @@ AppLogging.bootstrap(subsystem: "au.gare.callum.second-chance.WrappPuppeteer")
 
 private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.WrappPuppeteer.main")
 RunContext.logHeader(logger)
+
+// Reading one picture's text for another WrappPuppeteer, whose own Vision has
+// failed (TextRecognizer.newProcessArguments); it does nothing else.
+if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--answer-text-query" {
+    exit(TextRecognizer.answerQuery(at: URL(filePath: CommandLine.arguments[2]), to: URL(filePath: CommandLine.arguments[3])) ? 0 : 1)
+}
+TextRecognizer.newProcessArguments.withLock { $0 = ["--answer-text-query"] }
 
 func printUsage() {
     logger.notice("""

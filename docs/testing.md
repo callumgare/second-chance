@@ -613,10 +613,19 @@ integration run, and the test gives up waiting for WrappPuppeteer two minutes
 after that. Before it does, it samples its own threads for 3 s and logs its
 main thread's stack, so a run stuck in a step of WrappPuppeteer's says which
 (the whole sample is in its temporary folder, named in the log). Reading
-the screen's text (Vision, `TextRecognizer`) is given 60 s a time, as one
+the screen's text (Vision, `TextRecognizer`) is given 180 s a time, as one
 read once never returned and held a run until `--max-runtime`: a read that
 runs out finds nothing, so the step waiting on it fails as it would on a
 screen without the text, and after two in a row the run stops asking.
+It normally takes a second or two, but over a minute on a busy Mac when
+Vision's models have to be compiled for the Neural Engine first.
+
+**macOS deletes those compiled models when the disk is nearly full**, and a
+process that had already looked them up can't read text again: every read
+fails with `e5rtError(…, 13)`, whichever compute device is asked for. A new
+process compiles them afresh, so after a failure WrappPuppeteer reads each
+picture in a new process of itself (`--answer-text-query`), and logs that
+it's doing so.
 
 **A failed run catches what the wrapp and the game were doing before it
 force quits them** (`FailureCapture`): 3 s of each one's stacks (`sample`),
