@@ -9,7 +9,7 @@ STORE saves
 CONST install-dir = "C:/SIERRA/DRBRAIN4"
 CONST program = "${const.install-dir}/DRBRAIN4.EXE"
 
-FROM --module=wine@11.23-macfixes.6 prefix AS disc
+FROM --module=wine@11.23-macfixes.9 prefix AS disc
 # The disc in a CD drive (D:): the game reads its (DATA) from it.
 WINE.KEEP-DISCS ${input.disc-1} --into=C:/drbrain4-cd
 # What its setup does (SIERRA.INF): the exe and SAVEGAME.PGF copied to the

@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../module.schema.json
 format: 1
 id: "wine"
-release: 50
+release: 51
 native: "wine"                               # its Swift: Packages/Modules/wine (WineKit, WineExecutor), WineRuntime, WineBuild
 versions:
   # wine-mac-builds' macfixes build of WineHQ's 11.22: CrossOver's and
@@ -73,7 +73,7 @@ versions:
   # another output chosen), where builds before it kept playing through the
   # output that was the default when the program opened its sound
   # (winecoreaudio-follow-default-device; docs/wine.md#sound-and-a-changed-output).
-  # Every Wine program runs on it.
+  # Every Wine program ran on it until 11.23-macfixes.9.
   - version: "11.23-macfixes.4"
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
     package:
@@ -99,7 +99,8 @@ versions:
   # (ntdll-mem-area-end-at-null), the area's size isn't given a page too big
   # (ntdll-dos-area-size), and palette entries naming a system colour by
   # index (PC_EXPLICIT) are drawn as that colour, not red
-  # (win32u-palette-explicit-entries). A preview: Kapu Cave runs on it.
+  # (win32u-palette-explicit-entries). A preview: Kapu Cave ran on it
+  # until 11.23-macfixes.9.
   - version: "11.23-macfixes.5"
     preview: true
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
@@ -120,7 +121,8 @@ versions:
   # across a step of its surface's size keeps its picture
   # (win32u-noredraw-keep-surface-bits): before it, about 1 in 8 of The Way
   # Things Work's pop-ups came up white (docs/wine.md#win16-under-otvdm).
-  # A preview: The Way Things Work runs on it.
+  # A preview: Dr. Brain's two games, MindMaze and Gizmos & Gadgets ran
+  # on it until 11.23-macfixes.9.
   - version: "11.23-macfixes.6"
     preview: true
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
@@ -142,7 +144,8 @@ versions:
   # NUMRESERVED 20, NUMCOLORS 20), as 8-bit screens always are on Windows:
   # Director 6 installs a movie's palettes only on one, so before it every
   # picture of I SPY Spooky Mansion came through the default palette.
-  # A preview: I SPY Spooky Mansion runs on it.
+  # A preview: I SPY Spooky Mansion ran on it until
+  # 11.23-macfixes.9.
   - version: "11.23-macfixes.7"
     preview: true
     has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
@@ -154,6 +157,31 @@ versions:
           sha256: "59e6fd30f56aea6afacbcf47e0f54aad869939fecc9c3a1725bf4a12df5371c6"
           size: 215837492
           urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build7-macos-x86_64/wine-macfixes-11.23-build7-macos-x86_64.tar.xz"]
+        - id: "cabextract"
+          sha256: "0a532976a952dce950b91b08739928a42325613449fcb9888bd9e750fa172844"
+          size: 56828
+          urls: ["https://ghcr.io/v2/callumgare/wine-mac-builds/cabextract/blobs/sha256:0a532976a952dce950b91b08739928a42325613449fcb9888bd9e750fa172844"]
+          headers: { Authorization: "Bearer QQ==" }   # the registry's anonymous sign-in
+  # Build 9 of the same: build 7's, and what keeps Steam and Big Fish's Game
+  # Manager going on a busy Mac (docs/wine.md#rosetta-stopping-every-thread,
+  # #steams-web-helper-deadlock, #a-crash-in-one-of-macoss-threads): a thread
+  # can't be suspended while it loads a Unix library
+  # (ntdll-unixlib-load-no-suspend), a program is started without fork
+  # (ntdll-rosetta-posix-spawn) and a Unix library stays loaded
+  # (ntdll-rosetta-keep-unixlibs), as under Rosetta both wait for every
+  # other thread to stop, and a program ends when a thread macOS started in
+  # it crashes, rather than being left hung (ntdll-system-thread-fault-exit).
+  # Every Wine program runs on it.
+  - version: "11.23-macfixes.9"
+    has: ["activation-policy", "app-embedded", "cocoa-start-wait", "color-depth", "gdi-scaled-centred", "gl-backing-raw-size", "host-event-time", "msync", "plugin-hook", "rosetta-fs-addr32", "rosetta-softice-probes"]
+    package:
+      # EngineTree's hash of the prepared tree (`sc engine prepare`).
+      prepared: "da76fe9d040c6a7eba4373fb0fb7d19b8ae277c811ff2785d13faa6f5a66de03"
+      sources:
+        - id: "wine-mac-builds"
+          sha256: "cc0682b3217b5d3c8b991a76d8c24e76d0fdc0fdd2e172e6fbcf82ed7641367a"
+          size: 215841568
+          urls: ["https://github.com/callumgare/wine-mac-builds/releases/download/wine-macfixes-11.23-build9-macos-x86_64/wine-macfixes-11.23-build9-macos-x86_64.tar.xz"]
         - id: "cabextract"
           sha256: "0a532976a952dce950b91b08739928a42325613449fcb9888bd9e750fa172844"
           size: 56828

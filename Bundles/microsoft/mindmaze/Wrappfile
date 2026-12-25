@@ -6,7 +6,7 @@
 INPUT disc-1
 CONST install-dir = "C:/Program Files/Microsoft Reference/Encarta 97"
 
-FROM --module=wine@11.23-macfixes.6 prefix AS disc
+FROM --module=wine@11.23-macfixes.9 prefix AS disc
 # The disc on D:, a CD drive: the encyclopedia finds it by ENC97.CD1 at its
 # root and reads its books from ENCYC97.
 WINE.KEEP-DISCS ${input.disc-1} --into=C:/encarta-cd

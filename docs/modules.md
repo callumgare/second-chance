@@ -17,7 +17,7 @@ Modules/
   releases.json             each module's releases, as recorded (generated)
   wine/
     module.yaml
-    stages/prefix           the Wrappfile a new prefix is set up by (FROM --module=wine@11.23-macfixes.4 prefix)
+    stages/prefix           the Wrappfile a new prefix is set up by (FROM --module=wine@11.23-macfixes.9 prefix)
     stages/update           the wine-prefix update, over an old app's prefix (FROM ${input.previous})
     functions/builtin-direct3d  Wine's own Direct3D before a program's (DO wine.builtin-direct3d)
     functions/cnc-ddraw     cnc-ddraw, for a DirectDraw game (DO wine.cnc-ddraw)
@@ -60,14 +60,14 @@ id: "wine"                     # a shipped module's is one name; one someone add
 release: 1                     # our fixes beneath its versions; counts up
 native: "wine"                 # its Swift: Packages/Modules/wine, compiled into Second Chance
 versions:                      # what this release provides, as a bundle names it with @
-  - version: "11.23-macfixes.4"
+  - version: "11.23-macfixes.9"
     has: ["msync", …]          # an engine's: what it has that the module would make up for (below)
     package: { … }             # an engine's: what it is made from (below)
   - version: "11.24-macfixes.1"
     preview: true              # only where a constraint names it exactly (wine@11.24-macfixes.1), never `wine` or `wine@11`
 data: ["routine-errors.yaml"]
 retired: ["prefix.yaml", "functions/keep-thread-handles"]  # what a release dropped (below)
-stages: ["stages/prefix", "stages/update"]  # Wrappfiles a bundle builds FROM (FROM --module=wine@11.23-macfixes.4 prefix)
+stages: ["stages/prefix", "stages/update"]  # Wrappfiles a bundle builds FROM (FROM --module=wine@11.23-macfixes.9 prefix)
 functions: ["functions/builtin-direct3d", "functions/cnc-ddraw", "functions/prefix-settings"]
 allow-paths: ["assets/"]       # folders of its own its stages and functions may read files from
 updates:                       # its default updates, after a bundle's
@@ -466,8 +466,8 @@ in `Resources/engines/<module>.files`. It uses only what every macOS has
 builds. Wine's:
 
 - A build from wine-mac-builds (source `wine-mac-builds`:
-  11.22-macfixes.1 and 11.23-macfixes.1 to .7, which every program runs on
-  now) holds Wine and every library it needs, GStreamer and MoltenVK among
+  11.22-macfixes.1 and 11.23-macfixes.1 to .9, the last of which every
+  program runs on now) holds Wine and every library it needs, GStreamer and MoltenVK among
   them, found through its own `@loader_path` run paths, with its tree,
   licences and all, at the top of its archive. That tree goes in
   `SharedSupport/wine`, and `Frameworks` is left for the launcher's. `Wine`
@@ -908,7 +908,7 @@ by itself
 
 ## Releases
 
-A module has **versions**, which bundles constrain (`USE wine@11.23-macfixes.4`), and
+A module has **versions**, which bundles constrain (`USE wine@11.23-macfixes.9`), and
 **releases**, our fixes beneath them: one number per module, counting up,
 never written in a bundle. `Modules/releases.json` records every release: the
 versions it provided, its functions and data, and a hash of every file in its

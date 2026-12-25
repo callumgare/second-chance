@@ -8,7 +8,7 @@ CONST disc-dir = "C:/ispy-cd/disk-1"
 CONST install-dir = "C:/Program Files (x86)/Scholastic/I SPY Treasure Hunt"
 
 # The Windows projector under Wine.
-FROM --module=wine@11.23-macfixes.4 prefix AS disc
+FROM --module=wine@11.23-macfixes.9 prefix AS disc
 # The disc is kept in the app, as the game plays its movies from it.
 WINE.KEEP-DISCS ${input.disc-1} --into=C:/ispy-cd
 # Wise's setup installs silently with /s. It records the folder it was run

@@ -13,7 +13,7 @@ INPUT disc-1
 INPUT disc-2
 
 FROM scratch AS prefix
-USE wine@11.23-macfixes.4 # a module, with a version constraint
+USE wine@11.23-macfixes.9 # a module, with a version constraint
 
 # The CD edition (its manifest says build: { target: "disc" })
 FROM prefix AS disc
@@ -419,7 +419,7 @@ FUNCTION pre-install-setup
       --mount=type=store,source=wine-documents,target=C:/users/crossover/Documents
 END
 
-FROM --module=wine@11.23-macfixes.4 prefix AS prefix
+FROM --module=wine@11.23-macfixes.9 prefix AS prefix
 DO pre-install-setup
 LAUNCH --wine.mouse=grab-early --wine.graphics=direct-draw ${const.program}
 ```
@@ -895,7 +895,7 @@ FROM prefix AS disc   [installer, nancy-drew, wine]
   NANCY-DREW.CONFIGURE-INI wine:C:/…    # nancy-drew/functions/configure-ini:8 from Wrappfile:17
 ```
 
-A module's stage that a stage is built from (`FROM --module=wine@11.23-macfixes.4
+A module's stage that a stage is built from (`FROM --module=wine@11.23-macfixes.9
 prefix`) is planned as a stage of its own before it, named
 `<module>/<stage>` (`wine/prefix`), after any module stage it's built from in
 turn (Steam's `client` is `FROM --module=wine@… prefix`), each once for each
@@ -905,7 +905,7 @@ in a plan are two stages, each with its own `ENGINE`: the first planned keeps
 `<module>/<stage>`, so a plan with one version names it as it always has, and
 another is `<module>/<stage>@<version>` (`wine/prefix@11.23-macfixes.3`, for
 a target `FROM --module=wine@11.23-macfixes.3 prefix` that copies a game
-from Steam's client stage, whose prefix is 11.23-macfixes.4's). Every `FROM`
+from Steam's client stage, whose prefix is 11.23-macfixes.9's). Every `FROM`
 is built from the one its own constraint picks (`PlannedStage.parent`), and
 the app has the engine of the target's chain, the stages whose trees it
 carries on in (`BuildPlan.targetChain`, `engineVersion`), not of a stage it

@@ -18,7 +18,7 @@ struct ModuleStageVersionsTests {
         try FileManager.default.copyItem(at: modulesRoot, to: folder)
         let manifest = folder.appendingPathComponent("wine/module.yaml")
         let text = try String(contentsOf: manifest, encoding: .utf8)
-        let entry = "  - version: \"11.23-macfixes.4\"\n"
+        let entry = "  - version: \"11.23-macfixes.9\"\n"
         let start = try #require(text.range(of: entry))
         let end = try #require(text.range(of: "\nruntime:", range: start.upperBound..<text.endIndex))
         let preview = String(text[start.lowerBound..<end.lowerBound])
@@ -53,7 +53,7 @@ struct ModuleStageVersionsTests {
         // The client stage's prefix, at the Wine it names, keeps its name;
         // the target's, at the preview, is a stage of its own.
         #expect(plan.stages.map(\.name) == ["wine/prefix", "steam/client", "steam-files", "wine/prefix@11.23-macfixes.98", "only"])
-        #expect(engine(of: plan.stages[0]) == "wine@11.23-macfixes.4")
+        #expect(engine(of: plan.stages[0]) == "wine@11.23-macfixes.9")
         #expect(engine(of: plan.stages[3]) == "wine@11.23-macfixes.98")
         #expect(plan.stages[1].parent == "wine/prefix")
         #expect(plan.stages[3].parent == nil)
@@ -71,7 +71,7 @@ struct ModuleStageVersionsTests {
     func sameVersionIsOneStage() throws {
         let (modules, folder) = try modulesWithPreview()
         defer { try? FileManager.default.removeItem(at: folder) }
-        // No constraint never picks a preview: 11.23-macfixes.4, as Steam's client has.
+        // No constraint never picks a preview: 11.23-macfixes.9, as Steam's client has.
         let plan = try plan("""
         FROM --module=steam@1 client AS steam-files
         FROM --module=wine prefix AS only
@@ -80,13 +80,13 @@ struct ModuleStageVersionsTests {
         """, modules: modules)
         #expect(plan.stages.map(\.name) == ["wine/prefix", "steam/client", "steam-files", "only"])
         #expect(plan.target?.parent == "wine/prefix")
-        #expect(plan.engineVersion("wine") == "11.23-macfixes.4")
+        #expect(plan.engineVersion("wine") == "11.23-macfixes.9")
     }
 
     @Test("A module's stage built from another module's picks the version its own FROM names")
     func moduleStageFromModuleStage() throws {
         // The bundle's own prefix first, at 11.22; then Steam's client, whose
-        // stage is FROM --module=wine@11.23-macfixes.4 prefix.
+        // stage is FROM --module=wine@11.23-macfixes.9 prefix.
         let plan = try plan("""
         FROM --module=wine@11.22-macfixes.1 prefix AS base
         FROM --module=steam@1 client AS steam-files
@@ -94,11 +94,11 @@ struct ModuleStageVersionsTests {
         COPY --from=steam-files "C:/Program Files (x86)/Steam/" "C:/Program Files (x86)/Steam/"
         LAUNCH --wine.graphics=direct-3d C:/Game/Game.exe
         """, modules: try shippedModules())
-        #expect(plan.stages.map(\.name) == ["wine/prefix", "base", "wine/prefix@11.23-macfixes.4", "steam/client", "steam-files", "only"])
+        #expect(plan.stages.map(\.name) == ["wine/prefix", "base", "wine/prefix@11.23-macfixes.9", "steam/client", "steam-files", "only"])
         #expect(engine(of: plan.stages[0]) == "wine@11.22-macfixes.1")
-        #expect(engine(of: plan.stages[2]) == "wine@11.23-macfixes.4")
+        #expect(engine(of: plan.stages[2]) == "wine@11.23-macfixes.9")
         #expect(plan.stages[1].parent == "wine/prefix")
-        #expect(plan.stages[3].parent == "wine/prefix@11.23-macfixes.4")
+        #expect(plan.stages[3].parent == "wine/prefix@11.23-macfixes.9")
         #expect(plan.targetChain.map(\.name) == ["wine/prefix", "base", "only"])
         #expect(plan.engineVersion("wine") == "11.22-macfixes.1")
     }

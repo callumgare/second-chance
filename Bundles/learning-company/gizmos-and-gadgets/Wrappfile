@@ -9,7 +9,7 @@ STORE saves
 CONST install-dir = "C:/TLC/GIZMOS"
 CONST program = "${const.install-dir}/SSGWIN32.EXE"
 
-FROM --module=wine@11.23-macfixes.6 prefix AS disc
+FROM --module=wine@11.23-macfixes.9 prefix AS disc
 # The disc on D:, a CD drive.
 WINE.KEEP-DISCS ${input.disc-1} --into=C:/gizmos-cd
 # What its setup does, by hand, as the setup is a 16-bit InstallShield 3

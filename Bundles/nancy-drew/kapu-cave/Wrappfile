@@ -26,7 +26,7 @@ END
 # newer Wine is tried with all of them.
 # Build 5, ahead of the other games: its gdiplus makes the picture the
 # end-game award scenes save, where build 4 crashed (notes/award-scenes.md).
-FROM --module=wine@11.23-macfixes.5 prefix AS prefix
+FROM --module=wine@11.23-macfixes.9 prefix AS prefix
 DO pre-install-setup
 LAUNCH --wine.mouse=grab-early --wine.graphics=direct-draw ${const.program}
 

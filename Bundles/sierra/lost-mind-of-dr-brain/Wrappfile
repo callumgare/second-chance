@@ -10,7 +10,7 @@ STORE saves
 # Wine 11.23 build 6: build 5 was the first with the fixes otvdm needs (its
 # DOS area, PC_EXPLICIT palette entries), build 6 keeps a pop-up's picture
 # through a no-redraw resize.
-FROM --module=wine@11.23-macfixes.6 prefix AS disc
+FROM --module=wine@11.23-macfixes.9 prefix AS disc
 # The disc on D:, a CD drive: the game runs from it and reads its scenes from
 # SIERRA.INI's CDRomDrive. No .windows-label on it: otvdm keys the 256-colour
 # layer below by the sizes of the disc's first files, and a label file would

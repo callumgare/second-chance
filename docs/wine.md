@@ -9,15 +9,16 @@ as a whole, to a newer Wine. How Wine is fetched, prepared and patched is
 
 ## What we have
 
-The wine module (`Modules/wine/module.yaml`) offers seven versions, each
+The wine module (`Modules/wine/module.yaml`) offers eight versions, each
 fetched from its maker and prepared on the Mac that builds:
 
 | Version | What it is | Used by |
 | ------- | ---------- | ------- |
-| `11.23-macfixes.7` | Build 7 of the same (a preview): build 6's, and an 8-bit `ColorDepth` screen is [a palette device](#an-8-bit-screen-with-no-palette) | I SPY Spooky Mansion |
-| `11.23-macfixes.6` | Build 6 of the same (a preview): build 5's, and a pop-up keeps its picture through [a no-redraw resize](#win16-under-otvdm) | The Way Things Work (a port in progress), The Lost Mind of Dr. Brain |
-| `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface), and the fixes otvdm's 16-bit programs need, [below](#win16-under-otvdm) | Kapu Cave |
-| `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Every program Wine runs |
+| `11.23-macfixes.9` | Build 9 of the same: build 7's, and what keeps Steam and Big Fish's Game Manager going on a busy Mac ([threads Rosetta stops](#rosetta-stopping-every-thread), [Steam's web helper](#steams-web-helper-deadlock), [a crash in one of macOS's threads](#a-crash-in-one-of-macoss-threads)) | Every program Wine runs |
+| `11.23-macfixes.7` | Build 7 of the same (a preview): build 6's, and an 8-bit `ColorDepth` screen is [a palette device](#an-8-bit-screen-with-no-palette) | I SPY Spooky Mansion's wrapps built before 2026-12-26, until they're updated |
+| `11.23-macfixes.6` | Build 6 of the same (a preview): build 5's, and a pop-up keeps its picture through [a no-redraw resize](#win16-under-otvdm) | The Way Things Work (a port in progress), and the Dr. Brain games', MindMaze's and Gizmos & Gadgets' wrapps built before 2026-12-26, until they're updated |
+| `11.23-macfixes.5` | Build 5 of the same (a preview): build 4's, gdiplus makes [a picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface), and the fixes otvdm's 16-bit programs need, [below](#win16-under-otvdm) | Kapu Cave's wrapps built before 2026-12-26, until they're updated |
+| `11.23-macfixes.4` | WineHQ's 11.23 with CrossOver's and Sikarugir's Mac fixes and ours, among them the [host mode](#a-programs-windows-in-the-wrapps-own), from wine-mac-builds (build 4, signed and notarized): build 3's, and a program's sound [follows a changed output](#sound-and-a-changed-output) | Wrapps built from 2026-12-06 to 2026-12-26, until they're updated |
 | `11.23-macfixes.3` | Build 3 of the same (a preview): view layers, and the fix for [a fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Key Fairy's wrapps built before 2026-12-06, until they're updated |
 | `11.23-macfixes.1` | Build 1 of the same | Wrapps built from 2026-12-03 to 2026-12-06, until they're updated |
 | `11.22-macfixes.1` | The same from WineHQ's 11.22, without `host-event-time` or the fixes for [a display unplugged](#a-display-unplugged) | Wrapps built before 2026-12-03, until they're updated |
@@ -622,18 +623,20 @@ AppKit's takes the title bar off).
 | [Direct3D not scaled](#direct3d-not-scaled-in-an-emulated-mode) | 10's Mac driver | 10.8 | Programs run on 11.x |
 | [Direct3D zoomed](#direct3d-zoomed-in-an-emulated-mode) | 11.x (WineHQ's) | Our builds (`gl-backing-raw-size`) | Direct3D games run on our 11.23 build |
 | [Direct3D 10 and 11](#direct3d-10-and-11) | Every Wine on a Mac (wined3d's 9_3) | Not fixed | `DO wine.dxmt` (or `wine.dxvk`), and `--wine.window-host=off` on a Wine without view layers (Key Fairy Demo) |
-| [A fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Our builds before 11.23 build 3, under Rosetta | 11.23-macfixes.3 | Programs run on build 4, which has it |
+| [A fault as Rosetta delivers a signal](#a-fault-as-rosetta-delivers-a-signal) | Our builds before 11.23 build 3, under Rosetta | 11.23-macfixes.3 | Programs run on build 9, which has it |
 | [DXVK in a program's folder](#dxvk-in-a-programs-folder) | Every Wine on a Mac (MoltenVK) | Not fixed | `DO wine.builtin-direct3d` (the Direct3D games' Steam editions) |
 | [Cocoa's 5 s start](#cocoas-5-s-start) | Every Wine | Our builds (`cocoa-start-wait`) | Programs run on our builds |
 | [Host events hours old](#host-events-hours-old) | Our 11.22 build 1's host mode | Our 11.23 build (`host-event-time`) | Programs run on 11.23; on 11.22 the host sends its times on Wine's ticks' clock |
 | [A display unplugged](#a-display-unplugged) | Every Wine (WineHQ's master too) | Our 11.23 build | Programs run on 11.23 |
 | [A mode bigger than the display](#a-mode-bigger-than-the-display) | Every Wine, as Windows | Our 11.23 build (a kept mode, scaled) | Programs run on 11.23 |
-| [Sound and a changed output](#sound-and-a-changed-output) | Every Wine (WineHQ's master too) | 11.23-macfixes.4 | Programs run on build 4 |
-| [A picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Every Wine (a stub that aborts) | 11.23-macfixes.5 | Kapu Cave runs on build 5 |
-| [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | The Way Things Work runs on build 6 |
-| [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | 11.23-macfixes.6 (`win32u-noredraw-keep-surface-bits`) | The Way Things Work runs on build 6 |
-| [An 8-bit screen with no palette](#an-8-bit-screen-with-no-palette) | Our builds' `ColorDepth` 8 before build 7 | 11.23-macfixes.7 | I SPY Spooky Mansion runs on build 7 |
-| [Steam's web helper deadlock](#steams-web-helper-deadlock) | Every Wine (WineHQ's master too) | Not yet published (`ntdll-unixlib-load-no-suspend` works in a test build) | Steam's sign-in watch looks for it and ends the web helper (`SteamWebHelperDeadlock`) |
+| [Sound and a changed output](#sound-and-a-changed-output) | Every Wine (WineHQ's master too) | 11.23-macfixes.4 | Programs run on build 9 |
+| [A picture of a DirectDraw surface](#a-picture-of-a-directdraw-surface) | Every Wine (a stub that aborts) | 11.23-macfixes.5 | Programs run on build 9 |
+| [Win16 under otvdm](#win16-under-otvdm): its DOS area, `PC_EXPLICIT` palettes | Every Wine (WineHQ's master too) | 11.23-macfixes.5 | Programs run on build 9 |
+| [A pop-up white after a no-redraw resize](#win16-under-otvdm) | Every Wine (WineHQ's master too; Linux too) | 11.23-macfixes.6 (`win32u-noredraw-keep-surface-bits`) | Programs run on build 9 |
+| [An 8-bit screen with no palette](#an-8-bit-screen-with-no-palette) | Our builds' `ColorDepth` 8 before build 7 | 11.23-macfixes.7 | Programs run on build 9 |
+| [Steam's web helper deadlock](#steams-web-helper-deadlock) | Every Wine (WineHQ's master too) | 11.23-macfixes.9 (`ntdll-unixlib-load-no-suspend`) | Programs run on build 9; Steam's sign-in watch still looks for it and ends the web helper (`SteamWebHelperDeadlock`), for wrapps on older builds |
+| [Rosetta stopping every thread](#rosetta-stopping-every-thread) | Every Wine under Rosetta | 11.23-macfixes.9 for starting programs and unloading libraries; loading one is not fixed | Programs run on build 9 |
+| [A crash in one of macOS's threads](#a-crash-in-one-of-macoss-threads) | Every Wine (WineHQ's master too) | 11.23-macfixes.9 ends the program; the crash's cause isn't known | Programs run on build 9 |
 
 ### Steam's web helper deadlock
 
@@ -700,10 +703,54 @@ bundle's samples are read for it too, whatever the program
 `MemoryWineUnloadUnixLib`'s `dlclose`, as `load_builtin_unixlib` does. The
 suspend then waits until dyld's lock is free. The library's own init still
 runs with signals open, as there dyld's lock isn't held. The wine-mac-builds
-patch is `ntdll-unixlib-load-no-suspend`, not yet in a published build, and
+patch is `ntdll-unixlib-load-no-suspend`, in builds from 11.23-macfixes.9, and
 it's a candidate for WineHQ. On a quick build with it, the same 20 s hold
 deadlocked none of 16 launches (12 with no load, 4 with every core busy),
 where it had deadlocked 8 of 18 on build 4 (2026-12-12).
+
+### Rosetta stopping every thread
+
+Some calls make Rosetta stop every other thread of an Intel program first:
+`fork`, `dlclose`, and the first `dlopen` of a library. It suspends each
+thread, and one it catches in the middle of its own work it lets go and
+tries again. On a Mac with every core busy, a background thread may get no
+CPU time at all, so it never reaches a place it can be stopped, and the
+caller spins for minutes. It was met in integration runs building four games
+at once (2026-12), at load averages of several hundred:
+
+- **Starting a program.** Wine forked twice for each. Big Fish's Game
+  Manager froze for 5 to 15 minutes starting its downloader or installer.
+  From build 9 Wine uses `posix_spawn`, which waits for nobody
+  (`ntdll-rosetta-posix-spawn`).
+- **Freeing a DLL.** Wine unloaded the DLL's Unix library with `dlclose`,
+  holding locks that memory and the loader need, so the whole program
+  stopped. Steam's main thread span for over two minutes and two installs
+  failed. From build 9 the library stays loaded under Rosetta
+  (`ntdll-rosetta-keep-unixlibs`). That the library was `winevulkan.so` is
+  inferred: it was missing from both programs' lists.
+- **Loading a library for the first time** still waits. Nothing fixes it,
+  and no failure has been put down to it.
+
+The wrapp itself met the same thing in its own process, so it runs natively
+([wrapp-build.md](wrapp-build.md#before-any-build-rosetta)).
+
+### A crash in one of macOS's threads
+
+macOS's frameworks start threads of their own inside a program. When one
+crashes, Wine tries to end the program, but the thread has no connection to
+wineserver, so that faulted too, and the program stayed up without the
+thread, any lock it held still taken. Steam hung like that installing
+Thornton Hall (2026-12-24): a thread that hears that the disk's purgeable
+space changed crashed in `objc_release`, and Steam's next two questions
+about free space never came back. Its log had two `Exception c0000005 in
+system thread` lines, 63 s before Steam said its main loop had stalled.
+
+From build 9 Wine ends the program at once and logs the thread's stack,
+`err:seh:log_system_thread_stack` (`ntdll-system-thread-fault-exit`). The
+stack is addresses, which can be named only until the Mac restarts. Why the
+thread crashed isn't known: it was seen once, with the disk nearly full,
+and Intel and arm64 programs given thousands of the same notices never
+crashed. The fix hasn't been seen at work in Steam yet.
 
 ### WMI deadlock
 
@@ -1099,5 +1146,4 @@ from the surface's pixels. It was checked from a save at the first award
 scene: on build 4 the game quit there; on build 5 four award scenes drew,
 their pictures were written, and the game quit cleanly
 ([Kapu Cave's notes](../Bundles/nancy-drew/kapu-cave/notes/award-scenes.md)).
-Build 5 is a preview, which only Kapu Cave names, until every Wine program's
-integration test has run on it.
+Kapu Cave ran on build 5 alone until every program moved to build 9.
