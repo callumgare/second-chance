@@ -94,6 +94,15 @@ struct EnginePackageTests {
         #expect(WrappfileChecker.picks("11.21", preview: false, for: nil))
     }
 
+    @Test("With no version named, the package is the newest version's, wherever the file lists it and never a preview's")
+    func newestPackage() throws {
+        let module = try #require(try ModuleLoader(root: modulesRoot).module("wine"))
+        let released = module.manifest.versions.filter { $0.preview != true && $0.withdrawn != true }.map(\.version)
+        let newest = try #require(released.max { WrappfileChecker.compare($0, $1) == .orderedAscending })
+        #expect(released.first != newest, "the module lists its oldest first, which is what this guards")
+        #expect(module.manifest.package()?.version == newest)
+    }
+
     @Test("A module with no engine has no package")
     func noPackage() throws {
         let module = try #require(try ModuleLoader(root: modulesRoot).module("steam"))

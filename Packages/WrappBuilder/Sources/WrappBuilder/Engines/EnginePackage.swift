@@ -59,7 +59,14 @@ nonisolated extension ModuleManifest {
     /// nil; nil when the module has no engine to prepare.
     public func package(version: String? = nil) -> (version: String, package: EnginePackage)? {
         let candidates = versions.filter { $0.withdrawn != true && $0.package != nil }
-        let chosen = version.map { wanted in candidates.first { $0.version == wanted } } ?? candidates.first
+        let released = candidates.contains { $0.preview != true } ? candidates.filter { $0.preview != true } : candidates
+        let chosen = if let version {
+            candidates.first { $0.version == version }
+        } else {
+            // As an unconstrained FROM picks: previews only when there's nothing else.
+            released
+                .max { WrappfileChecker.compare($0.version, $1.version) == .orderedAscending }
+        }
         guard let chosen, let package = chosen.package else { return nil }
         return (chosen.version, package)
     }
