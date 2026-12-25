@@ -129,6 +129,11 @@ struct ProgramRun {
         // (`FailureCapture`), and the test fails saying so: a freeze is a
         // fault to find and fix, not one to launch past.
         if let failure = layData(into: dataDirectory, fixture: test.fixture) { return failure }
+        // Before the launch: what the test's tools need setting up isn't the
+        // program's time (docs/testing.md).
+        if options.watchOnlySeconds == nil, test.needles.needles.contains(where: { $0.spec.kind == .text }) {
+            TextRecognizer.prepare()
+        }
         let session: Session
         switch bringUp(directory: directory, dataDirectory: dataDirectory, test: test) {
         case .up(let up):

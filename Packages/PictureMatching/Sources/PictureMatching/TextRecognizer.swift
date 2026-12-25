@@ -21,6 +21,8 @@ nonisolated struct TextQuery: Codable, Equatable {
     var imagePath: String
     /// Whether to log every line read.
     var logsLines: Bool
+    /// Whether to save a copy of the picture with each text found boxed.
+    var annotates = true
 }
 
 nonisolated public enum TextRecognizer {
@@ -33,12 +35,13 @@ nonisolated public enum TextRecognizer {
     /// `wholeLines`: those of `searchTexts` a line must be all of, not only hold.
     /// `wholeWords`: those a line must hold as words of their own, not inside
     /// others, found where they are in it rather than the line's middle.
+    /// `annotating`: whether to save a copy of the picture with what was found boxed.
     public static func findText(_ searchTexts: [String], wholeLines: Set<String> = [], wholeWords: Set<String> = [],
-                                in imagePath: String,
+                                in imagePath: String, annotating: Bool = true,
                                 loggingWhileFrontmost app: NSRunningApplication? = nil) -> [String: CGRect] {
         let shouldLogDetected = app.map { NSWorkspace.shared.frontmostApplication?.processIdentifier == $0.processIdentifier } ?? true
         let query = TextQuery(texts: searchTexts, wholeLines: wholeLines, wholeWords: wholeWords,
-                              imagePath: imagePath, logsLines: shouldLogDetected)
+                              imagePath: imagePath, logsLines: shouldLogDetected, annotates: annotating)
         if !cannotReadHere.withLock({ $0 }) {
             switch find(query) {
             case .found(let texts): return texts
@@ -113,7 +116,7 @@ nonisolated public enum TextRecognizer {
                 )
 
                 logger.notice("  ✓ Found '\(searchText)' - matched text: '\(candidate.string)' at (\(Int(rect.midX)), \(Int(rect.midY)))")
-                saveAnnotatedScreenshot(imagePath: query.imagePath, rect: rect, label: searchText)
+                if query.annotates { saveAnnotatedScreenshot(imagePath: query.imagePath, rect: rect, label: searchText) }
 
                 foundTexts[searchText] = rect
                 break

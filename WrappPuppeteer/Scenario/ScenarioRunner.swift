@@ -157,10 +157,10 @@ final class ScenarioRunner {
         }
         let watch = GoalWatch(goal: stage.goal, session: session)
 
-        let startTime = Date()
+        var clock = StageClock()
         var attempt = 0
 
-        attemptLoop: while Date().timeIntervalSince(startTime) < stage.timeout {
+        attemptLoop: while clock.elapsed() < stage.timeout {
             attempt += 1
             let iterationStartTime = Date()
             if attempt == 1, stage.id == scenario.stages.first?.id { NSSound.beep() }
@@ -168,7 +168,7 @@ final class ScenarioRunner {
             // A goal that doesn't need the window: a handler having acted, a
             // line logged, a file written.
             if watch.reached(memory: memory) {
-                logger.notice("  🏁 [\(String(format: "%.1f", Date().timeIntervalSince(startTime)))s] \(stage.id): \(stage.goal.description)")
+                logger.notice("  🏁 [\(String(format: "%.1f", clock.elapsed()))s] \(stage.id): \(stage.goal.description)")
                 return nil
             }
 
@@ -179,7 +179,7 @@ final class ScenarioRunner {
                 logger.error("❌ The game lost focus before its goal (in front: \(front))")
                 return notFound
             }
-            logger.notice("  → Attempt \(attempt) (elapsed: \(String(format: "%.1f", Date().timeIntervalSince(startTime)))s)")
+            logger.notice("  → Attempt \(attempt) (elapsed: \(String(format: "%.1f", clock.elapsed()))s)")
 
             // The game window alone, captured by the game: nothing in front
             // of it reaches the OCR, and once the game has closed its window
@@ -207,7 +207,7 @@ final class ScenarioRunner {
             let look = Look(state: state, shotPath: shotPath, scale: pixels.width / state.size.width,
                             fingerprint: ImageFingerprint(imageAt: shotPath),
                             lockPending: firstClickToCheck && state.cursorLock == "waiting",
-                            elapsed: String(format: "%.1f", Date().timeIntervalSince(startTime)))
+                            elapsed: String(format: "%.1f", clock.elapsed()))
 
             if let goalTag, let fingerprint = look.fingerprint, let screensOfGoal = screens[goalTag],
                SplashScreen.match(fingerprint, among: screensOfGoal) != nil {
@@ -223,7 +223,12 @@ final class ScenarioRunner {
 
             let searchStartTime = Date()
             let found = MainMenuScreen.analyze(screenshotPath: shotPath, needles: readNeedles, app: session.app)
-            logger.notice("    ⏱️  Search took \(String(format: "%.2f", Date().timeIntervalSince(searchStartTime)))s")
+            let searchTime = Date().timeIntervalSince(searchStartTime)
+            logger.notice("    ⏱️  Search took \(String(format: "%.2f", searchTime))s")
+            let setAside = clock.looked(for: searchTime)
+            if setAside > 0 {
+                logger.warning("⚠️  Reading the screen held the test up: \(Int(setAside)) s of it isn't counted against the program")
+            }
             if let goalTag, found[goalTag] != nil {
                 logger.notice("  🏁 [\(look.elapsed)s] \(stage.id): \(goalTag) is seen")
                 return nil

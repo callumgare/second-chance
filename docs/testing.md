@@ -617,8 +617,15 @@ the screen's text (Vision, `TextRecognizer`) is given 180 s a time, as one
 read once never returned and held a run until `--max-runtime`: a read that
 runs out finds nothing, so the step waiting on it fails as it would on a
 screen without the text, and after two in a row the run stops asking.
-It normally takes a second or two, but over a minute on a busy Mac when
-Vision's models have to be compiled for the Neural Engine first.
+It normally takes a second or two, but over two minutes on a busy Mac when
+Vision's models have to be compiled for the Neural Engine first, as they are
+for each user, and again once macOS has deleted them. So a test with `text`
+needles reads a picture of its own before it launches the program
+(`TextRecognizer.prepare`), and that time is never the program's. Should
+macOS delete the models during the run, what a look at the screen takes
+beyond 10 s isn't counted against the stage's `timeout`, up to 6 minutes a
+stage (`StageClock`): the timeout is how long the program has to show its
+screen, and WrappPuppeteer wasn't looking.
 
 **macOS deletes those compiled models when the disk is nearly full**, and a
 process that had already looked them up can't read text again: every read
