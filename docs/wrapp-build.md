@@ -153,6 +153,15 @@ mounting its ISO 9660 side by hand went, and what kind of place the file is
 in ([failure reports](failure-reports.md)); hdiutil's own words are in the
 log.
 
+**An image that's open already is read where it is.** macOS won't attach
+an image a second time while its own mount, made by opening it in Finder,
+is up (seen on macOS 27: "Resource temporarily unavailable"), whatever
+options it's given. So when hdiutil says it's busy, `ISOMounter` looks for
+the image in `hdiutil info` and uses that mount, as it would a disc in the
+drive. It isn't the build's, so it's never tracked or unmounted. When it isn't
+mounted, another app has hold of the file, or is still writing it, and the
+build fails with `DiscImageError.inUse`.
+
 **A raw CD image is converted to an ISO first.** A BIN (often renamed
 `.iso`), and most IMG and MDF files, keep each sector whole: 2352 bytes
 (2448 with the subchannel), a sync pattern and header around the 2048
@@ -356,7 +365,7 @@ user is prompted.
 | Method | Env var | Fallback |
 | --- | --- | --- |
 | `getDisk1Path()` | `DISK_1_PATH` | NSOpenPanel (disk/ISO) |
-| `getDisk2Path(gameInfo:disk1:)` | `DISK_2_PATH` | Disc 1 in the drive: it is ejected, and the main window asks for disc 2, answered by disc 2 being put in (`DiscMountWatcher`, which withdraws the question), or by Choose Disc 2…, which opens an NSOpenPanel; else NSOpenPanel |
+| `getDisk2Path(gameInfo:disk1:)` | `DISK_2_PATH` | Disc 1 in the drive: it is ejected, and the main window asks for disc 2, answered by disc 2 being put in (`DiscMountWatcher`, which withdraws the question), or by Choose Disc 2…, which opens an NSOpenPanel; else NSOpenPanel. Asked for through `secondDisc`, which asks again, saying why, when what's given is empty or is disc 1 (`SecondDiscProblem`); from the env var, that fails the build |
 | `getHerInstallerPath()` | `HER_INSTALLER_PATH` | NSOpenPanel (.exe, .dmg, or the installer .app in an opened .dmg) |
 | `bigFishGameFromEnvironment(among:)` | `BIG_FISH_GAME_SLUG` | nil: the game is picked once the Game Manager has signed in |
 | `chooseBigFishGame(from:)` | — (headless always names the game) | main window, a list of the editions the account owns |
@@ -729,6 +738,14 @@ goes by, is the time of an empty file of the store's own,
   (`--on-failure=ask`) means nothing after it is kept or restored.
   `SECOND_CHANCE_LAYER_EVERY_STEP=1` (`--debug layer-every-step`) keeps one
   after every step, for digging.
+- **An input that wasn't to hand leaves a layer unproven.** Disc 2 is only
+  asked for when its step runs, so the key of a layer made from it says
+  "asked for when needed", not which disc it was. The wrong one (an empty
+  folder, once) would then be restored by every later try, with nobody asked
+  again. So when a step fails before the build has got as far as another
+  layer after that one, the layer is removed (`Layering.forgetUnproven`) and
+  the next try asks. Once the installer has worked, disc 2 was right and it
+  stays.
 - **What is cached is a policy** (`LayerCachePolicy`,
   `SECOND_CHANCE_LAYER_CACHE`, `sc … --debug layer-cache=<policy>`): `all`
   by default, `prefix` (module stages alone: the Wine prefix, Steam's
@@ -850,6 +867,17 @@ cancelled (`Wine.run`), Steam's waits are `Task.sleep`s, and
 each builder cleans up as it does after any failure. The ViewModel ignores the
 resulting `.failed` and goes back to the welcome screen once the build has
 returned; a build that had already saved its app finishes normally.
+
+## Sleep
+
+A Mac left alone doesn't fall asleep during a build: `StayAwake` holds an
+activity for as long as one runs, except while a question waits on the person,
+who may have gone. The screen can still go dark. Closing the lid, or choosing
+Sleep, still puts it to sleep, so the build's time limits don't count sleep:
+they're measured by `AwakeClock` (or `DispatchTime`, which stands still too),
+never `Date()`. A Mac asleep for an hour used to wake to a Steam sign-in
+past its 20 minutes, and fail it. `AwakeClock` falls behind the real time
+at each sleep, so it's never compared with a file's time.
 
 ## How an installer is run
 

@@ -190,7 +190,11 @@ nonisolated final class BuildEventTranslator: @unchecked Sendable {
             return [.instructions(nil)]
         case .replayed(let inner):
             // A step restored from a layer moves the sidebar as one that ran.
-            if case .stepStarted(let ref) = inner { return translate(.stepRestored(ref)) }
+            if case .stepStarted(let ref) = inner {
+                // For a report: this build never read the discs itself.
+                if ref.step.instruction == "KEEP-DISCS" { FailureReporter.addToTrail("disc", "kept-from-earlier-build") }
+                return translate(.stepRestored(ref))
+            }
             return translate(inner)
         }
     }

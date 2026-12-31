@@ -120,14 +120,15 @@ class WrappBuildInput {
     /// Second game disk, only asked for multi-disk games, and only once disk 1
     /// has been copied. When disk 1 is a disc in the drive, it is ejected
     /// and the person asked for disc 2; a disc that then goes in is used
-    /// without anyone clicking anything.
+    /// without anyone clicking anything. Asked again when what was given
+    /// can't be disc 2, `problem` saying why (`secondDisc`).
     @MainActor
-    func getDisk2Path(gameInfo: GameInfo, disk1: URL) async throws -> URL? {
+    func getDisk2Path(gameInfo: GameInfo, disk1: URL, problem: SecondDiscProblem? = nil) async throws -> URL? {
         guard gameInfo.diskCount > 1 else { return nil }
         if let url = try diskPathFromEnv("DISK_2_PATH", label: "Disk 2") {
             return url
         }
-        let pickerMessage = "Select disc 2 of \(gameInfo.title)."
+        let pickerMessage = Self.disc2PickerMessage(for: gameInfo, problem: problem)
         guard let disc1Volume = Self.ejectableVolume(containing: disk1) else {
             // A folder or a disc image: nothing to swap, just ask where disk 2 is.
             guard let url = await selectDisc(message: pickerMessage) else { throw WrappBuildError.userCancelled }
@@ -169,6 +170,17 @@ class WrappBuildInput {
             default:
                 throw WrappBuildError.userCancelled
             }
+        }
+    }
+
+    /// Whether disc 2 comes from `DISK_2_PATH`, with nobody to ask for another.
+    var isDisk2NamedUpFront: Bool { environment["DISK_2_PATH"] != nil }
+
+    static func disc2PickerMessage(for gameInfo: GameInfo, problem: SecondDiscProblem?) -> String {
+        switch problem {
+        case .empty: String(localized: "There's nothing in the one you chose. Select disc 2 of \(gameInfo.title).")
+        case .sameAsFirst: String(localized: "The one you chose is disc 1. Select disc 2 of \(gameInfo.title).")
+        case nil: String(localized: "Select disc 2 of \(gameInfo.title).")
         }
     }
 

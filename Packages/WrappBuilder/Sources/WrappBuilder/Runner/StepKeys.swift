@@ -84,7 +84,7 @@ nonisolated struct StepKeys: Sendable {
                 // build.
                 for name in Self.inputs(of: step) {
                     guard let url = try await context.configuration.inputs.inputIfReady(name) else {
-                        inputs.append(.init("input \(name)", "given when needed"))
+                        inputs.append(.init("input \(name)", Self.unready))
                         continue
                     }
                     inputs.append(.init("input \(name)", try Self.fingerprint(url)))
@@ -111,6 +111,18 @@ nonisolated struct StepKeys: Sendable {
             made.keys[stage.name] = keys
         }
         return made
+    }
+
+    /// The value an input that isn't to hand is keyed by. A layer made from
+    /// one says nothing of what was given, so it's only trusted once what
+    /// follows it has worked (`Layering.forgetUnproven`). Changed with that
+    /// (it was "given when needed"), so layers kept before it, which could
+    /// hold an empty disc 2, are never restored.
+    static let unready = "asked for when needed"
+
+    /// Whether a step's key has an input that wasn't to hand.
+    static func hasUnreadyInput(_ key: LayerKey) -> Bool {
+        key.inputs.contains { $0.name.hasPrefix("input ") && $0.value == unready }
     }
 
     /// The bundle's and modules' files a step names, by full form.

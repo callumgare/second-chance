@@ -133,6 +133,23 @@ nonisolated final class Layering: Sendable {
         }
     }
 
+    /// Step `index` of `stage` failed: remove the layer it started from if
+    /// that holds an input its key couldn't name (a disc 2 asked for when
+    /// needed) and nothing since has shown the input was right, by getting
+    /// as far as another layer. The wrong disc 2 would otherwise be restored
+    /// by every later try, which then never asks for the right one.
+    func forgetUnproven(_ stage: PlannedStage, failedAt index: Int) async {
+        guard let store = configuration.layers, Self.allows(stage, configuration.layerPolicy),
+              let stageKeys = keys.keys[stage.name],
+              let unready = stageKeys.indices.first(where: { StepKeys.hasUnreadyInput(stageKeys[$0]) }), unready < index else { return }
+        let kept = (unready..<index).filter { reason(stage, $0) != nil }
+        guard let only = kept.first, kept.count == 1, store.lookup(stageKeys[only]) != nil else { return }
+        let hash = stageKeys[only].hash
+        let removed = await Blocking.run { store.remove(hash) }
+        let layer = "the layer after \(stage.name) step \(only + 1) (\(hash.prefix(12))…)"
+        logger.notice("[Layer] \(removed ? "Removed" : "Couldn't remove") \(layer): step \(index + 1) failed, and what the layer was given may be why")
+    }
+
     /// Why a layer is worth keeping after step `index`, or nil.
     func reason(_ stage: PlannedStage, _ index: Int) -> String? {
         let step = stage.steps[index]

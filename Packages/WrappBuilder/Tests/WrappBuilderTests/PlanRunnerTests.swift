@@ -236,6 +236,44 @@ struct RunnerLayerTests {
         func inputIfReady(_ name: String) async throws -> URL? { nil }
     }
 
+    /// `READ` reads disc 2; `WORK` fails while `fails` is set.
+    final class DiscSteps: ModuleExecutor {
+        static let handles = ["READ", "WORK"]
+        let failing = Mutex<String?>(nil)
+        func run(_ step: PlannedStep, in context: any StepContext) async throws {
+            if step.instruction == "READ" { _ = try await context.input("disc-2") }
+            if let name = failing.withLock({ $0 }), step.arguments.first == name { throw StepFailure.failed("no \(name)") }
+            let file = WrappLayout(app: context.tree).resources.appendingPathComponent(step.instruction)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: file)
+        }
+    }
+
+    @Test("A layer made from an input nobody could key is forgotten when the next step fails, and kept once one has worked",
+          arguments: [(failing: "install", asked: 2), (failing: "patch", asked: 1)])
+    func unprovenLayerIsForgotten(_ failing: String, asked: Int) async throws {
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("layers-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let inputs = AskingInputs(scratch), executor = DiscSteps()
+        var configuration = RunnerConfiguration(executors: ["fake": executor], inputs: inputs, emitter: PlanRunnerTests.Recorder(),
+                                                fetch: { _, _, _ in throw StepFailure.failed("no downloads") })
+        configuration.layers = LayerStore(root: scratch.appendingPathComponent("store"))
+        configuration.layerPolicy = .all
+        configuration.suggestsLayer = { _ in true }
+        func step(_ instruction: String, _ argument: String) -> PlannedStep {
+            PlannedStep(instruction: instruction, module: "fake", options: [:], arguments: [argument], name: nil, origin: "Wrappfile:1")
+        }
+        let steps = [step("READ", PlannedStep.inputToken("disc-2")), step("WORK", "install"), step("WORK", "patch")]
+        let runner = PlanRunner(plan: BuildPlan(edition: "e", stages: [PlannedStage(name: "only", from: .scratch, modules: ["fake"], steps: steps)]),
+                                configuration: configuration)
+        executor.failing.withLock { $0 = failing }
+        await #expect(throws: StepFailure.self) { try await runner.build(in: scratch.appendingPathComponent("one")) }
+        // The next try, with whatever was wrong put right.
+        executor.failing.withLock { $0 = nil }
+        _ = try await runner.build(in: scratch.appendingPathComponent("two"))
+        #expect(inputs.asked.withLock { $0 }.count == asked)
+    }
+
     @Test("Keying a build asks for no input: one that isn't to hand is keyed as such, and asked for when its step runs")
     func keysAskForNothing() async throws {
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("layers-\(UUID().uuidString)")
@@ -257,7 +295,7 @@ struct RunnerLayerTests {
         let plan = BuildPlan(edition: "e", stages: [PlannedStage(name: "only", from: .scratch, modules: ["fake"], steps: [step])])
         let keys = try await StepKeys.make(for: plan, configuration: configuration, trees: ["only": scratch.appendingPathComponent("t.app")])
         #expect(inputs.asked.withLock { $0 }.isEmpty)
-        #expect(keys.keys["only"]?.first?.inputs.contains(LayerKey.Input("input disc-2", "given when needed")) == true)
+        #expect(keys.keys["only"]?.first?.inputs.contains(LayerKey.Input("input disc-2", StepKeys.unready)) == true)
         _ = try await PlanRunner(plan: plan, configuration: configuration).build(in: scratch.appendingPathComponent("build"))
         #expect(inputs.asked.withLock { $0 } == ["disc-2"])
     }

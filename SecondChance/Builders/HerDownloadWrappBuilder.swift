@@ -374,15 +374,16 @@ final class HerDownloadWrappBuilder: WrappBuildStrategy {
     private func resolveDisc2(of gameInfo: GameInfo, disc1: URL, asked: Bool, input: WrappBuildInput) async throws -> URL? {
         try Task.checkCancellation()
         var disc2: URL?
-        if asked, let chosen = try await input.getDisk2Path(gameInfo: gameInfo, disk1: disc1) {
-            var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: chosen.path, isDirectory: &isDirectory), isDirectory.boolValue,
-               !ISOMounter.isMacDiskImage(chosen) {
-                disc2 = chosen
-            } else {
+        if asked {
+            disc2 = try await input.secondDisc(of: gameInfo, disk1: disc1) { [self] chosen in
+                var isDirectory: ObjCBool = false
+                if FileManager.default.fileExists(atPath: chosen.path, isDirectory: &isDirectory), isDirectory.boolValue,
+                   !ISOMounter.isMacDiskImage(chosen) {
+                    return chosen
+                }
                 let mounted = try await isoMounter.mount(chosen)
                 await bus.publishWrappBuild(.isoMounted(mounted))
-                disc2 = mounted
+                return mounted
             }
         }
         await bus.publishWrappBuild(.disksResolved(disk1: disc1, disk2: disc2))

@@ -204,6 +204,9 @@
     "Advanced" : {
 
     },
+    "Another app is using that file. If it's still downloading or being copied, wait for that to finish. Otherwise quit the app that has it open, then try again." : {
+
+    },
     "Another game is using Steam" : {
 
     },
@@ -827,6 +830,9 @@
     "Second Chance's instructions for building this game have a problem. Updating Second Chance may fix it." : {
 
     },
+    "Select disc 2 of %@." : {
+
+    },
     "Select the game you downloaded from Her Interactive: the .exe file for Windows, or for Mac the .dmg file or the installer app inside it." : {
 
     },
@@ -1124,10 +1130,19 @@
     "The log file could not be saved. Please try again." : {
 
     },
+    "The Nancy Drew games on your Big Fish Games account are the Mac versions, and Second Chance can only install the Windows versions." : {
+
+    },
     "The next game you get from Big Fish Games will ask you to sign in. The games you have already play as before." : {
 
     },
+    "The one you chose is disc 1. Select disc 2 of %@." : {
+
+    },
     "The people who made it now give it away. Second Chance will download it from their website. If their website doesn't have it any more, Second Chance gets the same file from the Internet Archive, a library that keeps copies of old websites. Either way, it checks it's the genuine file first." : {
+
+    },
+    "The Steam account you signed in to doesn't own any of the Nancy Drew games on Steam. If your games are on another account, choose Sign Out of Steam from the Second Chance menu, then try again." : {
 
     },
     "There isn't enough free space on your Mac to install the game. It needs about %@, and %@ is free. Free up some space, then try again." : {
@@ -1139,6 +1154,9 @@
           }
         }
       }
+    },
+    "There's nothing in the one you chose. Select disc 2 of %@." : {
+
     },
     "There's nothing new for it. You can install the game again from the start, by downloading it again." : {
 
@@ -1379,9 +1397,6 @@
 
     },
     "Your Steam account doesn't own %@" : {
-
-    },
-    "Your Steam account doesn't own any of the Nancy Drew games on Steam" : {
 
     },
     "Your Steam account is playing on another computer" : {

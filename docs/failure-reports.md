@@ -148,10 +148,15 @@ where the file is (`internal`, `external`, `network`, `icloud`,
 `icloud-not-local` while only in iCloud, `cloud-storage` for a File
 Provider such as Dropbox, or `unknown`). A basic report then tells a file
 that's still in the cloud from one hdiutil reads but rejects. A file that
-isn't a disc image at all (`notADiscImage`) or is cut short (`incomplete`)
-carries `image_kind` and `image_location` too (`DiscImageError.Found`), so
+isn't a disc image at all (`notADiscImage`), is cut short (`incomplete`) or
+that another app has open (`inUse`) carries `image_kind` and `image_location` too (`DiscImageError.Found`), so
 a program or a Mac disk image chosen as the disc is told from a copy that
 didn't finish.
+
+A Steam account with none of the games (`WrappBuildError.steamNoGamesOwned`)
+carries `steam_apps`, roughly how many apps it has licences for: `0`, `1-9`,
+`10-99` or `100+`. Next to none may mean they hadn't all arrived; a library
+of them means the account just doesn't have the games.
 
 An engine that couldn't be downloaded from any of the URLs its module
 names (`WrappBuildError.engineUnavailable`, which carries an
@@ -232,7 +237,7 @@ Sentry breadcrumbs:
 | --- | --- |
 | `build` | `started:<source>`; each stage reached, once (`detecting-game`, `setting-up`, `copying-installer`, `installing`, `configuring`, `saving`: `WrappBuildState.trailStep`); and how it ended: `completed`, `cancelled`, `cancelled-before-start`, or `failed:` and the error's type and case, as a basic report's `kind` has it (`WrappBuildViewModel.trailOutcome`) |
 | `question` | Each question shown and how it went, as [`last_question`](#the-builds-questions) has it |
-| `disc` | The volume a disc build's chosen disc is on, `chosen:<kind>:<file system>` (the kinds `VolumeKinds` gives, `startup-disk` for the Mac's own: `chosen:external-drive:exfat`); and a disc that read a moment earlier and then couldn't be, `unreadable:mounted` or `unreadable:gone` when its volume was no longer mounted, a drive that dropped out (`DiskWrappBuilder.noteUnreadable`) |
+| `disc` | The volume a disc build's chosen disc is on, `chosen:<kind>:<file system>` (the kinds `VolumeKinds` gives, `startup-disk` for the Mac's own: `chosen:external-drive:exfat`); and a disc that read a moment earlier and then couldn't be, `unreadable:mounted` or `unreadable:gone` when its volume was no longer mounted, a drive that dropped out (`DiskWrappBuilder.noteUnreadable`); what was given as disc 2, `disc-2:ok`, `disc-2:empty` or `disc-2:same-as-disc-1` (`SecondDiscProblem`); and `kept-from-earlier-build` when the discs came from a [layer](wrapp-build.md#the-layer-cache), not read by this build |
 | `report` | Each report sent, `<detail>:<event id>`, so a later one points to it |
 
 A near miss's report then reads as a story:

@@ -226,7 +226,8 @@ public nonisolated final class LayerStore: Sendable {
     }
 
     /// Remove a layer, unless a build is making or using it now.
-    private func remove(_ hash: String) -> Bool {
+    @discardableResult
+    func remove(_ hash: String) -> Bool {
         guard let lock = Self.tryLock(root.appendingPathComponent(".locks/\(hash).lock")) else { return false }
         defer { lock.release() }
         guard (try? FileTree.remove(folder(hash))) != nil else { return false }

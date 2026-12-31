@@ -188,8 +188,14 @@ public nonisolated struct PlanRunner: Sendable {
         for (index, step) in stage.steps.enumerated() where index >= first {
             try Task.checkCancellation()
             try emit(stage.emits(before: index), to: recorder)
-            let skipped = try await run(step, at: StepRef(stage: stage.name, index: index, step: step), in: tree, trees: trees,
+            let skipped: Bool
+            do {
+                skipped = try await run(step, at: StepRef(stage: stage.name, index: index, step: step), in: tree, trees: trees,
                                         emitter: recorder)
+            } catch {
+                if !(error is CancellationError), !Task.isCancelled { await layering?.forgetUnproven(stage, failedAt: index) }
+                throw error
+            }
             if skipped { layering?.taint() }
             log += recorder.take()
             try await layering?.keepIfSuggested(stage, index: index, tree: tree, log: log, executors: Array(configuration.executors.values))

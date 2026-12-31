@@ -166,15 +166,10 @@ final class DiskWrappBuilder: WrappBuildStrategy {
     private func resolveDisk2(gameInfo: GameInfo, disk1: URL, input: WrappBuildInput) async throws -> URL? {
         // Not worth asking for disc 2 of a build that has been cancelled.
         try Task.checkCancellation()
-        var disk2Root: URL?
-        if gameInfo.diskCount > 1, let disk2 = try await input.getDisk2Path(gameInfo: gameInfo, disk1: disk1) {
-            logger.notice("Disk 2: \(disk2.path)")
-            if let mounted = try await mountIfImage(disk2) {
-                await bus.publishWrappBuild(.isoMounted(mounted))
-                disk2Root = mounted
-            } else {
-                disk2Root = disk2
-            }
+        let disk2Root = try await input.secondDisc(of: gameInfo, disk1: disk1) { [self] disk2 in
+            guard let mounted = try await mountIfImage(disk2) else { return disk2 }
+            await bus.publishWrappBuild(.isoMounted(mounted))
+            return mounted
         }
         await bus.publishWrappBuild(.disksResolved(disk1: disk1, disk2: disk2Root))
         return disk2Root
