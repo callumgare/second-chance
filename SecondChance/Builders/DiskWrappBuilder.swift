@@ -81,7 +81,7 @@ final class DiskWrappBuilder: WrappBuildStrategy {
 
         // ── Resolve disk 1 and detect the game ONCE ──────────────────────
         // GameInfo threads through from here.
-        let (disk1Root, disk1Image, gameInfo, installerName) = try await resolveGame(disk1: chosen, input: input)
+        let (disk1Root, disk1Image, gameInfo, detectedEdition, installerName) = try await resolveGame(disk1: chosen, input: input)
 
         // ── Build ──────────────────────────────────────────────────────
         // Each stage in a tree of its own in a working folder the builder
@@ -94,7 +94,7 @@ final class DiskWrappBuilder: WrappBuildStrategy {
         do {
             // Each disc is copied, and the game installed from the copies.
             try await helper.ensureRoomToBuild(from: disk1Root, copies: 2 * max(gameInfo.diskCount, 1))
-            let edition = try await Blocking.run { try ShippedBundles.edition(ofGame: gameInfo.id, source: .disk) }
+            let edition = try await Blocking.run { try ShippedBundles.edition(ofGame: gameInfo.id, source: .disk, detected: detectedEdition) }
             guard let plan = try await Blocking.run({ try ShippedBundles.plan(forGame: gameInfo.id, edition: edition) }),
                   let launch = plan.launch else {
                 throw WrappBuildError.buildRecipeProblem("\(gameInfo.id)'s disc edition names no stage")
@@ -186,7 +186,7 @@ final class DiskWrappBuilder: WrappBuildStrategy {
     /// itself, like a failure in the build.
     private func resolveGame(
         disk1 chosen: URL, input: WrappBuildInput
-    ) async throws -> (disk1Root: URL, disk1Image: URL?, gameInfo: GameInfo, installerName: String?) {
+    ) async throws -> (disk1Root: URL, disk1Image: URL?, gameInfo: GameInfo, edition: String?, installerName: String?) {
         // A link followed: an installed game's folder is one when Steam or
         // Big Fish installed it (`--into`), and listing a folder through a
         // link fails as not a folder.
@@ -211,13 +211,13 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                         ? gameInfoProvider.allGames().first { installed.contains($0.programID) }?.title : nil
                     throw WrappBuildError.installedGameNotInstaller(title: title)
                 }
-                let gameSlug: String
+                let detected: GameDetector.Detected
                 do {
-                    gameSlug = try await gameDetector.detectGame(fromDisk: disk1Root)
+                    detected = try await gameDetector.detectDisc(at: disk1Root)
                 } catch {
                     throw await noteUnreadable(disk1Root, volume: volume, error: error)
                 }
-                let gameInfo = gameInfoProvider.gameInfo(for: gameSlug)
+                let gameInfo = gameInfoProvider.gameInfo(for: detected.slug)
                 logger.notice("Detected game: \(gameInfo.title)")
                 if gameInfo.id == GameInfo.unknownGame.id {
                     // Returns only when another disc is to be chosen.
@@ -258,7 +258,7 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                 // The image itself too, for an emulator whose CD is an image:
                 // the ISO a raw image was converted to, which it can read.
                 let disk1Image = disk1Mounted == nil ? nil : await isoMounter.imageFile(for: disk1)
-                return (disk1Root, disk1Image, gameInfo, installerName)
+                return (disk1Root, disk1Image, gameInfo, detected.edition, installerName)
             }
         } catch {
             await isoMounter.unmountAll()

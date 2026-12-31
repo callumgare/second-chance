@@ -6,10 +6,13 @@
 //  INSTALLER.RUN, carried out by GameInstallerRunner.
 
 import Foundation
+import Logging
 import Synchronization
 import GameCatalog
 import SecondChanceKit
 import WrappBuilder
+
+private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.SecondChance.InstallerExecutor")
 
 /// Carries out `INSTALLER.RUN` in the step's tree (docs/modules.md#executors):
 /// an install from an input, silently with its answer file or under AutoIt,
@@ -55,7 +58,19 @@ nonisolated final class InstallerExecutor: ModuleExecutor, @unchecked Sendable {
         }
         if let answerFile = step.option("answer-file") {
             guard let file = context.file(answerFile) else { throw StepFailure.recipe("\(step.origin): the plan has no file \(answerFile)") }
-            try Self.installAnswerFile(file, into: WrappLayout(app: tree).installers)
+            let installers = WrappLayout(app: tree).installers
+            if let mismatch = Self.mismatch(answerFile: file, installers: installers) {
+                // Another version of the disc (another language, say): the
+                // answers would be refused, or leave it waiting for ever,
+                // so the person goes through its own wizard at once.
+                logger.warning("The answer file is for the installer \(mismatch.answers), but the disc's is \(mismatch.disc): not using it")
+                if await input.isUnattended {
+                    throw WrappBuildError.buildRecipeProblem(
+                        "\(step.origin): \(answerFile) answers the installer \(mismatch.answers), but the disc's is \(mismatch.disc)")
+                }
+            } else {
+                try Self.installAnswerFile(file, into: installers)
+            }
         }
         if everyDiscOnOne {
             try Self.combine(discOne: WrappLayout(app: tree).installers)
@@ -88,6 +103,30 @@ nonisolated final class InstallerExecutor: ModuleExecutor, @unchecked Sendable {
         for item in try files.contentsOfDirectory(atPath: disc.path) where item != ".DS_Store" {
             try files.createSymbolicLink(atPath: combined.appendingPathComponent(item).path, withDestinationPath: "../disk-1/\(item)")
         }
+    }
+
+    /// The product ids of an InstallShield answer file and of the installer
+    /// among `installers`' discs (its `setup.ini`), when both say and they
+    /// differ: InstallShield names each answer's section by the product's
+    /// id, so one made for another version's installer never fits. Older
+    /// installers' `setup.ini` has none, and are left to try.
+    static func mismatch(answerFile: URL, installers: URL) -> (answers: String, disc: String)? {
+        let id = #"\{?([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})\}?"#
+        func first(_ pattern: String, in file: URL) -> String? {
+            guard let text = TextFile.text(of: file), let regex = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines, .caseInsensitive]),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(at: 1), in: text) else { return nil }
+            return text[range].uppercased()
+        }
+        let files = FileManager.default
+        let setupIni = ["disk-combined", "disk-1"].lazy.compactMap { disc -> URL? in
+            let folder = installers.appendingPathComponent(disc)
+            let names = (try? files.contentsOfDirectory(atPath: folder.path)) ?? []
+            return names.first { $0.lowercased() == "setup.ini" }.map(folder.appendingPathComponent)
+        }.first
+        guard let setupIni, let disc = first("^ProductGUID=" + id, in: setupIni),
+              let answers = first("^\\[" + id + "-DlgOrder\\]", in: answerFile), answers != disc else { return nil }
+        return (answers, disc)
     }
 
     /// Put the plan's answer file (`bundle:assets/disc.iss`) where the

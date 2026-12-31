@@ -215,6 +215,32 @@ struct GameDetectorBeforeBundlesTests {
         }
     }
 
+    /// A game's disc editions after its first: its discs in other languages.
+    nonisolated static let otherDiscEditions = TestPaths.manifests.flatMap { manifest in
+        TestPaths.installers.found(manifest, source: .disc).filter { $0.edition != manifest.editions.first { $0.source == .disc }?.id }
+    }
+
+    @Test("A game's disc in another language in the installers store is told as its own edition",
+          .enabled(if: !otherDiscEditions.isEmpty, "no such discs in the installers store"))
+    func otherLanguagesDiscs() async throws {
+        let mounter = ISOMounter()
+        for found in Self.otherDiscEditions {
+            let folder = try await mounter.mount(try #require(found.files.first))
+            let detected = try await GameDetector.shared.detectDisc(at: folder)
+            #expect(detected == .init(slug: GameDetector.slug(of: found.program), edition: found.edition))
+            let edition = try ShippedBundles.edition(ofGame: detected.slug, source: .disk, detected: detected.edition)
+            #expect(edition == found.edition)
+            await mounter.unmountAll()
+        }
+    }
+
+    @Test("A disc its title recognises, or by a sign of no disc edition, is its game's first disc edition")
+    func usualEdition() throws {
+        #expect(try ShippedBundles.edition(ofGame: "blackmoor-manor", source: .disk) == "cd")
+        #expect(try ShippedBundles.edition(ofGame: "blackmoor-manor", source: .disk, detected: "steam") == "cd")
+        #expect(try ShippedBundles.edition(ofGame: "blackmoor-manor", source: .disk, detected: "cd-russian") == "cd-russian")
+    }
+
     @Test("Every Her Interactive Windows download in the installers store gives the slug it gave before",
           .enabled(if: !BeforeBundles.herInstallers.isEmpty, "no Her downloads in the installers store"))
     func sameSlugForEveryHerDownload() async throws {

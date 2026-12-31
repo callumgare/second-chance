@@ -326,6 +326,27 @@ miss when a hash matcher's file is there with another size or md5, or else
 more than half of a title's words are (common words aside), or else only the
 series' name.
 
+**A sign that works in any language** is the name of one of the program's own
+data files. A disc translated by another publisher often has another title,
+volume name and installer, but the data files usually keep their names. An
+InstallShield installer lists every file it installs, uncompressed, in
+`data1.hdr`, so the Nancy Drew games whose discs have one each name a data
+file there that no other game's disc has:
+
+```yaml
+- { file-contains: { file: "data1.hdr", text: "HAL_SliderLckSlvd_ANIM_FIRST.bik" } }
+```
+
+Only Blackmoor Manor's has been checked against a disc in another language.
+The later games' installers aren't InstallShield's, and have no such sign.
+
+**A program can have several disc editions**, one for each installer that
+needs building differently. The edition whose matcher won is the one built
+(`GameDetector.detectDisc`, `ShippedBundles.edition(ofGame:source:detected:in:)`),
+else `cd`. Blackmoor Manor's Russian disc is `cd-russian`, told by the
+`ProductGUID` in its `setup.ini`, which is longer than the `cd` edition's
+sign, so it wins where both match.
+
 ## Installed copies
 
 A disc build installs the program, so a folder holding it already installed

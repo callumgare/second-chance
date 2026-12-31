@@ -346,4 +346,40 @@ struct DetectionTests {
             #expect(recognised(result) == bundle.manifest.id, "\(bundle.manifest.title): \(result)")
         }
     }
+
+    /// A disc whose names are all in another language is told by the game's
+    /// own files, which its installer lists by the names every version has.
+    @Test func aDiscInAnotherLanguageIsToldByItsInstallersFileList() throws {
+        let index = try DetectionIndex.load(bundlesAt: bundlesRoot)
+        let header = Data("ISc(\0\0HAL_ButtonA.HIS\0HAL_SliderLckSlvd_ANIM_FIRST.bik\0LAB_Door.bik\0".utf8)
+        let title = DetectionSource.Signal(.setupIni, "Íýíñè Äðþ. Ïðîêëÿòüå ïîìåñòüÿ Áëýêìóð")
+
+        // A version no edition is for: the game, by its cd edition's sign.
+        let unknown = try disc(["data1.hdr": header, "setup.ini": Data("[Startup]\r\nProductGUID=00000000\r\n".utf8)])
+        let french = index.detect(DetectionSource(signals: [title], location: .folder(unknown)))
+        guard case .recognised(let match) = french else { Issue.record("\(french)"); return }
+        #expect(match.bundleID == "nancy-drew/blackmoor-manor")
+        #expect(match.rule.edition == "cd")
+
+        // The Russian one, by its installer's product id too, which wins.
+        let ini = Data("[Startup]\r\nProductGUID=DE5DF484-7BFC-48AF-AD7B-9EBF4184027D\r\n".utf8)
+        let known = try disc(["data1.hdr": header, "setup.ini": ini])
+        let russian = index.detect(DetectionSource(signals: [title], location: .folder(known)))
+        guard case .recognised(let match) = russian else { Issue.record("\(russian)"); return }
+        #expect(match.bundleID == "nancy-drew/blackmoor-manor")
+        #expect(match.rule.edition == "cd-russian")
+    }
+
+    @Test func noTwoBundlesShareAFileContainsSign() throws {
+        let loader = try ProgramBundleLoader(root: bundlesRoot, modules: nil)
+        var owners: [String: String] = [:]
+        for manifest in try loader.loadAll().get().map(\.manifest) {
+            for matcher in manifest.editions.flatMap({ $0.detect?.matchers ?? [] }) {
+                guard case .fileContains(_, let text) = matcher else { continue }
+                #expect(owners[text] == nil || owners[text] == manifest.id, "\(text): \(manifest.id) and \(owners[text] ?? "")")
+                owners[text] = manifest.id
+            }
+        }
+        #expect(!owners.isEmpty)
+    }
 }

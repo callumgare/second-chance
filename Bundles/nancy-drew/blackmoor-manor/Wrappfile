@@ -41,6 +41,15 @@ INSTALLER.RUN --from=${input.disc-1} --into=${const.install-dir} --creates=${con
 DO patch
 DO post-install-setup
 
+# The Russian CD (Novy Disk, 2006), in its own installer. Not Her's patch:
+# this game is newer than it, and the patch's English files would replace
+# its Russian ones
+FROM prefix AS disc-russian
+USE installer
+WINE.KEEP-DISCS ${input.disc-1} --into=C:/nancy-drew-installer
+INSTALLER.RUN --from=${input.disc-1} --into=${const.install-dir} --creates=${const.program} --answer-file=assets/disc-russian.iss
+DO post-install-setup
+
 # Her Interactive's download: a Windows installer, or a Mac app whose
 # Windows game is taken out
 FROM prefix AS her-download

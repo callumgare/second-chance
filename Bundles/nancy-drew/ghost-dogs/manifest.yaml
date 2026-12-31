@@ -20,6 +20,9 @@ volumes:
 editions:
   - id: "cd"
     source: "disc"
+    detect:
+      matchers: # one of the game's own files in its installer's list: the same in every language
+        - { file-contains: { file: "data1.hdr", text: "WEL_em_in_goldroom_ANIM.bik" } }
     build:
       target: "disc"
       inputs:

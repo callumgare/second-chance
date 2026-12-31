@@ -77,10 +77,10 @@ nonisolated enum ShippedBundles {
     }
 
     /// The edition of `slug`'s bundle a build from `source` makes: the one
-    /// edition for that source (decision 20 of the builders plan takes it
-    /// from detection's rule where a bundle has more than one), else the
-    /// name Second Chance has always given it.
-    static func edition(ofGame slug: String, source: WrappSource, in bundle: Bundle = .main) throws -> String {
+    /// edition for that source, or, where a bundle has more than one (a
+    /// disc in another language), the one whose matcher recognised it
+    /// (`detected`), else the name Second Chance has always given it.
+    static func edition(ofGame slug: String, source: WrappSource, detected: String? = nil, in bundle: Bundle = .main) throws -> String {
         guard let resources = bundle.resourceURL else { throw WrappBuildError.buildRecipeProblem("no resources") }
         let kind: Manifest.Source = switch source {
         case .disk: .disc
@@ -95,6 +95,7 @@ nonisolated enum ShippedBundles {
             return WrappBuildHelper.edition(of: source)
         }
         let editions = manifest.editions.filter { $0.source == kind }
+        if let detected, editions.contains(where: { $0.id == detected }) { return detected }
         return editions.count == 1 ? editions[0].id : WrappBuildHelper.edition(of: source)
     }
 

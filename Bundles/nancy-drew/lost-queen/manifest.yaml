@@ -18,6 +18,9 @@ volumes:
 editions:
   - id: "cd"
     source: "disc"
+    detect:
+      matchers: # one of the game's own files in its installer's list: the same in every language
+        - { file-contains: { file: "data1.hdr", text: "TEM_SecondFloorB_CollapseFidA_B_ANIM.bik" } }
     build:
       target: "disc"
       inputs:

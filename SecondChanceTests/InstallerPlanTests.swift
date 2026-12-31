@@ -89,3 +89,35 @@ struct InstallerPlanTests {
         #expect(!lent.arguments.contains { $0.hasPrefix("/tmp") })
     }
 }
+
+@Suite("Answer files and the disc's installer")
+struct AnswerFileMatchTests {
+    private static let english = "9E38979C-FA65-476D-80C7-72F4EADE726C"
+    private static let russian = "DE5DF484-7BFC-48AF-AD7B-9EBF4184027D"
+
+    /// A build's installers folder with a disc whose `setup.ini` has `lines`.
+    private func installers(_ lines: String) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("answers-\(UUID().uuidString)")
+        let disc = folder.appendingPathComponent("disk-1")
+        try FileManager.default.createDirectory(at: disc, withIntermediateDirectories: true)
+        try Data("[Startup]\r\n\(lines)\r\n[Languages]\r\n".utf8).write(to: disc.appendingPathComponent("Setup.ini"))
+        return folder
+    }
+
+    @Test("An answer file fits only the installer whose product it names, and is tried when the disc doesn't say")
+    func fits() throws {
+        let answers = TestPaths.repoRoot.appendingPathComponent("Bundles/nancy-drew/blackmoor-manor/assets/disc.iss")
+        let same = try installers("AppName=Game\r\nProductGUID=\(Self.english.lowercased())")
+        let other = try installers("AppName=Game\r\nProductGUID=\(Self.russian)")
+        let old = try installers("AppName=Game")
+        defer { for folder in [same, other, old] { try? FileManager.default.removeItem(at: folder) } }
+        #expect(InstallerExecutor.mismatch(answerFile: answers, installers: same) == nil)
+        #expect(InstallerExecutor.mismatch(answerFile: answers, installers: old) == nil)
+        let mismatch = try #require(InstallerExecutor.mismatch(answerFile: answers, installers: other))
+        #expect(mismatch.answers == Self.english)
+        #expect(mismatch.disc == Self.russian)
+        // Its own answer file fits it.
+        let russian = TestPaths.repoRoot.appendingPathComponent("Bundles/nancy-drew/blackmoor-manor/assets/disc-russian.iss")
+        #expect(InstallerExecutor.mismatch(answerFile: russian, installers: other) == nil)
+    }
+}

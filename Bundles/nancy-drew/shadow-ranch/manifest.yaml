@@ -15,6 +15,9 @@ volumes:
 editions:
   - id: "cd"
     source: "disc"
+    detect:
+      matchers: # one of the game's own files in its installer's list: the same in every language
+        - { file-contains: { file: "data1.hdr", text: "GHO_JailKeyFallFloor_ANIM_FIRST.bik" } }
     build:
       target: "disc"
       inputs:

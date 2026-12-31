@@ -80,8 +80,24 @@ class GameDetector {
     }
     private(set) var lastUnrecognised: Unrecognised?
 
+    /// What a disc or download turned out to be.
+    nonisolated struct Detected: Equatable, Sendable {
+        /// The game's slug, or `unknownGame`'s.
+        let slug: String
+        /// The edition whose own matcher recognised it (`cd-russian`); nil
+        /// when the bundle's title, an alias or a code did, which says
+        /// nothing about the edition.
+        var edition: String?
+    }
+
     /// Detect game from disk path
     func detectGame(fromDisk diskPath: URL) async throws -> String {
+        try await detectDisc(at: diskPath).slug
+    }
+
+    /// The game on a disc, and which of its disc editions, when a matcher
+    /// of the edition's own says (`ShippedBundles.edition`).
+    func detectDisc(at diskPath: URL) async throws -> Detected {
         // Note: Progress should already be reported by caller before this method
         let source = try await discSource(diskPath)
         return await detect(source, from: diskPath.lastPathComponent, sourceKind: .disk)
@@ -177,7 +193,7 @@ class GameDetector {
         }
 
         let source = DetectionSource(signals: signals, location: .file(installerPath))
-        return await detect(source, from: installerPath.lastPathComponent, sourceKind: .herDownload)
+        return await detect(source, from: installerPath.lastPathComponent, sourceKind: .herDownload).slug
     }
 
     /// Detect the game from a Her Interactive Mac download, by the names its
@@ -188,12 +204,12 @@ class GameDetector {
             .compactMap { $0 }
             .map { .init(.cider, $0) })
         // No files to read, so quick enough to do here.
-        return conclude(index.detect(source), source: source, from: package.volumeName, sourceKind: .herDownload)
+        return conclude(index.detect(source), source: source, from: package.volumeName, sourceKind: .herDownload).slug
     }
 
     /// The game `source` is, reading any files the matchers name off the
     /// main thread.
-    private func detect(_ source: DetectionSource, from name: String, sourceKind: WrappSource) async -> String {
+    private func detect(_ source: DetectionSource, from name: String, sourceKind: WrappSource) async -> Detected {
         let result = await Blocking.run { self.index.detect(source) }
         return conclude(result, source: source, from: name, sourceKind: sourceKind)
     }
@@ -202,22 +218,23 @@ class GameDetector {
     /// is asked about as they are about a game nothing recognised. A near
     /// miss or a tie is reported, as the reporting setting allows.
     private func conclude(_ result: DetectionIndex.Result, source: DetectionSource, from name: String,
-                          sourceKind: WrappSource) -> String {
+                          sourceKind: WrappSource) -> Detected {
         logger.notice("Fingerprint: '\(source.fingerprint)'")
         let signals = source.signals.map { "\($0.kind.rawValue): \($0.text)" }
         switch result {
         case .recognised(let match):
             let slug = Self.slug(of: match.bundleID)
-            logger.notice("Detected: \(slug) (\(match.rule.matcher.description))")
+            let edition = match.rule.edition.map { ", its \($0) edition" } ?? ""
+            logger.notice("Detected: \(slug)\(edition) (\(match.rule.matcher.description))")
             lastUnrecognised = nil
-            return slug
+            return Detected(slug: slug, edition: match.rule.edition)
         case .ambiguous(let tied):
             logger.critical("Detection failed for '\(name)': it matches \(tied.map { "\($0.bundleID) (\($0.rule.matcher.description))" }.joined(separator: " and ")) equally")
             Self.report(.ambiguous(tied), source: source, sourceKind: sourceKind)
             lastUnrecognised = Unrecognised(
                 signals: signals, nearMiss: "tied: " + tied.map(\.bundleID).joined(separator: ", "),
                 tags: ["tied": tied.map(\.bundleID).joined(separator: ",")])
-            return GameInfo.unknownGame.id
+            return Detected(slug: GameInfo.unknownGame.id)
         case .unrecognised(let nearMiss):
             logger.critical("Detection failed for '\(name)' fingerprint='\(source.fingerprint)'")
             var unrecognised = Unrecognised(signals: signals, nearMiss: nil, tags: [:])
@@ -231,7 +248,7 @@ class GameDetector {
                 if let series = nearMiss.series { unrecognised.tags["near_series"] = series }
             }
             lastUnrecognised = unrecognised
-            return GameInfo.unknownGame.id
+            return Detected(slug: GameInfo.unknownGame.id)
         }
     }
 

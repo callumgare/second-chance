@@ -15,8 +15,20 @@ volumes:
 editions:
   - id: "cd"
     source: "disc"
+    detect:
+      matchers: # one of the game's own files in its installer's list: the same in every language
+        - { file-contains: { file: "data1.hdr", text: "HAL_SliderLckSlvd_ANIM_FIRST.bik" } }
     build:
       target: "disc"
+      inputs:
+        disc-1: { type: "disc" }
+  - id: "cd-russian"
+    source: "disc"
+    detect:
+      matchers: # its installer's product id, in setup.ini
+        - { file-contains: { file: "setup.ini", text: "ProductGUID=DE5DF484-7BFC-48AF-AD7B-9EBF4184027D" } }
+    build:
+      target: "disc-russian"
       inputs:
         disc-1: { type: "disc" }
   - id: "her-windows"
@@ -57,6 +69,9 @@ tests:
     - disc: "cd/disc-1"
       installer: "Setup.exe"
       files: ["CDSound/", "CDVideo/", "CURAuto.exe", "DataFiles/", "Game/", "Nancy.cid", "Redist/", "Setup.exe", "Setup.ini", "autorun.inf", "data1.cab", "data1.hdr", "data2.cab"]
+    - disc: "cd-russian/disc-1"
+      installer: "setup.exe"
+      files: ["AUTORUN.INF", "Autorun.exe", "Autorun.ico", "Autorun.wav", "DIRECTX/", "Drivers/", "Readme.txt", "Squall.dll", "autorun.pak", "data1.cab", "data1.hdr", "data2.cab", "engine32.cab", "layout.bin", "setup.exe", "setup.ibt", "setup.ini", "setup.inx"]
 
 notes:
   engine-family: "her-interactive"
