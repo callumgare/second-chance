@@ -141,6 +141,9 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
     /// The disc stopped being readable partway: scratched, or its drive
     /// disconnected.
     case discUnreadable(DiscReadError)
+    /// Second Chance's own files have gone from where it was opened: it was
+    /// moved or deleted while open (`AppFiles`). Opening it again fixes it.
+    case secondChanceMoved
     /// The Mac ran out of space, or would have: `needed` and `available`
     /// in bytes when the build checked beforehand (`FreeSpace`).
     case notEnoughSpace(needed: Int64?, available: Int64?)
@@ -328,6 +331,8 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
                 Big Fish's Game Manager installed the game, but couldn't unlock it to play on this Mac. \
                 Check that this Mac is connected to the internet, then try again.
                 """)
+        case .secondChanceMoved:
+            return String(localized: "Second Chance was moved while it was open, so it can't find parts of itself. Quit it, open it again, then add the game.")
         case .installerNotFound:
             return String(localized: "Couldn't find the game's installer. Check that it's the first disc of a Nancy Drew game, or the file you downloaded from Her Interactive.")
         case .installedGameNotInstaller(let title?):

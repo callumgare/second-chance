@@ -43,6 +43,12 @@ enum AppMover {
             return
         }
         logger.notice("Moved to \(moved.path); reopening from there")
+        reopen(from: moved, ifItFails: String(localized: "It's now in your Applications folder. Quit it and open it from there."))
+    }
+
+    /// Open the copy of Second Chance at `moved`, then quit this one; when
+    /// it won't open, an alert says so, with `advice`.
+    static func reopen(from moved: URL, ifItFails advice: String) {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
         NSWorkspace.shared.openApplication(at: moved, configuration: configuration) { _, error in
@@ -51,7 +57,7 @@ enum AppMover {
                     logger.error("Couldn't reopen from \(moved.path): \(ErrorChain.describe(error))")
                     let alert = NSAlert()
                     alert.messageText = String(localized: "Second Chance couldn't reopen itself")
-                    alert.informativeText = String(localized: "It's now in your Applications folder. Quit it and open it from there.")
+                    alert.informativeText = advice
                     alert.runModal()
                     return
                 }

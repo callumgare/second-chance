@@ -43,6 +43,9 @@ class WrappBuildViewModel {
     /// The game holding Steam, when a Steam build failed because of it: the
     /// error screen offers to try again, and to quit it as a fallback.
     var steamInUseHolder: SteamLockHolder?
+    /// Where Second Chance is now, when it was moved while open and the
+    /// build failed for that: the error screen offers to reopen it.
+    var movedTo: URL?
     /// Quitting `steamInUseHolder` for the person is under way.
     var isQuittingSteamHolder = false
     /// It was asked to quit, and didn't.
@@ -311,7 +314,7 @@ class WrappBuildViewModel {
                 // The report's pictures are of the step that failed, not
                 // the error screen about to replace it.
                 _ = await screenshotsBeforeError()
-                if !isCancelling { handleBuildFailure(error) }
+                if !isCancelling { handleBuildFailure(AppFiles.explaining(error)) }
             case .completed(let wrappPath):
                 instructions = nil
                 steamSignInNotice = nil
@@ -606,12 +609,15 @@ class WrappBuildViewModel {
         loadMonitor.start()
         defer { loadMonitor.stop() }
         do {
+            // Before anything asks the person for anything.
+            if AppFiles.haveGone(from: Bundle.main.resourceURL) { throw WrappBuildError.secondChanceMoved }
             try await input.ensureRosetta(bus: bus)
             builtWrappURL = try await builder.build(input: input)
             currentState = .completed
             FailureReporter.addToTrail("build", "completed")
             recordBuild(outcome: SuccessReport.ok)
-        } catch {
+        } catch let thrown {
+            let error = AppFiles.explaining(thrown)
             lastBuildError = error
             failedOnChosenInstaller = chosenInstaller != nil && WrappBuildError(error).isAboutChosenInstaller
             // Before its report, which then carries it.
@@ -684,12 +690,20 @@ class WrappBuildViewModel {
             steamInUseHolder = holder
         }
         steamRetrySignsOut = buildError == .steamStoppedResponding
+        movedTo = buildError == .secondChanceMoved ? AppFiles.newHome() : nil
         if buildError == WrappBuildError.userCancelledBeforeStart {
             currentState = .idle
         } else {
             // Plain words only: what went wrong in detail is in the log.
             currentState = .error(WrappBuildError(error).playerMessage)
         }
+    }
+
+    /// Open Second Chance again from where it was moved to, and quit this
+    /// copy, whose files have gone.
+    func reopenMovedApp() {
+        guard let movedTo else { return }
+        AppMover.reopen(from: movedTo, ifItFails: String(localized: "Quit it, then open it again."))
     }
 
     /// Reset to initial state
@@ -707,6 +721,7 @@ class WrappBuildViewModel {
         failureReport.clear()
         FailureReporter.setGame(nil)
         steamInUseHolder = nil
+        movedTo = nil
         isQuittingSteamHolder = false
         steamHolderDidNotQuit = false
         steamRetrySignsOut = false

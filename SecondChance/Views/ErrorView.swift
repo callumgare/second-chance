@@ -45,7 +45,13 @@ struct ErrorView: View {
                     Button("Start Over") {
                         viewModel.reset()
                     }
-                    if let source = viewModel.selectedWrappSource {
+                    if viewModel.movedTo != nil {
+                        // Trying again would fail the same way.
+                        Button("Reopen Second Chance") {
+                            viewModel.reopenMovedApp()
+                        }
+                        .keyboardShortcut(.defaultAction)
+                    } else if let source = viewModel.selectedWrappSource {
                         // The same source again, with the same disc or
                         // download if it's still there, or asking for
                         // another when that was what failed.

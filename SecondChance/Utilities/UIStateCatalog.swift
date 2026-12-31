@@ -97,6 +97,11 @@ enum UIStateCatalog {
                 $0.selectedWrappSource = .disk
                 $0.currentState = .error(WrappBuildError.discUnreadable(.init(path: "/Volumes/GAME", code: EIO, gone: true)).playerMessage)
             },
+            window("error-moved-while-open") {
+                $0.selectedWrappSource = .disk
+                $0.movedTo = URL(fileURLWithPath: "/Applications/Second Chance.app")
+                $0.currentState = .error(WrappBuildError.secondChanceMoved.playerMessage)
+            },
             // The first failure anywhere: its report asks how detailed to send it.
             window("error-first-failure") {
                 $0.selectedWrappSource = .disk

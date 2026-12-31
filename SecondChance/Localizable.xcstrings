@@ -712,6 +712,9 @@
     "Quit It Without Saving" : {
 
     },
+    "Quit it, then open it again." : {
+
+    },
     "Quit Second Chance, drag it from %@ into your Applications folder, then open it from there.\n\n%@" : {
       "localizations" : {
         "en" : {
@@ -729,6 +732,9 @@
 
     },
     "Reading the copy of the game disc" : {
+
+    },
+    "Reopen Second Chance" : {
 
     },
     "Replace" : {
@@ -825,6 +831,9 @@
 
     },
     "Second Chance wants to install Rosetta, which the games need." : {
+
+    },
+    "Second Chance was moved while it was open, so it can't find parts of itself. Quit it, open it again, then add the game." : {
 
     },
     "Second Chance's instructions for building this game have a problem. Updating Second Chance may fix it." : {

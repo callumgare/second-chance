@@ -78,3 +78,52 @@ struct AppMoverTests {
         #expect(AppTranslocation.isTranslocated(URL(fileURLWithPath: "/nonexistent")) == false)
     }
 }
+
+@Suite("Second Chance moved while open")
+struct AppFilesTests {
+    private func makeCopy(in folder: URL) throws -> URL {
+        let app = folder.appendingPathComponent("Second Chance.app")
+        for file in AppFiles.needed {
+            let path = app.appendingPathComponent("Contents/Resources").appendingPathComponent(file)
+            try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data().write(to: path)
+        }
+        return app
+    }
+
+    @Test("Its files are there in the running app, and gone once it's moved; one missing isn't a move")
+    func gone() throws {
+        #expect(!AppFiles.haveGone(from: Bundle.main.resourceURL))
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("app-files-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let resources = try makeCopy(in: work).appendingPathComponent("Contents/Resources")
+        #expect(!AppFiles.haveGone(from: resources))
+        try FileManager.default.removeItem(at: resources.appendingPathComponent("Modules"))
+        #expect(!AppFiles.haveGone(from: resources))
+        try FileManager.default.moveItem(at: work.appendingPathComponent("Second Chance.app"), to: work.appendingPathComponent("Moved.app"))
+        #expect(AppFiles.haveGone(from: resources))
+    }
+
+    @Test("A build that failed because it was moved says so; any other failure, and cancelling, stay as they were")
+    func explains() {
+        let nowhere = URL(fileURLWithPath: "/nowhere/Second Chance.app/Contents/Resources")
+        let missing = CocoaError(.fileReadNoSuchFile)
+        #expect(AppFiles.explaining(missing, resources: nowhere) as? WrappBuildError == .secondChanceMoved)
+        #expect(AppFiles.explaining(missing) is CocoaError)
+        #expect(AppFiles.explaining(CancellationError(), resources: nowhere) is CancellationError)
+        #expect(AppFiles.explaining(WrappBuildError.userCancelled, resources: nowhere) as? WrappBuildError == .userCancelled)
+    }
+
+    @Test("It's reopened from Applications sooner than elsewhere, never from the Trash or where it no longer is")
+    func newHome() throws {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("app-files-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let trashed = try makeCopy(in: work.appendingPathComponent(".Trash"))
+        let elsewhere = try makeCopy(in: work.appendingPathComponent("Desktop"))
+        let applications = try makeCopy(in: work.appendingPathComponent("Applications"))
+        let old = work.appendingPathComponent("Downloads/Second Chance.app")
+        #expect(AppFiles.newHome(among: [old, trashed, elsewhere, applications]) == applications)
+        #expect(AppFiles.newHome(among: [old, trashed, elsewhere]) == elsewhere)
+        #expect(AppFiles.newHome(among: [old, trashed]) == nil)
+    }
+}

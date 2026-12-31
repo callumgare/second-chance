@@ -1134,6 +1134,13 @@ neither, the build would fail as a `buildRecipeProblem`
 file macOS won't let be read, as `engineFileBlocked`, which says an antivirus app
 is the likely cause ([failure-reports.md](failure-reports.md#levels)).
 
+Second Chance moved or deleted while it's open can't find its own files any
+more: macOS goes on running it, but its bundle's path is gone. A build checks
+for that before it starts and again when it fails (`AppFiles`), and fails as
+`secondChanceMoved`, whatever the error was (cancelling aside). The error
+screen's button then reopens the app from where it is now
+(`AppFiles.newHome`), rather than trying again, which would fail the same way.
+
 A disc that stops being readable while it's copied fails as
 `discUnreadable`, which carries a `DiscReadError` (the wine module's
 `DiscCopy` throws it, and `DiskWrappBuilder.noteUnreadable` makes one for a

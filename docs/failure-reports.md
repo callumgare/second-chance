@@ -188,7 +188,9 @@ the system extensions running, which a detailed report carries.
 A disc that stopped being readable (`WrappBuildError.discUnreadable`) has
 `disc_state`, `gone` when its volume was no longer mounted (a drive that
 disconnected) or `mounted` when it was still there (a scratched disc, as a
-rule), and `errno`, what reading it gave.
+rule), and `errno`, what reading it gave. Second Chance moved or deleted while
+open is a kind of its own, `secondChanceMoved`, rather than whichever of its
+files was missed first.
 
 Every event says how detailed it is in the `report_detail` tag (`basic` or
 `detailed`), so `report_detail:detailed` in Sentry's search finds the ones
