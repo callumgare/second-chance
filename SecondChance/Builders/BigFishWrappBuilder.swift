@@ -40,6 +40,11 @@ nonisolated struct BigFishGameChoice: Equatable {
         }
     }
 
+    /// Whether any of `owned` is the Mac version of one of the games.
+    static func hasMacVersions(_ owned: [BigFishOwnedGame], provider: GameInfoProvider) -> Bool {
+        owned.compactMap(\.parsedSKU).contains { $0.platform == BigFishSKU.mac && provider.game(forBigFish: $0) != nil }
+    }
+
     /// The editions in `owned` that are Nancy Drew games the catalog knows,
     /// in the order the games came out, English first within a game.
     static func choices(from owned: [BigFishOwnedGame], provider: GameInfoProvider) -> [BigFishGameChoice] {
@@ -833,7 +838,8 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
     private func pickGame(_ manager: BigFishGameManaging, preselected: GameInfo?,
                           input: WrappBuildInput) async throws -> BigFishGameChoice {
         await bus.publishWrappBuild(.progress(.installingGame(substep: String(localized: "Checking which games your Big Fish Games account has"))))
-        let choices = BigFishGameChoice.choices(from: try await manager.ownedGames(), provider: gameInfoProvider)
+        let owned = try await manager.ownedGames()
+        let choices = BigFishGameChoice.choices(from: owned, provider: gameInfoProvider)
         var games: [GameInfo] = []
         for choice in choices where !games.contains(where: { $0.id == choice.game.id }) { games.append(choice.game) }
         logger.notice("The Big Fish account owns \(choices.count) edition(s) of the games: \(choices.map { "\($0.game.id) (\($0.sku))" }.joined(separator: ", "))")
@@ -846,7 +852,10 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
             }
             return choice
         }
-        guard !choices.isEmpty else { throw WrappBuildError.bigFishNoGamesOwned }
+        guard !choices.isEmpty else {
+            throw BigFishGameChoice.hasMacVersions(owned, provider: gameInfoProvider)
+                ? WrappBuildError.bigFishOnlyMacVersions : WrappBuildError.bigFishNoGamesOwned
+        }
         return try await input.chooseBigFishGame(from: choices)
     }
 

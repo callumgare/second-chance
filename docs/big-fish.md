@@ -23,7 +23,11 @@ Chance's own window shows what it is doing.
   (`L1`); `L2` is German and `L4` French. The catalog keeps each game's product
   number (`GameInfo.bigFishProduct`, from its bundle's `big-fish` edition), so
   any language's edition maps to it (`BigFishSKU`,
-  `GameInfoProvider.game(forBigFish:)`).
+  `GameInfoProvider.game(forBigFish:)`). `T2` is the Mac version. Big Fish
+  sold some of the games for the Mac once, and their owners' accounts still
+  list them (`F6180T2L1`), but its shop has had none, for sale or as a trial,
+  since at least January 2027, and the Game Manager here is the Windows one. An
+  account with only those gets `bigFishOnlyMacVersions`.
 - The Game Manager downloads a game's installer (Big Fish's own NSIS wrapping
   tool) and a split 7z archive into `C:\BigFishCache\GameManager\GameDB\<SKU>`,
   and installs it into `C:\Program Files (x86)\Nancy Drew - <Title>`. The folder

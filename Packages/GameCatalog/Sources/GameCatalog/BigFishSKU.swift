@@ -17,6 +17,9 @@ public nonisolated struct BigFishSKU: Hashable, Codable, Sendable, CustomStringC
 
     /// Windows: the only platform a Nancy Drew game comes on there that runs here.
     public static let windows = 1
+    /// Mac: Big Fish sold some of the Nancy Drew games for it once, and
+    /// their owners' accounts still list them.
+    public static let mac = 2
     /// The English edition's language number.
     public static let english = 1
 

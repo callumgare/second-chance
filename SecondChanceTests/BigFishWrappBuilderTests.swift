@@ -320,6 +320,15 @@ struct BigFishWrappBuilderTests {
         #expect(run.events.contains { if case .failed = $0 { return true }; return false })
     }
 
+    @Test("An account with only the Mac versions of the games is told that, not that it has none")
+    func ownsOnlyMacVersions() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let input = BigFishPickingInput(pick: Self.whiteWolf, environment: appEnvironment)
+        let run = try await build(input: input) { $0.owned = [BigFishOwnedGame(sku: "F6180T2L1", title: ""), BigFishOwnedGame(sku: "F999999T2L1", title: "")] }
+        #expect(throws: WrappBuildError.bigFishOnlyMacVersions) { try run.result.get() }
+        #expect(input.offered == nil)
+    }
+
     @Test("An account that owns none of the games fails without asking which to build")
     func ownsNone() async throws {
         defer { try? FileManager.default.removeItem(at: base) }
