@@ -45,6 +45,7 @@ public nonisolated enum DiscCopy {
                 withExtendedLifetime(state) {}
                 if state.isCancelled { throw CancellationError() }
                 guard result == 0 else {
+                    if let unreadable = DiscReadError.reading(source.path) { throw unreadable }
                     throw CocoaError(.fileWriteUnknown, userInfo: [
                         NSFilePathErrorKey: destination.path,
                         NSUnderlyingErrorKey: POSIXError(POSIXErrorCode(rawValue: copyErrno) ?? .EIO),
@@ -73,7 +74,8 @@ public nonisolated enum DiscCopy {
     /// time. copyfile goes on past a file it can't read, leaving it out and
     /// still succeeding, and a disc image's read now and then fails: Sea of
     /// Darkness's installer then stopped at the missing file (error 2) as
-    /// though the disc were broken. A file that fails again fails the copy.
+    /// though the disc were broken. A file that fails again fails the copy,
+    /// as a `DiscReadError` when it's the disc that can't be read.
     /// The `._` files a hybrid Mac and PC disc's associated files show as
     /// when its ISO 9660 side is mounted by hand (`ISOMounter`), which the
     /// copy leaves out, are let go too.
@@ -99,6 +101,7 @@ public nonisolated enum DiscCopy {
                 let sides = "From: \(describe(failure.source)); its folder: \(describe((failure.source as NSString).deletingLastPathComponent)). "
                     + "To: \(describe(failure.destination)); its folder: \(describe((failure.destination as NSString).deletingLastPathComponent))"
                 logger.error("Copying \(failure.source) failed again (\(String(cString: strerror(lastErrno)))). \(sides)")
+                if let unreadable = DiscReadError.reading(failure.source) { throw unreadable }
                 throw CocoaError(.fileReadUnknown, userInfo: [
                     NSFilePathErrorKey: failure.source,
                     NSUnderlyingErrorKey: POSIXError(POSIXErrorCode(rawValue: lastErrno) ?? .EIO),

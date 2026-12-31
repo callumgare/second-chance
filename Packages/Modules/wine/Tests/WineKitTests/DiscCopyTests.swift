@@ -34,6 +34,49 @@ struct DiscCopyTests {
         #expect(!files.fileExists(atPath: copy.path))
     }
 
+    @Test("A file the Mac won't let be read fails the copy, but isn't the disc's fault; a read error is")
+    func refusedFileIsNotTheDiscs() async throws {
+        let files = FileManager.default
+        let work = files.temporaryDirectory.appendingPathComponent("DiscCopyTests-\(UUID().uuidString)")
+        let disc = work.appendingPathComponent("disc")
+        let cabinet = disc.appendingPathComponent("game.cab")
+        try files.createDirectory(at: disc, withIntermediateDirectories: true)
+        try Data("data".utf8).write(to: cabinet)
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: cabinet.path)
+        defer { try? files.removeItem(at: work) }
+
+        let error = await #expect(throws: (any Error).self) {
+            try await DiscCopy.copy(from: disc, to: work.appendingPathComponent("disk-1"), total: nil) { _ in }
+        }
+        #expect(error is CocoaError)
+        #expect(DiscReadError.isRefusal(EACCES) && DiscReadError.isRefusal(EPERM))
+        #expect(!DiscReadError.isRefusal(EIO) && !DiscReadError.isRefusal(ENXIO))
+    }
+
+    @Test("A disc that has gone says so, and one that reads isn't blamed for a copy that couldn't be written")
+    func goneOrWriting() async throws {
+        let files = FileManager.default
+        let work = files.temporaryDirectory.appendingPathComponent("DiscCopyTests-\(UUID().uuidString)")
+        let disc = work.appendingPathComponent("disc")
+        try files.createDirectory(at: disc, withIntermediateDirectories: true)
+        try Data("data".utf8).write(to: disc.appendingPathComponent("game.cab"))
+        defer { try? files.removeItem(at: work) }
+
+        let gone = work.appendingPathComponent("ejected")
+        let error = await #expect(throws: DiscReadError.self) {
+            try await DiscCopy.copy(from: gone, to: work.appendingPathComponent("disk-1"), total: nil) { _ in }
+        }
+        #expect(error?.gone == true)
+
+        #expect(DiscReadError.reading(disc.path) == nil)
+        #expect(DiscReadError.reading(disc.appendingPathComponent("game.cab").path) == nil)
+        // Nowhere to copy to: the disc is fine.
+        let copying = await #expect(throws: (any Error).self) {
+            try await DiscCopy.copy(from: disc, to: work.appendingPathComponent("no/such/disk-1"), total: nil) { _ in }
+        }
+        #expect(copying is CocoaError)
+    }
+
     @Test("A hybrid disc's unreadable ._ associated file is left out of the copy, and nothing else is")
     func associatedFiles() {
         #expect(DiscCopy.isUnreadableAssociatedFile("/Volumes/disc/._Acrobat Installer.exe", errno: EINVAL))

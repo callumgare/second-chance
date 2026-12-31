@@ -1396,6 +1396,9 @@
     "Your Mac ran out of space while installing the game. Free up some space, then try again." : {
 
     },
+    "Your Mac stopped being able to read the disc. Clean it, check the drive's cable, then try again." : {
+
+    },
     "Your Steam account doesn't own %@" : {
 
     },

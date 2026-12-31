@@ -10,6 +10,7 @@ import SecondChanceKit
 import SecondChanceReporting
 import SwiftUI
 import GameCatalog
+import WineExecutor
 
 @MainActor
 enum UIStateCatalog {
@@ -91,6 +92,10 @@ enum UIStateCatalog {
             window("error-steam-sign-in-timed-out") {
                 $0.selectedWrappSource = .steam
                 $0.currentState = .error(WrappBuildError.steamSignInTimedOut.playerMessage)
+            },
+            window("error-disc-unreadable") {
+                $0.selectedWrappSource = .disk
+                $0.currentState = .error(WrappBuildError.discUnreadable(.init(path: "/Volumes/GAME", code: EIO, gone: true)).playerMessage)
             },
             // The first failure anywhere: its report asks how detailed to send it.
             window("error-first-failure") {

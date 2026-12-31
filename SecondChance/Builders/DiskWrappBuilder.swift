@@ -19,6 +19,7 @@ import GameCatalog
 import SecondChanceKit
 import SecondChanceReporting
 import Synchronization
+import WineExecutor
 import WrappBuilder
 
 /// Builds a wrapp from game disks.
@@ -214,8 +215,7 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                 do {
                     gameSlug = try await gameDetector.detectGame(fromDisk: disk1Root)
                 } catch {
-                    await noteUnreadable(disk1Root, volume: volume, error: error)
-                    throw error
+                    throw await noteUnreadable(disk1Root, volume: volume, error: error)
                 }
                 let gameInfo = gameInfoProvider.gameInfo(for: gameSlug)
                 logger.notice("Detected game: \(gameInfo.title)")
@@ -235,8 +235,7 @@ final class DiskWrappBuilder: WrappBuildStrategy {
                     do {
                         lookup = try GameDetector.installerLookup(in: disk1Root)
                     } catch {
-                        await noteUnreadable(disk1Root, volume: volume, error: error)
-                        throw error
+                        throw await noteUnreadable(disk1Root, volume: volume, error: error)
                     }
                     switch lookup {
                     case .recognised:
@@ -287,8 +286,11 @@ final class DiskWrappBuilder: WrappBuildStrategy {
     /// A disc read a moment ago that can't be read now: whether its
     /// volume is still mounted tells a drive that dropped out (or was
     /// ejected) from one whose files can't be read, which the error alone
-    /// doesn't (`disc` `unreadable:gone`, `unreadable:mounted`).
-    private func noteUnreadable(_ disk: URL, volume: VolumeKinds.Facts?, error: Error) async {
+    /// doesn't (`disc` `unreadable:gone`, `unreadable:mounted`). Returns
+    /// what to throw: one that has gone, or gives read errors, is the
+    /// disc's or its drive's fault (`DiscReadError`), which cleaning it or
+    /// checking the cable may fix; anything else is `error` as it was.
+    private func noteUnreadable(_ disk: URL, volume: VolumeKinds.Facts?, error: Error) async -> Error {
         let state = await Blocking.run { () -> String in
             guard let mountPoint = volume?.mountPoint else { return "startup-disk" }
             return VolumeKinds.isMounted(mountPoint) ? "mounted" : "gone"
@@ -296,6 +298,19 @@ final class DiskWrappBuilder: WrappBuildStrategy {
         let exists = FileManager.default.fileExists(atPath: disk.path)
         logger.error("Couldn't read disk 1 (\(error.localizedDescription)): its volume is \(state), the folder \(exists ? "is" : "isn't") there")
         FailureReporter.addToTrail("disc", "unreadable:\(state)")
+        let code = Self.posixCode(of: error)
+        guard state == "gone" || (state == "mounted" && code == EIO) else { return error }
+        return DiscReadError(path: disk.path, code: code ?? ENOENT, gone: state == "gone")
+    }
+
+    /// The errno beneath an error, however deep.
+    nonisolated static func posixCode(of error: Error) -> Int32? {
+        var next: NSError? = error as NSError
+        while let current = next {
+            if current.domain == NSPOSIXErrorDomain { return Int32(current.code) }
+            next = current.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return nil
     }
 
     // MARK: - ISO Lifecycle (builder-owned)

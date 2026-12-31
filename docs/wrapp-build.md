@@ -1134,6 +1134,12 @@ neither, the build would fail as a `buildRecipeProblem`
 file macOS won't let be read, as `engineFileBlocked`, which says an antivirus app
 is the likely cause ([failure-reports.md](failure-reports.md#levels)).
 
+A disc that stops being readable while it's copied fails as
+`discUnreadable`, which carries a `DiscReadError` (the wine module's
+`DiscCopy` throws it, and `DiskWrappBuilder.noteUnreadable` makes one for a
+disc lost before the copy). A failure to write the copy isn't one, nor
+is a file the Mac refuses to let be read.
+
 The template copy is `cp -ac`: each file is an APFS clone, so it is near
 instant and takes no space until a file changes; on a volume that can't
 clone, a full `cp -a` is made instead.

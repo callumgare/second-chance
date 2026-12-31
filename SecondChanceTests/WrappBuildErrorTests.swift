@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import SecondChance
+import WineExecutor
 import WrappBuilder
 import WrappFormat
 
@@ -20,6 +21,19 @@ struct WrappBuildErrorTests {
             Issue.record("An unexpected error should be an internal one")
             return
         }
+    }
+
+    @Test("A disc that stopped being readable says so, and a report says whether it had gone")
+    func discUnreadable() {
+        let lost = DiscReadError(path: "/Volumes/GAME/data2.cab", code: ENOENT, gone: true)
+        let error = WrappBuildError(lost)
+        #expect(error == .discUnreadable(lost))
+        #expect(error.playerMessage.contains("stopped being able to read the disc"))
+        #expect(!error.playerMessage.contains("data2.cab"))
+        #expect(error.reportTags == ["disc_state": "gone", "errno": "2"])
+        // The same disc, cleaned or plugged back in, may well work.
+        #expect(!error.isAboutChosenInstaller)
+        #expect(DiskWrappBuilder.posixCode(of: CocoaError(.fileReadUnknown, userInfo: [NSUnderlyingErrorKey: POSIXError(.EIO)])) == EIO)
     }
 
     @Test("A step that failed isn't called a problem with the instructions; one the instructions can't do is")

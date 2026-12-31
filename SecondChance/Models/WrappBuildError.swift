@@ -13,6 +13,7 @@
 import Foundation
 import GameCatalog
 import SecondChanceKit
+import WineExecutor
 import WrappBuilder
 
 enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
@@ -137,6 +138,9 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
     case rosettaInstallFailed
     /// A disc image that wouldn't mount, and why (`ISOMounter.diagnoseImage`).
     case discImage(DiscImageError)
+    /// The disc stopped being readable partway: scratched, or its drive
+    /// disconnected.
+    case discUnreadable(DiscReadError)
     /// The Mac ran out of space, or would have: `needed` and `available`
     /// in bytes when the build checked beforehand (`FreeSpace`).
     case notEnoughSpace(needed: Int64?, available: Int64?)
@@ -163,6 +167,8 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
             self = .userCancelled
         case let discImage as DiscImageError:
             self = .discImage(discImage)
+        case let disc as DiscReadError:
+            self = .discUnreadable(disc)
         case let step as StepFailure:
             self.init(stepFailure: step)
         default:
@@ -233,6 +239,8 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
             return String(localized: "This disc is \(disc), not \(wanted).")
         case .templateDamaged, .templateSignaturesLost:
             return Self.damaged
+        case .discUnreadable:
+            return String(localized: "Your Mac stopped being able to read the disc. Clean it, check the drive's cable, then try again.")
         default:
             return errorDescription ?? Self.tryAgain
         }
@@ -434,6 +442,8 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
             return String(localized: "This Mac doesn't have Rosetta, which the games need. Install it with: softwareupdate --install-rosetta --agree-to-license")
         case .rosettaInstallFailed:
             return String(localized: "Rosetta, which the games need, couldn't be installed. Check that your Mac is connected to the internet, then try again.")
+        case .discUnreadable(let error):
+            return error.errorDescription
         case .discImage(let error):
             return error.errorDescription
         case .notEnoughSpace(let needed, let available):
@@ -472,6 +482,7 @@ extension WrappBuildError {
         switch self {
         case .engineUnavailable(let failure): failure.reportTags
         case .engineFileBlocked(let refusal): refusal.reportTags
+        case .discUnreadable(let error): error.reportTags
         case .discImage(let error): error.reportTags
         case .steamNoGamesOwned(let apps): ["steam_apps": Self.roughCount(apps)]
         default: [:]
