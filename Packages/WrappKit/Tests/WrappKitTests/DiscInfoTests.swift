@@ -69,7 +69,10 @@ struct DiscInfoTests {
         #expect(primary.systemID?.hasPrefix("APPLE") == true)
         #expect(primary.blockSize == 2048)
         let created = try #require(primary.created)
-        #expect(created.hasPrefix(String(Calendar.current.component(.year, from: Date()))))
+        // hdiutil writes it in UTC, whose year isn't the Mac's own around New Year.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        #expect(created.hasPrefix(String(utc.component(.year, from: Date()))))
         #expect(info.joliet?.volumeID == "Test Disc")
         #expect(info.joliet?.publisherID == "Test Interactive")
         let mac = try #require(info.mac)
