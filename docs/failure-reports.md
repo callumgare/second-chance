@@ -168,6 +168,18 @@ error and status). So `offline offline` is the person's Mac, and `http-4xx`
 from one URL while others got through is a URL of ours that has gone. A
 free game's download reports each URL that failed the same way, in `reason`.
 
+A file of an engine's that macOS refused to let be opened just after it was
+unpacked (`WrappBuildError.engineFileBlocked`, which carries an
+`EngineFileRefusal`) is a security program's doing, as a rule: antivirus
+apps take some of Wine's own Windows programs for malware (`certutil.exe`).
+Its tags are `engine_module`, `engine_version`, `errno` (1 is what a
+security program's refusal gives), `blocked_file`, the file's path in the
+engine, which is ours and the same on every Mac, and `security_programs`, the
+known ones running, by fixed words (`SecurityPrograms`: `surfshark`,
+`malwarebytes`), or `none-known`, or `unknown` when the processes couldn't
+be listed. One running needn't be the one that refused. The log also names
+the system extensions running, which a detailed report carries.
+
 Every event says how detailed it is in the `report_detail` tag (`basic` or
 `detailed`), so `report_detail:detailed` in Sentry's search finds the ones
 with a zip. A crash sent at the next start also has `crash:previous-run`.

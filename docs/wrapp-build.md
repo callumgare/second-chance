@@ -1102,7 +1102,9 @@ one Second Chance gives it (`WrappLock.wrappBundleID`), which always wins
 over the Wrappfile's `APP --default-id` (`RecordedApp.id(given:)`); with
 neither, the build would fail as a `buildRecipeProblem`
 ([wrappfile.md](wrappfile.md#the-launch-volumes-and-app)). An engine nobody can fetch fails the build as
-`engineUnavailable`, which asks the person to check they are online.
+`engineUnavailable`, which asks the person to check they are online; one with a
+file macOS won't let be read, as `engineFileBlocked`, which says an antivirus app
+is the likely cause ([failure-reports.md](failure-reports.md#levels)).
 
 The template copy is `cp -ac`: each file is an APFS clone, so it is near
 instant and takes no space until a file changes; on a volume that can't

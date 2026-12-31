@@ -60,6 +60,15 @@ struct WrappBuildErrorTests {
         }
     }
 
+    @Test("A blocked file's message says what to do, and names neither the file nor a security program")
+    func blockedFile() {
+        let message = WrappBuildError.engineFileBlocked(EngineFileRefusal(
+            module: "wine", version: "11.23", file: EngineFileError(path: "SharedSupport/wine/certutil.exe", code: EPERM),
+            securityPrograms: ["surfshark"])).playerMessage
+        #expect(message.contains("antivirus app"))
+        for detail in ["certutil", "surfshark", "Wine", "wine", "11.23"] { #expect(!message.contains(detail)) }
+    }
+
     @Test("A disc that's the wrong game is named by its title")
     func wrongGameTitles() {
         let message = WrappBuildError.wrongGame(expected: "stay-tuned", detected: "scarlet-hand").playerMessage

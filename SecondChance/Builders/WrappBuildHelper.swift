@@ -720,6 +720,13 @@ class WrappBuildHelper {
             logger.error("[Engine] Couldn't fetch \(id): \(error.description)")
             for failure in error.failures { logger.error("[Engine]   \(failure.kind.rawValue): \(failure)") }
             throw WrappBuildError.engineUnavailable(EngineDownloadFailure(module: id, version: version, failures: error.failures))
+        } catch let error as EngineFileError where error.isRefused {
+            logger.error("[Engine] \(id) \(version): \(error.description)")
+            let list = await Blocking.run { ProcessList.current() }
+            let programs = list.map(SecurityPrograms.running) ?? [], extensions = list.map(SecurityPrograms.systemExtensions) ?? []
+            logger.error("[Engine] Security programs running: \(programs.isEmpty ? "none known" : programs.joined(separator: ", "))")
+            logger.error("[Engine] System extensions running: \(extensions.isEmpty ? "none" : extensions.joined(separator: ", "))")
+            throw WrappBuildError.engineFileBlocked(EngineFileRefusal(module: id, version: version, file: error, securityPrograms: list.map { _ in programs }))
         }
     }
 

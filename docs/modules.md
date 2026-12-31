@@ -516,7 +516,8 @@ contents, whether it is executable, a link's target, and the code signature
 a file that isn't Mach-O keeps in its `com.apple.cs.*` extended attributes;
 not times, owners or other attributes, which a download or a copy changes.
 Preparing must give the package's hash, so every Mac runs the engine that
-was tested. It is taken **before signing**: `codesign` writes a different
+was tested. A file that can't be read is an `EngineFileError`, naming it and
+why. It is taken **before signing**: `codesign` writes a different
 ad hoc signature for the same file on another macOS (15.6 and 26.2 do), so
 a module's Swift returns what to sign, and the preparer hashes the tree,
 then signs it. Any other tool that preparing runs must be told what it

@@ -46,6 +46,21 @@ struct EngineTreeTests {
         #expect(Set(seen).count == seen.count)
     }
 
+    @Test("A file that can't be read is named, with why, as a read")
+    func unreadableFile() throws {
+        let folder = try tree()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let dll = folder.appendingPathComponent("SharedSupport/wine/d3d9.dll")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: dll.path)
+        let error = #expect(throws: EngineFileError.self) { try EngineTree.hash(of: folder) }
+        #expect(error == EngineFileError(path: "SharedSupport/wine/d3d9.dll", code: EACCES))
+        #expect(error?.isRefused == true)
+        #expect(error?.description == "couldn't read the engine's SharedSupport/wine/d3d9.dll: Permission denied (errno 13)")
+        // What a security program's refusal gives, and a file that has gone.
+        #expect(EngineFileError(path: "a", code: EPERM).isRefused)
+        #expect(!EngineFileError(path: "a", code: ENOENT).isRefused)
+    }
+
     @Test("A tree's list names its files and links, and itself, not its folders")
     func list() throws {
         let folder = try tree()

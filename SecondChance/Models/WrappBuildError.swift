@@ -93,6 +93,10 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
     /// fetches, couldn't be fetched from any of the places its module names
     /// (each is in the log; why, in fixed words, in the report).
     case engineUnavailable(EngineDownloadFailure)
+    /// macOS refused to let a file of what the game runs in be opened just
+    /// after it was unpacked: a security program, as a rule, that takes the
+    /// file for malware.
+    case engineFileBlocked(EngineFileRefusal)
     /// A classic Mac program needs an old Mac's ROM, and there's none kept.
     case macROMNeeded
     case gameExecutableNotFound
@@ -379,6 +383,14 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
                 Second Chance couldn't download what the game needs to run. Check that you're connected \
                 to the internet, then try again.
                 """)
+        case .engineFileBlocked:
+            return String(localized: """
+                Something on this Mac is stopping Second Chance from opening a file it needs to run the game. \
+                This is usually an antivirus app that has mistaken the file for something harmful.
+
+                If you have an antivirus app, set it to allow Second Chance, or pause it while the game installs. \
+                Then try again.
+                """)
         case .gameExecutableNotFound:
             return String(localized: "The installer finished, but the game wasn't installed. Try again, and if the installer asks you questions, choose the options it suggests.")
         case .userCancelled:
@@ -448,6 +460,7 @@ extension WrappBuildError {
     nonisolated var reportTags: [String: String] {
         switch self {
         case .engineUnavailable(let failure): failure.reportTags
+        case .engineFileBlocked(let refusal): refusal.reportTags
         case .discImage(let error): error.reportTags
         default: [:]
         }
@@ -479,6 +492,25 @@ nonisolated struct EngineDownloadFailure: Equatable, Sendable {
         var tags = ["download": download, "engine_module": module,
                     "download_failures": reasons.isEmpty ? "none" : reasons.map(\.rawValue).joined(separator: " ")]
         if let version { tags["engine_version"] = version }
+        return tags
+    }
+}
+
+/// A file of an engine's that macOS refused to let be opened, as a report
+/// can carry it: which file, by its path in the engine (ours, so the same
+/// on every Mac), and which security programs were running, in fixed words
+/// (`SecurityPrograms`).
+nonisolated struct EngineFileRefusal: Equatable, Sendable {
+    let module: String
+    let version: String
+    let file: EngineFileError
+    /// Nil when the processes couldn't be listed.
+    let securityPrograms: [String]?
+
+    var reportTags: [String: String] {
+        var tags = ["engine_module": module, "engine_version": version, "blocked_file": file.path,
+                    "security_programs": securityPrograms.map { $0.isEmpty ? "none-known" : $0.joined(separator: " ") } ?? "unknown"]
+        if let code = file.code { tags["errno"] = String(code) }
         return tags
     }
 }

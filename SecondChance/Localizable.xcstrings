@@ -944,6 +944,9 @@
     "Something went wrong inside the game, and it had to close." : {
 
     },
+    "Something on this Mac is stopping Second Chance from opening a file it needs to run the game. This is usually an antivirus app that has mistaken the file for something harmful.\n\nIf you have an antivirus app, set it to allow Second Chance, or pause it while the game installs. Then try again." : {
+
+    },
     "Something went wrong while installing the game. Try again, and if it happens again, the failure report helps get it fixed." : {
 
     },

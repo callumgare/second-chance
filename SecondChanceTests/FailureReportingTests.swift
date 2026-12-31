@@ -365,6 +365,21 @@ struct FailureReportTests {
         #expect(rom.reportTags == ["download": "mac-rom", "engine_module": "basilisk", "download_failures": "none"])
     }
 
+    @Test("An engine's file that was refused says which, and the security programs running, in fixed words")
+    func engineFileTags() {
+        let path = "SharedSupport/wine/lib/wine/i386-windows/certutil.exe"
+        func refusal(_ programs: [String]?) -> WrappBuildError {
+            .engineFileBlocked(EngineFileRefusal(module: "wine", version: "11.23", file: EngineFileError(path: path, code: EPERM),
+                                                 securityPrograms: programs))
+        }
+        let report = FailureReport(what: "Building the wrapp", error: refusal(["avira", "surfshark"]))
+        #expect(report.kind == "WrappBuildError.engineFileBlocked")
+        #expect(report.tags == ["engine_module": "wine", "engine_version": "11.23", "blocked_file": path, "errno": "1",
+                                "security_programs": "avira surfshark"])
+        #expect(refusal([]).reportTags["security_programs"] == "none-known")
+        #expect(refusal(nil).reportTags["security_programs"] == "unknown")
+    }
+
     @Test("An error with report tags adds them, and its step is the kind")
     func reportTags() throws {
         let wrapp = FileManager.default.temporaryDirectory.appendingPathComponent("Tags-\(UUID().uuidString).app")

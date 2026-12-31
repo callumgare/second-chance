@@ -57,7 +57,13 @@ public nonisolated enum EngineTree {
                 let target = try FileManager.default.destinationOfSymbolicLink(atPath: url.path)
                 line = "l \(entry.path) \(target)"
             case .file(let executable):
-                line = "f \(entry.path) \(executable ? "x" : "-") \(try fileHash(url))"
+                let contents: String
+                do {
+                    contents = try fileHash(url)
+                } catch {
+                    throw EngineFileError(path: entry.path, error: error)
+                }
+                line = "f \(entry.path) \(executable ? "x" : "-") \(contents)"
                 for (name, value) in signatureAttributes(of: url) {
                     line += " \(name)=\(SHA256.hash(data: value).hex)"
                 }
