@@ -215,6 +215,8 @@ class WrappBuildViewModel {
     @ObservationIgnored private var questionAnswered: CheckedContinuation<BuildAnswer?, Never>?
     /// When the question being asked was shown, to log how long it took.
     @ObservationIgnored private var questionShown: ContinuousClock.Instant?
+    /// Held while a build runs, but not while a question waits on the person.
+    @ObservationIgnored let stayAwake = StayAwake()
     /// The latest question asked and how it went, as the `last_question`
     /// report tag has it: `unrecognised-disc:choose-another`.
     @ObservationIgnored private(set) var lastQuestion: String?
@@ -488,6 +490,7 @@ class WrappBuildViewModel {
         await withCheckedContinuation { continuation in
             settleQuestion(nil, as: BuildQuestion.Outcome.replaced.rawValue)
             questionAnswered = continuation
+            stayAwake.release()
             self.question = question
             questionShown = .now
             logger.notice("Asking \(question.kind.rawValue): \"\(question.title)\"")
@@ -529,6 +532,7 @@ class WrappBuildViewModel {
     private func settleQuestion(_ answer: BuildAnswer?, as outcome: String) {
         let continuation = questionAnswered
         questionAnswered = nil
+        if isBuilding { stayAwake.hold() }
         defer {
             question = nil
             questionShown = nil
@@ -596,6 +600,8 @@ class WrappBuildViewModel {
         lastBuildError = nil
         failedOnChosenInstaller = false
         let input = makeInput(self)
+        stayAwake.hold()
+        defer { stayAwake.release() }
         let loadMonitor = SystemLoadMonitor()
         loadMonitor.start()
         defer { loadMonitor.stop() }

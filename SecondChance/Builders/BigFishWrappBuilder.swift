@@ -808,9 +808,9 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
     /// Whether the Game Manager signs in within `timeout`. Its page may
     /// reload as it does, so a look that can't read it is tried again.
     private func waitForSignIn(_ manager: BigFishGameManaging, timeout: TimeInterval) async throws -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = AwakeClock.now().addingTimeInterval(timeout)
         var missingChecks = 0
-        while Date() < deadline {
+        while AwakeClock.now() < deadline {
             missingChecks = await Blocking.run { manager.isRunning() } ? 0 : missingChecks + 1
             if missingChecks >= managerExitedChecks {
                 logger.error("The Game Manager quit while waiting for a sign-in")
@@ -853,7 +853,7 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
     /// Wait for the Game Manager to download, install and activate `sku`,
     /// saying which it's doing and how far the download has got.
     private func waitForInstall(_ manager: BigFishGameManaging, sku: BigFishSKU) async throws -> BigFishInstalledGame {
-        let deadline = Date().addingTimeInterval(Self.installTimeout)
+        let deadline = AwakeClock.now().addingTimeInterval(Self.installTimeout)
         var lastSubstep: String?
         var lastPercent: Int?
         var lastState: Int?
@@ -863,10 +863,10 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
         var statusFailures = 0
         // When it last moved (its state or percentage), and whether its
         // stalled session has been looked at yet.
-        var lastMove = Date()
+        var lastMove = AwakeClock.now()
         var lastPosition: String?
         var sampledStall = false
-        while Date() < deadline {
+        while AwakeClock.now() < deadline {
             missingChecks = await Blocking.run { manager.isRunning() } ? 0 : missingChecks + 1
             if missingChecks >= managerExitedChecks {
                 logger.error("The Game Manager quit while it was getting the game (\(lastSubstep ?? "before it started"))")
@@ -925,8 +925,8 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
             let position = "\(status?.state ?? -1) \(Self.fraction(of: phase).map { Int(($0 * 100).rounded(.down)) } ?? -1)"
             if position != lastPosition {
                 lastPosition = position
-                lastMove = Date()
-            } else if !sampledStall, Date().timeIntervalSince(lastMove) >= Self.stallLookAfter {
+                lastMove = AwakeClock.now()
+            } else if !sampledStall, AwakeClock.now().timeIntervalSince(lastMove) >= Self.stallLookAfter {
                 sampledStall = true
                 if let session = await manager.sampleStalledSession() {
                     let minutes = Int(Self.stallLookAfter / 60)
@@ -986,9 +986,9 @@ final class BigFishWrappBuilder: WrappBuildStrategy {
     /// Sign the Game Manager out, and wait until it says it is.
     private func signOut(_ manager: BigFishGameManaging) async throws {
         try await manager.signOut()
-        let deadline = Date().addingTimeInterval(30)
+        let deadline = AwakeClock.now().addingTimeInterval(30)
         while try await manager.isSignedIn() {
-            guard Date() < deadline else {
+            guard AwakeClock.now() < deadline else {
                 throw WrappBuildError.internalError("The Game Manager was still signed in 30s after signing out")
             }
             try await Task.sleep(for: signInPollInterval)

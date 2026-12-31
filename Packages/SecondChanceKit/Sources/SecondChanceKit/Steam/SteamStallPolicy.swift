@@ -26,7 +26,7 @@ public nonisolated enum SteamSignInNotice: Equatable, Sendable {
 
     /// What's happening and what comes next, as of `now`: a countdown, while
     /// Steam will be started again by itself.
-    public func detail(now: Date = Date()) -> String {
+    public func detail(now: Date = AwakeClock.now()) -> String {
         switch self {
         case .slow(let restartAt?):
             let left = max(0, restartAt.timeIntervalSince(now))

@@ -161,7 +161,7 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         logger.notice("Started the Game Manager (DevTools on port \(port))")
 
         let page = DevToolsPage(port: port)
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = AwakeClock.now().addingTimeInterval(timeout)
         while true {
             do {
                 if await !page.isConnected {
@@ -171,7 +171,7 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             } catch {
                 // Not listening, or the page still loading: try again.
             }
-            guard Date() < deadline else {
+            guard AwakeClock.now() < deadline else {
                 await page.close()
                 throw BigFishError.couldNotStart("its window didn't load within \(Int(timeout))s")
             }
@@ -238,10 +238,10 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
         // time not counted meanwhile, failing if the clock's 10 minutes for
         // a look pass first. The game can't start before the activator ends
         // whichever way, so waiting for it costs nothing.
-        let started = Date()
+        let started = AwakeClock.now()
         var saidWaiting = false
         while true {
-            let asked = Date()
+            let asked = AwakeClock.now()
             let found: BigFishGameStatus?
             do {
                 found = try await status(of: sku)
@@ -257,7 +257,7 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
                 }
                 throw error
             }
-            let took = Date().timeIntervalSince(asked)
+            let took = AwakeClock.now().timeIntervalSince(asked)
             if took >= 1 {
                 logger.debug("The Game Manager's page answered after \(String(format: "%.1f", took))s")
             }
@@ -266,7 +266,7 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             if found != nil, watch.playReachesService { break }
             // No activator at all, and no look: go after a while as before,
             // rather than wait for ever on a sign that isn't coming.
-            if !watch.activatorSeen, watch.wait == nil, Date() >= started.addingTimeInterval(Self.noActivatorWait) {
+            if !watch.activatorSeen, watch.wait == nil, AwakeClock.now() >= started.addingTimeInterval(Self.noActivatorWait) {
                 logger.warning("Pressing Play after \(Int(Self.noActivatorWait)) s with no activator or look for the game service seen")
                 break
             }
@@ -375,10 +375,10 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
     /// has the ID, having asked for it as the page does after a 1401, and
     /// goes ahead after `hardwareIDWait` regardless, for the 1401 to say so.
     private func waitForHardwareID() async throws {
-        let started = Date()
+        let started = AwakeClock.now()
         var asked = false
         while try await !currentPage().evaluate(Script.hasHardwareID, as: Bool.self) {
-            let waited = Date().timeIntervalSince(started)
+            let waited = AwakeClock.now().timeIntervalSince(started)
             if waited >= Self.hardwareIDWait {
                 logger.warning("The Game Manager still has no hardware ID after \(Int(waited)) s: downloading regardless")
                 return
@@ -390,7 +390,7 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
             }
             try await Task.sleep(for: .milliseconds(500))
         }
-        let waited = Date().timeIntervalSince(started)
+        let waited = AwakeClock.now().timeIntervalSince(started)
         logger.notice("The Game Manager has its hardware ID\(asked ? String(format: " after %.1f s", waited) : "")")
     }
 
@@ -449,9 +449,9 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
     /// Open the sign-in form, and wait until it's there.
     private func waitForSignInForm(on page: DevToolsPage) async throws {
         try await page.run(Script.openSignIn)
-        let deadline = Date().addingTimeInterval(60)
+        let deadline = AwakeClock.now().addingTimeInterval(60)
         while try await !page.evaluate(Script.signInFormShown, as: Bool.self) {
-            guard Date() < deadline else { throw BigFishError.couldNotStart("its sign-in form didn't appear") }
+            guard AwakeClock.now() < deadline else { throw BigFishError.couldNotStart("its sign-in form didn't appear") }
             try await Task.sleep(for: .milliseconds(500))
         }
     }
@@ -467,13 +467,13 @@ nonisolated public final class BigFishGameManager: BigFishGameManaging, @uncheck
     }
 
     public func shutdown(timeout: TimeInterval) async {
-        let start = Date()
+        let start = AwakeClock.now()
         hideWindow()
         if let page = state.withLock({ page }) { await page.close() }
         state.withLock { desktop }?.release()
         // The Game Manager has no quit command line; its whole session goes.
         await wine.server.stop()
-        let stopped = await wine.server.waitUntilStopped(timeout: max(0, timeout - Date().timeIntervalSince(start)))
+        let stopped = await wine.server.waitUntilStopped(timeout: max(0, timeout - AwakeClock.now().timeIntervalSince(start)))
         logger.notice(stopped ? "The Game Manager and its Wine session stopped" : "The Game Manager's Wine session was still running after \(Int(timeout))s")
     }
 

@@ -64,7 +64,7 @@ nonisolated final class InstallStallWatch: WineWatchdog, @unchecked Sendable {
     private let rule: InstallStallRule
     private let monitor = LaunchActivityMonitor()
     private let lock = NSLock()
-    private var lastProgress = Date()
+    private var lastProgress = AwakeClock.now()
     private var longestQuiet: TimeInterval = 0
     private var waitingOnPerson = false
     /// Where the install writes; a change in their size or file count is
@@ -89,7 +89,7 @@ nonisolated final class InstallStallWatch: WineWatchdog, @unchecked Sendable {
     func start() {
         let sizes = looksForSigns ? measureFolders() : []
         lock.withLock {
-            lastProgress = Date()
+            lastProgress = AwakeClock.now()
             lastSize = sizes
         }
         guard looksForSigns else { return }
@@ -103,7 +103,7 @@ nonisolated final class InstallStallWatch: WineWatchdog, @unchecked Sendable {
     /// progress — the numbers the window is set from.
     func stop() {
         monitor.stop()
-        let longest = lock.withLock { max(longestQuiet, Date().timeIntervalSince(lastProgress)) }
+        let longest = lock.withLock { max(longestQuiet, AwakeClock.now().timeIntervalSince(lastProgress)) }
         logger.notice("[Install] longest quiet: \(Int(longest))s (stalls after \(Int(rule.window))s, or \(Int(rule.limit(heavyLoad: true)))s heavily loaded)")
     }
 
@@ -122,7 +122,7 @@ nonisolated final class InstallStallWatch: WineWatchdog, @unchecked Sendable {
                 sawProgress()
             }
         }
-        let quietFor = lock.withLock { Date().timeIntervalSince(lastProgress) }
+        let quietFor = lock.withLock { AwakeClock.now().timeIntervalSince(lastProgress) }
         guard quietFor >= rule.window else { return .carryOn }
         let heavyLoad = SystemLoad.read()?.isHeavy ?? false
         guard rule.isStalled(quietFor: quietFor, heavyLoad: heavyLoad) else { return .carryOn }
@@ -141,8 +141,8 @@ nonisolated final class InstallStallWatch: WineWatchdog, @unchecked Sendable {
 
     private func sawProgress() {
         let wasWaiting = lock.withLock {
-            longestQuiet = max(longestQuiet, Date().timeIntervalSince(lastProgress))
-            lastProgress = Date()
+            longestQuiet = max(longestQuiet, AwakeClock.now().timeIntervalSince(lastProgress))
+            lastProgress = AwakeClock.now()
             defer { waitingOnPerson = false }
             return waitingOnPerson
         }

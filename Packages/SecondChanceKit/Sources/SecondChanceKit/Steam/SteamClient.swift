@@ -187,9 +187,9 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
     }
 
     public func waitForLogin(timeout: TimeInterval) async -> SteamLogs.LoginState {
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = AwakeClock.now().addingTimeInterval(timeout)
         var result = SteamLogs.LoginState.pending
-        while Date() < deadline {
+        while AwakeClock.now() < deadline {
             result = loginState()
             if result != .pending { break }
             try? await Task.sleep(for: .seconds(1))
@@ -229,13 +229,13 @@ nonisolated public final class SteamClient: SteamClientDriving, @unchecked Senda
 
     public func ownedAppIDs(timeout: TimeInterval) async throws -> Set<Int> {
         let url = steamDir.appendingPathComponent("appcache/packageinfo.vdf")
-        let deadline = Date().addingTimeInterval(timeout)
+        let deadline = AwakeClock.now().addingTimeInterval(timeout)
         while true {
             do {
                 return try SteamCaches.ownedAppIDs(packageInfo: Data(contentsOf: url))
             } catch {
                 // Not written yet, or caught part-way through being written.
-                guard Date() < deadline else {
+                guard AwakeClock.now() < deadline else {
                     logger.error("Couldn't read the Steam account's licences from \(url.lastPathComponent) within \(Int(timeout))s: \(error.localizedDescription)")
                     throw error
                 }

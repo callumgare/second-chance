@@ -59,17 +59,17 @@ nonisolated extension BasiliskExecutor {
         let pid = process.processIdentifier
         context.log.notice("[Basilisk] The Mac is booted for \(script.lastPathComponent), Basilisk II PID \(pid)")
 
-        var deadline = Date().addingTimeInterval(Self.limit(step))
+        var deadline = AwakeClock.now().addingTimeInterval(Self.limit(step))
         var failedAt: Date?
         while kill(pid, 0) == 0 || process.process.isRunning {
             // A failed automation asks the Mac to shut down, which a dialog
             // still open (QuickTime's licence, Ingenious, 2026-11-14) can
             // keep it from: the rest of the step's time isn't waited out.
             if failedAt == nil, case .failed = outcome.result {
-                failedAt = Date()
-                deadline = min(deadline, Date().addingTimeInterval(Self.shutdownAfterFailure))
+                failedAt = AwakeClock.now()
+                deadline = min(deadline, AwakeClock.now().addingTimeInterval(Self.shutdownAfterFailure))
             }
-            if Date() > deadline {
+            if AwakeClock.now() > deadline {
                 context.log.error(failedAt == nil
                     ? "[Basilisk] The Mac's automation hasn't finished in its time: shutting the Mac down"
                     : "[Basilisk] The Mac didn't shut down after its automation failed: stopping it")

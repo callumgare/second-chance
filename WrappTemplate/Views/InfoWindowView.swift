@@ -560,8 +560,8 @@ struct InfoWindowView: View {
         VStack(alignment: .leading, spacing: 8) {
             caution(notice.title)
 
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                informative(notice.detail(now: context.date))
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                informative(notice.detail())
                     .monospacedDigit()
             }
 

@@ -92,9 +92,11 @@ public nonisolated struct SteamSignInWatch: Sendable {
     private var startup = SteamStartupWatch()
     /// The stage Steam is at, nil until the first `startup` event: starting.
     public private(set) var stage: SteamStartupStage?
-    /// When Steam reached `stage`, or started (again).
+    /// When Steam reached `stage`, or started (again). This and the other
+    /// times here are `AwakeClock`'s, so a Mac that sleeps meanwhile doesn't
+    /// wake to a Steam that looks stuck; only `logWrites` are the files' own.
     public private(set) var stageSince: Date
-    private var lastRunningCheck = Date()
+    private var lastRunningCheck = AwakeClock.now()
     private var missingChecks = 0
     /// Whether Steam has asked for a sign-in.
     public private(set) var askedForSignIn = false
@@ -130,7 +132,7 @@ public nonisolated struct SteamSignInWatch: Sendable {
         self.quietLimit = quietLimit
         self.stageLimit = stageLimit
         self.isHeavilyLoaded = isHeavilyLoaded
-        let now = Date()
+        let now = AwakeClock.now()
         lastLogActivity = now
         startedAt = now
         stageSince = now
@@ -147,7 +149,7 @@ public nonisolated struct SteamSignInWatch: Sendable {
 
     /// Look once: what has happened since the last check, in order.
     /// `signedIn` and `exited` end a wait; what follows is the caller's.
-    public mutating func check(now: Date = Date()) -> [Event] {
+    public mutating func check(now: Date = AwakeClock.now()) -> [Event] {
         var events: [Event] = []
         let writes = client.logWrites()
         let written = writes.filter { logWrites[$0.key] != $0.value }.map(\.key)
@@ -252,7 +254,7 @@ public nonisolated struct SteamSignInWatch: Sendable {
         }
         if held >= limit * factor {
             reportedStuck = true
-            let busy = busyLogs(now: now)
+            let busy = busyLogs()
             let which = busy.isEmpty ? "none in the last minute" : busy.joined(separator: ", ")
             logger.warning("""
                 [Sign-in] Steam looks stuck: at "\(current.message)" for \(Self.duration(held)) with its logs still changing (\(which)), \
@@ -269,7 +271,7 @@ public nonisolated struct SteamSignInWatch: Sendable {
         startup = SteamStartupWatch()
         stage = nil
         missingChecks = 0
-        let now = Date()
+        let now = AwakeClock.now()
         lastLogActivity = now
         startedAt = now
         stageSince = now
@@ -284,7 +286,7 @@ public nonisolated struct SteamSignInWatch: Sendable {
     /// Steam's deadlocked web helper was ended, and Steam starts a new one:
     /// its stage starts afresh, so it isn't counted stuck for the time the
     /// deadlock held it.
-    public mutating func webHelperEnded(now: Date = Date()) {
+    public mutating func webHelperEnded(now: Date = AwakeClock.now()) {
         stageSince = now
         lastLogActivity = now
         lastWebHelperCheck = nil

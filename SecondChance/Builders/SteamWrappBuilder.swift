@@ -568,7 +568,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
     /// again to ask for one. A Steam that keeps writing but neither signs in
     /// nor asks within `startTimeout` fails too.
     private func signIn(client: SteamClientDriving, prefix: URL, input: WrappBuildInput) async throws -> Bool {
-        var deadline = Date().addingTimeInterval(Self.startTimeout)
+        var deadline = AwakeClock.now().addingTimeInterval(Self.startTimeout)
         var restarted = false
         var policy = SteamStallPolicy(canOfferFreshSignIn: input.canSignInToSteam)
         var watch = SteamSignInWatch(client: client, exitedChecks: steamExitedChecks, quietLimit: signInQuietLimit)
@@ -580,7 +580,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
             await client.shutdown(timeout: 30)
             watch.restarted()
             try await client.start(silent: true)
-            deadline = Date().addingTimeInterval(Self.startTimeout)
+            deadline = AwakeClock.now().addingTimeInterval(Self.startTimeout)
         }
         func carryOut(_ actions: [SteamStallPolicy.Action]) async throws {
             for action in actions {
@@ -588,14 +588,14 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                 case .notice(let notice):
                     await bus.publishWrappBuild(.steamSignInNotice(notice))
                     // As long as someone signing in gets, once it's up to them.
-                    if notice == .stuck { deadline = Date().addingTimeInterval(Self.signInTimeout) }
+                    if notice == .stuck { deadline = AwakeClock.now().addingTimeInterval(Self.signInTimeout) }
                 case .restart:
                     logger.warning("Steam got stuck signing in; starting it again")
                     try await startAgain("Steam got stuck, so it's being started again")
                 case .unstickWebHelper:
                     if await client.unstickWebHelper() {
                         watch.webHelperEnded()
-                        deadline = Date().addingTimeInterval(Self.startTimeout)
+                        deadline = AwakeClock.now().addingTimeInterval(Self.startTimeout)
                     }
                 case .fail:
                     await logStall(client: client, watch: watch)
@@ -603,7 +603,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                 }
             }
         }
-        while Date() < deadline {
+        while AwakeClock.now() < deadline {
             if policy.notice == .stuck, input.takeSteamSignInAfreshRequest() {
                 logger.notice("Signing out of Steam and starting it again, as the person asked")
                 try await carryOut(policy.signingInAfresh())
@@ -637,7 +637,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                     await client.bringSignInWindowForward()
                     if follow == nil { follow = SignInWindowFollow() }
                     await bus.publishWrappBuild(.instructions(Self.signInInstructions))
-                    deadline = Date().addingTimeInterval(Self.signInTimeout)
+                    deadline = AwakeClock.now().addingTimeInterval(Self.signInTimeout)
                 case .startup(let stage):
                     await bus.publishWrappBuild(.progress(.installingGame(substep: stage.message)))
                     if let download = stage.download, let text = stage.downloadText {
@@ -656,7 +656,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                     watch.restarted()
                     await bus.publishWrappBuild(.progress(.installingGame(substep: SteamStartupStage.starting.message)))
                     try await client.start(silent: true)
-                    if !watch.askedForSignIn { deadline = Date().addingTimeInterval(Self.startTimeout) }
+                    if !watch.askedForSignIn { deadline = AwakeClock.now().addingTimeInterval(Self.startTimeout) }
                 }
             }
             try await Task.sleep(for: signInPollInterval)
@@ -693,7 +693,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
     /// Mac busy enough, or an internet that drops out, stops an install that
     /// can still finish.
     private func waitForInstall(client: SteamClientDriving, appID: Int) async throws {
-        let deadline = Date().addingTimeInterval(Self.installTimeout)
+        let deadline = AwakeClock.now().addingTimeInterval(Self.installTimeout)
         var lastSubstep = ""
         var missingChecks = 0
         var meter: SteamDownloadMeter?
@@ -701,11 +701,11 @@ final class SteamWrappBuilder: WrappBuildStrategy {
         var loggedTenth = -1
         var stalled = false
         var offlineSince: Date?
-        while Date() < deadline {
+        while AwakeClock.now() < deadline {
             let phase = client.installPhase(appID: appID)
             if !phase.isOffline, let since = offlineSince {
                 offlineSince = nil
-                logger.notice("[Steam] Back online after \(Int(Date().timeIntervalSince(since)))s; the install carries on")
+                logger.notice("[Steam] Back online after \(Int(AwakeClock.now().timeIntervalSince(since)))s; the install carries on")
             }
             switch phase {
             case .installed:
@@ -716,12 +716,12 @@ final class SteamWrappBuilder: WrappBuildStrategy {
             case .failed(let reason) where reason == "Not enough disk space":
                 throw WrappBuildError.notEnoughSpace(needed: nil, available: nil)
             case .failed(let reason) where phase.isOffline:
-                let since = offlineSince ?? Date()
+                let since = offlineSince ?? AwakeClock.now()
                 if offlineSince == nil {
                     offlineSince = since
                     logger.warning("[Steam] The install stopped, with Steam offline (\(reason)); waiting for it to reconnect")
                 }
-                let offline = Date().timeIntervalSince(since)
+                let offline = AwakeClock.now().timeIntervalSince(since)
                 if offline >= downloadStallNote, !stalled {
                     stalled = true
                     await bus.publishWrappBuild(.instructions(Self.downloadStalledInstructions))
@@ -743,7 +743,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
             // ── The download's progress ────────────────────────────────
             if case .updating(let name, let total?) = phase, Self.downloadPhases.contains(name), !meterUnavailable {
                 if let count = await networkCounter.bytesReceived() {
-                    let now = Date()
+                    let now = AwakeClock.now()
                     if meter == nil {
                         logger.notice("Steam is downloading \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file)); measuring it by Wine's network traffic")
                         meter = SteamDownloadMeter(total: total, now: now)
@@ -758,8 +758,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                         }
                         let quiet = meter.quietFor(now: now)
                         // The person is always told before the build gives
-                        // up, even when one check finds it past both: a Mac
-                        // asleep mid-download wakes to the note, not a failure.
+                        // up, even when one check finds it past both.
                         if quiet >= downloadStallNote, !stalled {
                             stalled = true
                             logger.warning("Steam's download has got nowhere for \(Int(quiet))s, at \(meter.text(now: now))")

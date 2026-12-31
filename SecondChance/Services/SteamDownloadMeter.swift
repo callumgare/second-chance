@@ -74,7 +74,7 @@ nonisolated struct SteamDownloadMeter {
     /// short enough to follow a connection that slows.
     static let rateWindow: TimeInterval = 30
 
-    init(total: Int64, now: Date = Date()) {
+    init(total: Int64, now: Date = AwakeClock.now()) {
         self.total = total
         lastGrowth = now
     }
@@ -83,7 +83,7 @@ nonisolated struct SteamDownloadMeter {
     /// them. The first only sets where counting starts. A process that
     /// exits takes its count with it, so the sum can drop; only growth
     /// counts.
-    mutating func add(_ count: Int64, at now: Date = Date()) {
+    mutating func add(_ count: Int64, at now: Date = AwakeClock.now()) {
         defer { last = count }
         guard let last else {
             recent = [(now, 0)]
@@ -104,12 +104,12 @@ nonisolated struct SteamDownloadMeter {
     }
 
     /// How long nothing has arrived.
-    func quietFor(now: Date = Date()) -> TimeInterval {
+    func quietFor(now: Date = AwakeClock.now()) -> TimeInterval {
         now.timeIntervalSince(lastGrowth)
     }
 
     /// Bytes a second over the last `rateWindow`, once there's 10 s of it.
-    func bytesPerSecond(now: Date = Date()) -> Double? {
+    func bytesPerSecond(now: Date = AwakeClock.now()) -> Double? {
         guard let first = recent.first, let latest = recent.last else { return nil }
         let span = latest.time.timeIntervalSince(first.time)
         guard span >= 10 else { return nil }
@@ -117,7 +117,7 @@ nonisolated struct SteamDownloadMeter {
     }
 
     /// "1.2 GB of 2.4 GB, about 3 minutes left".
-    func text(now: Date = Date()) -> String {
+    func text(now: Date = AwakeClock.now()) -> String {
         let rate = bytesPerSecond(now: now).flatMap { $0 > 0 ? $0 : nil }
         return Self.text(done: Self.bytes.string(fromByteCount: min(received, total)),
                          of: Self.bytes.string(fromByteCount: total),

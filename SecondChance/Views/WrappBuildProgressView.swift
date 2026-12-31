@@ -283,8 +283,8 @@ struct SteamSignInNoticeBox: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.yellow)
             }
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(notice.detail(now: context.date))
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                Text(notice.detail())
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
