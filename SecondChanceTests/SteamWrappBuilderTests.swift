@@ -96,7 +96,12 @@ final class FakeSteamClient: SteamClientDriving, @unchecked Sendable {
         record("bringSignInWindowForward")
         lock.withLock { login = .signedIn }
     }
-    func ownedAppIDs(timeout: TimeInterval) async throws -> Set<Int> { owned }
+    /// What the first read finds instead of `owned`, licences still arriving.
+    var ownedAtFirst: Set<Int>?
+    func ownedAppIDs(timeout: TimeInterval) async throws -> Set<Int> {
+        defer { ownedAtFirst = nil }
+        return ownedAtFirst ?? owned
+    }
     func installPhase(appID: Int) -> SteamLogs.InstallPhase {
         if exitsWhileInstalling {
             lock.withLock { installing = true }
@@ -255,7 +260,7 @@ struct SteamWrappBuilderTests {
     /// `picking`, as the app does, choosing it once Steam has signed in.
     func build(game: String, mode: String? = nil, picking: PickingInput? = nil,
                network: [Int64]? = [0], stallNote: TimeInterval = 60, stallLimit: TimeInterval = 60,
-               quietLimit: TimeInterval = 120,
+               quietLimit: TimeInterval = 120, licenceRecheck: TimeInterval = 0.1,
                configure: @escaping (FakeSteamClient) -> Void = { _ in }) async -> Run {
         let bus = EventBus<AppEvent>()
         let events = Events()
@@ -293,6 +298,7 @@ struct SteamWrappBuilderTests {
             downloadStallLimit: stallLimit,
             steamExitedChecks: 3,
             signInQuietLimit: quietLimit,
+            licenceRecheck: licenceRecheck,
             bus: bus
         )
         let result: Result<URL, Error>
@@ -462,12 +468,24 @@ struct SteamWrappBuilderTests {
         #expect(run.client?.calls.contains("bringSignInWindowForward") == false)
     }
 
+    @Test("Licences still arriving when they're first read are read again before the account counts as owning none")
+    func licencesStillArriving() async throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let picking = PickingInput(pick: "thornton-hall", environment: Self.appEnvironment(base: base))
+        let run = await build(game: "thornton-hall", picking: picking, licenceRecheck: 60) {
+            $0.owned = [226820]
+            $0.ownedAtFirst = [7]
+        }
+        _ = try run.result.get()
+        #expect(picking.offered == ["thornton-hall"])
+    }
+
     @Test("An account that owns none of the games fails without asking which to build")
     func ownsNone() async throws {
         defer { try? FileManager.default.removeItem(at: base) }
         let picking = PickingInput(pick: "thornton-hall", environment: Self.appEnvironment(base: base))
         let run = await build(game: "thornton-hall", picking: picking) { $0.owned = [999_999_999] }
-        #expect(throws: WrappBuildError.steamNoGamesOwned) { try run.result.get() }
+        #expect(throws: WrappBuildError.steamNoGamesOwned(apps: 1)) { try run.result.get() }
         #expect(picking.offered == nil)
         #expect(run.client?.calls.contains("shutdown") == true)
     }

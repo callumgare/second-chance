@@ -26,8 +26,9 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
     case stepFailed(String)
     /// The signed-in Steam account doesn't own the game.
     case steamGameNotOwned(title: String)
-    /// The signed-in Steam account owns none of the games on Steam.
-    case steamNoGamesOwned
+    /// The signed-in Steam account owns none of the games on Steam, though
+    /// it owns `apps` others.
+    case steamNoGamesOwned(apps: Int)
     /// Steam needs someone to sign in, and nobody can: a headless build
     /// with no saved session.
     case steamSignInRequired
@@ -59,6 +60,9 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
     case bigFishGameManagerQuit
     /// The signed-in Big Fish account owns none of the games.
     case bigFishNoGamesOwned
+    /// The only ones of the games it owns are the Mac versions Big Fish
+    /// used to sell, which its Game Manager for Windows can't install.
+    case bigFishOnlyMacVersions
     /// The signed-in Big Fish account doesn't own the game.
     case bigFishGameNotOwned(title: String)
     /// The Game Manager couldn't download the game.
@@ -248,7 +252,10 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
         case .steamGameNotOwned(let title):
             return String(localized: "Your Steam account doesn't own \(title)")
         case .steamNoGamesOwned:
-            return String(localized: "Your Steam account doesn't own any of the Nancy Drew games on Steam")
+            return String(localized: """
+                The Steam account you signed in to doesn't own any of the Nancy Drew games on Steam. \
+                If your games are on another account, choose Sign Out of Steam from the Second Chance menu, then try again.
+                """)
         case .steamSignInRequired:
             // Only a headless build (sc) says this, so it needn't be plain.
             return "Steam needs you to sign in, which a headless build can't do. Build once from the app to sign in."
@@ -295,6 +302,10 @@ enum WrappBuildError: LocalizedError, Equatable, ReportTaggedError {
             return String(localized: "Big Fish's Game Manager closed unexpectedly. Try again.")
         case .bigFishNoGamesOwned:
             return String(localized: "Your Big Fish Games account doesn't have any of the Nancy Drew games that Second Chance can install.")
+        case .bigFishOnlyMacVersions:
+            return String(localized: """
+                The Nancy Drew games on your Big Fish Games account are the Mac versions, and Second Chance can only install the Windows versions.
+                """)
         case .bigFishGameNotOwned(let title):
             return String(localized: "Your Big Fish Games account doesn't have \(title).")
         case .bigFishDownloadFailed:
@@ -462,7 +473,22 @@ extension WrappBuildError {
         case .engineUnavailable(let failure): failure.reportTags
         case .engineFileBlocked(let refusal): refusal.reportTags
         case .discImage(let error): error.reportTags
+        case .steamNoGamesOwned(let apps): ["steam_apps": Self.roughCount(apps)]
         default: [:]
+        }
+    }
+}
+
+extension WrappBuildError {
+    /// About how many, for a report: enough to tell an account with no
+    /// licences to speak of, perhaps not all here yet, from one with a
+    /// library that has none of the games.
+    nonisolated static func roughCount(_ count: Int) -> String {
+        switch count {
+        case ..<1: "0"
+        case ..<10: "1-9"
+        case ..<100: "10-99"
+        default: "100+"
         }
     }
 }

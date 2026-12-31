@@ -199,6 +199,9 @@ final class SteamWrappBuilder: WrappBuildStrategy {
     /// in or asked for credentials, before it counts as stuck
     /// (`SteamSignInWatch.quietLimit`).
     private let signInQuietLimit: TimeInterval
+    /// How long the account's licences are read again for when the game
+    /// wanted isn't among them (`ownedGames`).
+    private let licenceRecheck: TimeInterval
     let bus: EventBus<AppEvent>
     private nonisolated let logger = Logger(label: "au.gare.callum.second-chance.SecondChance.SteamWrappBuilder")
 
@@ -228,6 +231,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
         downloadStallLimit: TimeInterval = 30 * 60,
         steamExitedChecks: Int = 8,
         signInQuietLimit: TimeInterval = SteamSignInWatch.quietLimit,
+        licenceRecheck: TimeInterval = 15,
         bus: EventBus<AppEvent> = .app
     ) {
         self.signInPollInterval = signInPollInterval
@@ -237,6 +241,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
         self.downloadStallLimit = downloadStallLimit
         self.steamExitedChecks = steamExitedChecks
         self.signInQuietLimit = signInQuietLimit
+        self.licenceRecheck = licenceRecheck
         self.helper = helper
         self.installerRunner = installerRunner
         self.gameInfoProvider = gameInfoProvider
@@ -422,8 +427,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
             await bus.publishWrappBuild(.instructions(nil))
 
             await bus.publishWrappBuild(.progress(.installingGame(substep: String(localized: "Checking which games your Steam account owns"))))
-            let owned = try await client.ownedAppIDs(timeout: 120)
-            let ownedGames = gameInfoProvider.allGames().filter { $0.isOnSteam && $0.steamAppID.map(owned.contains) == true }
+            let (owned, ownedGames) = try await ownedGames(client, wanting: preselected)
             logger.notice("The Steam account owns \(ownedGames.count) of the games: \(ownedGames.map(\.id).joined(separator: ", "))")
             await bus.publishWrappBuild(.steamGamesOwned(ownedGames))
             let gameInfo: GameInfo
@@ -433,7 +437,7 @@ final class SteamWrappBuilder: WrappBuildStrategy {
                 }
                 gameInfo = preselected
             } else {
-                guard !ownedGames.isEmpty else { throw WrappBuildError.steamNoGamesOwned }
+                guard !ownedGames.isEmpty else { throw WrappBuildError.steamNoGamesOwned(apps: owned.count) }
                 gameInfo = try await input.chooseSteamGame(from: ownedGames)
             }
             await bus.publishWrappBuild(.gameDetected(gameInfo))
@@ -449,6 +453,32 @@ final class SteamWrappBuilder: WrappBuildStrategy {
             }
             throw error
         }
+    }
+
+    /// The apps the account has licences for, and which of them are the
+    /// games. When what's wanted (any of the games, or `preselected`) isn't
+    /// among them, the licences are read again for `licenceRecheck` before
+    /// that's believed, as Steam writes them after it has signed in, and
+    /// nothing in its logs says they're all there.
+    private func ownedGames(_ client: SteamClientDriving, wanting preselected: GameInfo?) async throws -> (apps: Set<Int>, games: [GameInfo]) {
+        func games(_ apps: Set<Int>) -> [GameInfo] {
+            gameInfoProvider.allGames().filter { $0.isOnSteam && $0.steamAppID.map(apps.contains) == true }
+        }
+        func hasWanted(_ games: [GameInfo]) -> Bool {
+            preselected.map { wanted in games.contains { $0.id == wanted.id } } ?? !games.isEmpty
+        }
+        var apps = try await client.ownedAppIDs(timeout: 120)
+        let first = apps.count
+        let deadline = AwakeClock.now().addingTimeInterval(licenceRecheck)
+        while !hasWanted(games(apps)), AwakeClock.now() < deadline {
+            try await Task.sleep(for: installPollInterval)
+            apps = try await client.ownedAppIDs(timeout: 120)
+        }
+        if apps.count != first {
+            logger.notice("Steam's licences were still arriving: \(first) app(s) when first read, \(apps.count) now")
+        }
+        logger.notice("The Steam account has licences for \(apps.count) app(s)")
+        return (apps, games(apps))
     }
 
     // MARK: - For the executor

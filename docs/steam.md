@@ -575,7 +575,11 @@ runs `C:\Program Files (x86)\Steam\steam.exe` in the prefix:
 - **Ownership must be checked first.** Steam says nothing at all about an app
   the account doesn't own — its manifest just sits there. `ownedAppIDs` reads
   the account's licences from `appcache/packageinfo.vdf`, which Steam writes a
-  few seconds after signing in, so it waits for that file.
+  few seconds after signing in, so it waits for that file. When the game
+  wanted isn't in it, the build reads it again for 15 s before believing
+  that (`SteamWrappBuilder.ownedGames`), as nothing says every licence has
+  arrived, and a report of an account with none of the games says roughly how
+  many apps it does have (`steam_apps`).
 - **Steam doesn't say how far its download has got.** The manifest's
   `BytesDownloaded` stays 0 until the download is over.
   `logs/content_log.txt` gives the total size (`update started : download
