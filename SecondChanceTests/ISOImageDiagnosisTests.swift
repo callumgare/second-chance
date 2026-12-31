@@ -108,3 +108,47 @@ struct ISOImageDiagnosisTests {
         }
     }
 }
+
+/// A disc image the person opened themselves, as a double-click in Finder
+/// does: macOS won't attach it a second time (SECOND-CHANCE-15).
+@Suite("Disc image open already")
+@MainActor
+struct OpenDiscImageTests {
+    @Test("It's read where it's mounted, or from a mount of its own, and the person's is never taken away")
+    func usesTheirMount() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("open-image-\(UUID().uuidString)")
+        let files = base.appendingPathComponent("files"), image = base.appendingPathComponent("disc.iso")
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try Data("hello".utf8).write(to: files.appendingPathComponent("setup.txt"))
+        let made = try await Process.output(of: "/usr/bin/hdiutil", [
+            "makehybrid", "-quiet", "-iso", "-joliet", "-default-volume-name", "OPENDISC", "-o", image.path, files.path
+        ])
+        try #require(made.succeeded)
+        // As Finder's own mount on macOS 27; `hdiutil`'s where there's no `diskutil image`.
+        var attach = try await Process.output(of: "/usr/sbin/diskutil", ["image", "attach", image.path])
+        if !attach.succeeded { attach = try await Process.output(of: "/usr/bin/hdiutil", ["attach", image.path]) }
+        try #require(attach.succeeded)
+        let theirs = try #require(await DiskImage.mountPoints(of: image).first)
+
+        let mounter = ISOMounter()
+        let mounted: Result<URL, Error>
+        do { mounted = .success(try await mounter.mount(image)) } catch { mounted = .failure(error) }
+        let readable = try? FileManager.default.contentsOfDirectory(atPath: mounted.get().path)
+        await mounter.unmountAll()
+        let still = await DiskImage.mountPoints(of: image)
+        // This test's own attachment, by its image's unique path.
+        _ = try await DiskImage.detach(theirs.path)
+
+        #expect(throws: Never.self) { try mounted.get() }
+        #expect(readable?.isEmpty == false)
+        #expect(still.contains(theirs))
+    }
+
+    @Test("In use and not mounted is a problem of its own, with what the file is in its tags")
+    func inUse() {
+        let error = DiscImageError.inUse(.init(image: "iso9660", location: "internal"))
+        #expect(error.reportTags == ["image_kind": "iso9660", "image_location": "internal"])
+        #expect(WrappBuildError(error) == .discImage(error))
+    }
+}

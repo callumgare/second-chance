@@ -69,6 +69,9 @@ nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
     case missingTrackFile
     /// No ISO 9660 header: not a copy of a CD at all.
     case notADiscImage(Found)
+    /// Another app has it open, or is still writing it, and it isn't
+    /// mounted (`ISOMounter.alreadyOpen`).
+    case inUse(Found)
     /// It looks whole, but hdiutil turned it down anyway.
     case wontOpen(Refusal)
 
@@ -98,7 +101,7 @@ nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
 
     var reportTags: [String: String] {
         switch self {
-        case .incomplete(let found), .notADiscImage(let found):
+        case .incomplete(let found), .notADiscImage(let found), .inUse(let found):
             return ["image_kind": found.image, "image_location": found.location]
         case .wontOpen(let refusal):
             return ["hdiutil": refusal.hdiutil, "image_kind": refusal.image,
@@ -120,6 +123,11 @@ nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
             return String(localized: "The file that goes with that .cue file isn't in the same folder. Put the two together, then try again.")
         case .notADiscImage:
             return String(localized: "That file isn't a copy of a game disc. Choose the game's disc instead.")
+        case .inUse:
+            return String(localized: """
+                Another app is using that file. If it's still downloading or being copied, wait for that to finish. \
+                Otherwise quit the app that has it open, then try again.
+                """)
         case .wontOpen:
             return String(localized: "Your Mac couldn't open that file. If you downloaded it, try downloading it again.")
         }
@@ -132,7 +140,8 @@ nonisolated enum DiscImageError: LocalizedError, Equatable, ReportTaggedError {
 /// unmounting happen — typically mount up front, `unmountAll()` on both the
 /// success and error paths of the enclosing build flow.
 ///
-/// Every mount is this mounter's own, never one already there: a plain
+/// Every mount is this mounter's own, never one already there (but for an
+/// image macOS won't attach twice: `alreadyOpen`): a plain
 /// `hdiutil attach` of an image that's attached hands back that attachment,
 /// so two builds of one disc at once (in two users' logins) shared it,
 /// and the first to finish detached it from under the other. With a shadow
@@ -235,6 +244,10 @@ class ISOMounter {
             var diagnosis = isDMG ? (problem: DiscImageError.wontOpen(.init()), description: Self.describeSize(of: image))
                 : Self.diagnoseImage(at: image)
             try? FileManager.default.removeItem(at: shadow)
+            if Self.hdiutilReason(errorOutput) == "busy" {
+                removeConverted(converted)
+                return try await alreadyOpen(image, chosen: isoPath, errorOutput: errorOutput)
+            }
             if case .wontOpen(var refusal) = diagnosis.problem {
                 // A Mac download can be a hybrid disc's image too, named .dmg.
                 switch await mountISOSide(of: image, original: isoPath, converted: converted) {
@@ -283,6 +296,23 @@ class ISOMounter {
         throw NSError(domain: "ISOMount", code: 3, userInfo: [
             NSLocalizedDescriptionKey: "Failed to find mount point in hdiutil output"
         ])
+    }
+
+    /// An image macOS won't attach again as something has it open. Usually
+    /// that's its own mount, made by opening it in Finder, which macOS 27
+    /// was seen to allow no second of: it's read from there, as a disc in
+    /// the drive is. It isn't this mounter's, so it's never kept track of,
+    /// nor unmounted. With none, another app has hold of the file.
+    /// `chosen` is what the person chose, a cue sheet whose image it is.
+    private func alreadyOpen(_ image: URL, chosen: URL, errorOutput: String) async throws -> URL {
+        for mountPoint in await DiskImage.mountPoints(of: image)
+            where (try? FileManager.default.contentsOfDirectory(atPath: mountPoint.path)) != nil {
+            logger.notice("\(image.lastPathComponent) is open already (\(errorOutput)): using it where it's mounted, \(mountPoint.path)")
+            VolumeKinds.note(chosen)
+            return mountPoint
+        }
+        logger.error("hdiutil couldn't attach \(image.path): \(errorOutput) — something else has it open, and it isn't mounted")
+        throw DiscImageError.inUse(Self.found(image: image, original: chosen, converted: nil))
     }
 
     /// The image file attached for `image`, once mounted: the ISO a raw

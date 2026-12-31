@@ -56,6 +56,12 @@ struct DiskImageTests {
         let stuck = DiskImage.stuck(attachments, helper: { helpers[$0] }, known: { $0.hasPrefix("/dev/disk18") || $0 == "/dev/disk19" })
         #expect(stuck == [.orphanedMount(attachments[0]), .lostDisk(attachments[1])])
         #expect(DiskImage.attachments(infoPlist: Data("not a plist".utf8)).isEmpty)
+        // Where an image is mounted, by whoever attached it; nothing for one that isn't.
+        for attachment in attachments {
+            #expect(DiskImage.mountPoints(of: URL(fileURLWithPath: attachment.image), attachments).map(\.path)
+                == attachments.filter { $0.image == attachment.image }.flatMap(\.mountPoints))
+        }
+        #expect(DiskImage.mountPoints(of: URL(fileURLWithPath: "/nowhere/disc.iso"), attachments).isEmpty)
 
         // What an administrator is told to run, in the error an attach fails with.
         #expect(stuck[0].command == "sudo umount -f '/tmp/orphan'")

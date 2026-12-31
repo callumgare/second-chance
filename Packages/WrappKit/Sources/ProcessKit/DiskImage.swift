@@ -183,6 +183,22 @@ nonisolated public enum DiskImage {
         }
     }
 
+    /// Where `image` is mounted now, whoever attached it: a disc image
+    /// someone opened in Finder, which can't be attached a second time.
+    /// Empty when it isn't, or when that can't be told.
+    public static func mountPoints(of image: URL) async -> [URL] {
+        guard let info = try? await Process.output(of: "/usr/bin/hdiutil", ["info", "-plist"]), info.succeeded else { return [] }
+        return mountPoints(of: image, attachments(infoPlist: Data(info.output.utf8)))
+    }
+
+    static func mountPoints(of image: URL, _ attachments: [Attachment]) -> [URL] {
+        let wanted = image.resolvingSymlinksInPath().path
+        return attachments
+            .filter { URL(fileURLWithPath: $0.image).resolvingSymlinksInPath().path == wanted }
+            .flatMap(\.mountPoints)
+            .map { URL(fileURLWithPath: $0) }
+    }
+
     /// Run `hdiutil detach <target> <options>` (a device or a mount point).
     public static func detach(_ target: String, options: [String] = ["-quiet"]) async throws -> ProcessOutput {
         try await Process.output(of: "/usr/bin/hdiutil", ["detach", target] + options)
