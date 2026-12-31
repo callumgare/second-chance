@@ -54,6 +54,15 @@ as games the test accounts don't own, and 13 not run as their installers
 weren't on that Mac. It ran on a test build of Wine with the same patches as
 build 9. Three runs in a row on the published build were to follow.
 
+_Added after implementation, 2027-01-01 (Claude, for Callum Gare), to record
+how that went:_ three full runs in a row on the published build passed with no
+failures, each with 91 passed, 50 skipped and 8 programs with no installer.
+They took between 2 h 10 min and 2 h 35 min. Two programs that need otvdm,
+I SPY Spooky Mansion and The Lost Mind of Dr. Brain, were left out, as its
+download had gone. An earlier try, started with 23 GB free, was stopped when
+the disk filled: each slot's build gate counts the Mac's free space as its
+own.
+
 Two early answers were wrong and came out again. The Big Fish trials were
 first put down to another account running the Game Manager, and the tests
 made to take turns (`3f0db4e3`, gone in `901d91ea`): several at once only
