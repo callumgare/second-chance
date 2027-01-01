@@ -66,7 +66,8 @@ Pull request 1636 to otvdm (palette shadow: an 8-bit copy of the screen
 recoloured by palette changes, screen reads from it, `WM_PALETTECHANGED`,
 and an optional windowed mode) was written for this disc. otvdm's own CI
 (AppVeyor) built it merged on master (`otvdm-master-2714.zip`), and the
-Wrappfile fetches that build by its hash. It was read before it was run
+Wrappfile fetches that build by its hash, from a copy in wine-mac-builds'
+registry since 2027-01-01, as AppVeyor had deleted its own. It was read before it was run
 (2026-12-09): `gdi` and `user` only, no file, registry, network or process
 calls. With it the title, the intro and the lab draw in full and the puzzles
 draw. A release of otvdm with the pull request merged would let the pinned

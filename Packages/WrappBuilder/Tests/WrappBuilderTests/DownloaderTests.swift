@@ -88,6 +88,20 @@ struct DownloaderTests {
         #expect(StubProtocol.requests.withLock { $0.count } == 1)
     }
 
+    @Test("GitHub's package registry gets its anonymous sign-in, unless the request brings its own, and no other site does")
+    func registrySignIn() async throws {
+        let registry = "https://ghcr.io/v2/someone/package/blobs/sha256:\(sha)"
+        let (downloader, cache) = try downloader([registry: [.init(status: 200, body: game)]])
+        defer { try? FileManager.default.removeItem(at: cache) }
+        let urls = [URL(string: "https://maker.example/game.exe")!, URL(string: registry)!]
+        let request = DownloadRequest(urls: urls, sha256: sha)
+        #expect(try await downloader.fetch(request).from?.host == "ghcr.io")
+        #expect(StubProtocol.requests.withLock { $0.map { $0.value(forHTTPHeaderField: "Authorization") } } == [nil, "Bearer QQ=="])
+
+        let own = DownloadRequest(urls: urls, sha256: sha, headers: ["authorization": "Bearer mine"])
+        #expect(own.headers(for: urls[1]) == ["authorization": "Bearer mine"])
+    }
+
     @Test("When no URL has it, every one is reported")
     func unavailable() async throws {
         let (downloader, cache) = try downloader([:])

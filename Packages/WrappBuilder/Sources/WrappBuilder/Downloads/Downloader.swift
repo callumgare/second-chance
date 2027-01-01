@@ -18,8 +18,8 @@ public nonisolated struct DownloadRequest: Sendable, Equatable {
     public let urls: [URL]
     public let sha256: String
     public let size: Int64?
-    /// Headers every request sends: what a registry asks of anyone, such as
-    /// GitHub's package registry's anonymous `Authorization: Bearer QQ==`.
+    /// Headers every request sends. GitHub's package registry's anonymous
+    /// sign-in needn't be one: `headers(for:)` adds it.
     public let headers: [String: String]
 
     public init(urls: [URL], sha256: String, size: Int64? = nil, headers: [String: String] = [:]) {
@@ -27,6 +27,15 @@ public nonisolated struct DownloadRequest: Sendable, Equatable {
         self.sha256 = sha256.lowercased()
         self.size = size
         self.headers = headers
+    }
+
+    /// What a request to `url` sends: `headers`, and for GitHub's package
+    /// registry its anonymous sign-in, as it answers 401 without one even for
+    /// a public file, and a Wrappfile's fetch mount has nowhere to say it.
+    func headers(for url: URL) -> [String: String] {
+        guard url.scheme == "https", url.host?.lowercased() == "ghcr.io",
+              !headers.keys.contains(where: { $0.lowercased() == "authorization" }) else { return headers }
+        return headers.merging(["Authorization": "Bearer QQ=="]) { given, _ in given }
     }
 
     /// The input's request, from its manifest fields.
@@ -218,7 +227,7 @@ public nonisolated final class Downloader: Sendable {
             var have = Int64((try? files.attributesOfItem(atPath: partial.path)[.size] as? NSNumber)?.int64Value ?? 0)
             var urlRequest = URLRequest(url: url)
             urlRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-            for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+            for (name, value) in request.headers(for: url) { urlRequest.setValue(value, forHTTPHeaderField: name) }
             if have > 0 { urlRequest.setValue("bytes=\(have)-", forHTTPHeaderField: "Range") }
             let (bytes, response) = try await session.bytes(for: urlRequest)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 200

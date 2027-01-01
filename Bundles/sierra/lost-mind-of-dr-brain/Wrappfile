@@ -54,12 +54,13 @@ APP --icon=/Resources/lost-mind-of-dr-brain.icns
 # game to repaint on every palette step, and this game only erases there, so
 # its scenes stay black but for what animates (otvdm issue #1114). The build
 # is otvdm's own CI's (AppVeyor) of the PR merged on master, pinned by its
-# hash; a release of otvdm with the PR merged would let it go. Started as
+# hash, and kept in wine-mac-builds' registry, as AppVeyor deletes its builds;
+# a release of otvdm with the PR merged would let it go. Started as
 # otvdmw.exe (otvdm.exe opens a console window), at C:\otvdm. Its 16-bit DLLs
 # must be native (for the whole prefix, which holds only this program), or
 # Wine's own builtin ones shadow them and krnl386.exe16 fails to load.
 FUNCTION otvdm
-  RUN --mount=type=fetch,url=https://ci.appveyor.com/api/buildjobs/1ckohcwdmvtw32e6/artifacts/otvdm-master-2714.zip,sha256=f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,target=/otvdm.zip \
+  RUN --mount=type=fetch,url=https://ghcr.io/v2/callumgare/wine-mac-builds/otvdm/blobs/sha256:f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,sha256=f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,target=/otvdm.zip \
       d=SharedSupport/prefix/drive_c/otvdm; mkdir -p "$$d" && unzip -q otvdm.zip -d "$$TMPDIR/o" && \
       cp -R "$$TMPDIR/o/otvdm-master-2714/." "$$d/"
   WINE.REGISTRY --set "HKEY_CURRENT_USER\Software\Wine\DllOverrides:avifile.dll16" native

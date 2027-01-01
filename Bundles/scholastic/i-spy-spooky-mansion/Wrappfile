@@ -31,7 +31,7 @@ LAUNCH --mount=type=store,source=saves,target="${const.install-dir}/Saved Games/
     --wine.graphics=unknown --wine.display-mode=640x480x8 "${const.install-dir}/_Spooky.exe"
 
 FUNCTION otvdm
-  RUN --mount=type=fetch,url=https://ci.appveyor.com/api/buildjobs/1ckohcwdmvtw32e6/artifacts/otvdm-master-2714.zip,sha256=f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,target=/otvdm.zip \
+  RUN --mount=type=fetch,url=https://ghcr.io/v2/callumgare/wine-mac-builds/otvdm/blobs/sha256:f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,sha256=f56c6207901fbc9695bd144ca6c46ae7ff4f52d0d617ce61929b23df4c9e9ff7,target=/otvdm.zip \
       d=SharedSupport/prefix/drive_c/otvdm; mkdir -p "$$d" && unzip -q otvdm.zip -d "$$TMPDIR/o" && \
       cp -R "$$TMPDIR/o/otvdm-master-2714/." "$$d/"
   RUN --mount=type=bind,source=otvdm/dll-overrides.reg,target=C:/otvdm-dll-overrides.reg \

@@ -1080,6 +1080,9 @@ a CD drive, and needs more of otvdm than its release has:
   (otvdm issue 1114). Pull request 1636 to otvdm, an 8-bit palette shadow
   with the screen read back from it, fixes it; the bundle uses otvdm's own
   CI build of the pull request, pinned by its hash, until a release has it.
+  AppVeyor deletes its builds after a while, so the zip is kept, with the
+  source it was built from (winevdm commit `5b9081d8`), in the
+  `wine-mac-builds` package registry as `otvdm`.
   The same change adds `WindowedFullscreen=1`, which turns the program's
   borderless 640x480 popup into a titled window of that size, which the
   window host can take into a Space and scale.
