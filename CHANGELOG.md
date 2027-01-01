@@ -2,6 +2,55 @@
 
 All notable changes to Second Chance.
 
+## 2.4.0 — 2027-01-01
+
+### New
+
+- Add the Russian version of Curse of Blackmoor Manor. Discs in other languages are now recognised more often too.
+
+### Improved
+
+- Show clearer messages when something goes wrong with a disc. If the Mac stops being able to read a disc, Second Chance now says to clean it and check the drive's cable.
+- Say when a Steam account has none of the games. It checks again for a short while first, and explains how to use another account.
+- Say when a Big Fish account's games are the Mac versions, instead of saying it has none.
+- Say when an antivirus app may be blocking a file, instead of only telling you to try again.
+- Offer to reopen Second Chance if it was moved or deleted while it was open. Before, every attempt to add a game failed until you reopened it.
+- Show that Steam is still starting while its interface loads, instead of saying the launch may have failed.
+
+### Fixed
+
+- Fix games freezing on a busy Mac. Your game's app now runs in a way that stops these freezes, and every game uses an updated version of the software that runs it.
+- Fix ScummVM games never opening a window on some Macs. They now start without waiting for the Mac's voices.
+- Fix Steam getting stuck on "Starting Steam" for good in some cases. Second Chance now spots the stuck part and restarts it so you can sign in.
+- Fix Steam installs failing when Steam briefly lost its connection. Second Chance now waits for it to reconnect.
+- Fix Big Fish games failing to start or to be added on slow or busy Macs. They are given as much time as they need, and trials are no longer restarted behind your back.
+- Fix some Big Fish games failing to download after being bought, and builds waiting for hours when Big Fish couldn't activate a game. These now finish or stop with a clear failure.
+- Fix fullscreen games minimising themselves and staying stuck when another app's panel, such as Spotlight, briefly took focus.
+- Fix discs that are already open on the Mac failing to be read.
+- Fix a wrong or empty disc 2 being kept, which made every later try fail the same way. You are now asked for disc 2 again.
+- Fix the Mac going to sleep while a game is being added, which could make the build fail.
+- Fix a game being blamed for quitting unexpectedly when another program, such as Steam's, crashed in the background.
+- Fix disc reading hanging on a busy Mac while several games were being added.
+- Fix a wrong message saying a sample program was keeping the Mac busy when a game was slow to start.
+
+<details>
+<summary>Behind the scenes</summary>
+
+- Parallel integration runs were made reliable and three clean runs in a row were recorded. The fixes covered pipe memory use (Wine output now uses socket pairs, ps listings close their pipes), the disk service's hung probes (images are unmounted before detaching, and the attach limit and retries were removed), and ps stalls (processes are listed one by one while the kernel holds ps up, and no new ps starts meanwhile).
+- The wrapp is now a universal binary that runs natively, and only Wine runs under Rosetta. This stops Rosetta freezing every thread on a busy Mac. The in-process helpers now look up the program's image instead of assuming the first loaded one.
+- Every program now runs on Wine 11.23 build 9, which has the fixes for Rosetta thread freezes, Steam's web helper deadlock and a crashed macOS thread leaving a program hung.
+- Steam's web helper deadlock (a thread suspended inside dyld while another holds Wine's virtual_mutex) is detected by two samples 5 s apart, and the helper is ended so steam.exe starts a new one. Diagnostics bundles also now check every sample for this lock cycle (WineLockCycle) and tag reports with wine_lock_cycle.
+- Big Fish work: the launch clock creeps only while the DRM runs, counts the service's long timers, never steps back, and is armed in builds too. The Game Manager's DevTools port never uses 65535 (Chromium opens no DevTools there). Play is pressed only once the Game Manager has found its game service. The page's evaluations now time out on their own and one reader hands answers to each waiting evaluation. Builds wait for the hardware ID before downloading a bought game, and Game Manager samples are kept when its page stops answering.
+- Reporting improvements: every report carries a trail of the run's last 50 steps in fixed words, build questions and answers are logged and tagged as last_question, wrapps' reports include source, edition and bundle version, failed downloads name the reason for each URL, skipped patches say how they failed, and disc reports say what the disc is on and whether its volume went.
+- WrappPuppeteer: it waits for a program as long as the launch shows progress (up to 40 minutes) instead of a fixed 15 minutes, asks a game's helper hello until it answers, and gets Vision text recognition ready before launch. Reads run in a fresh process once Vision fails, with a 180 s limit. A failed run samples the wrapp and game and asks for a diagnostics bundle before force quitting. A frozen wrapp fails the test with stacks rather than being relaunched.
+- The key notation gained :hold=<n>frames, so keys can be held for a number of the program's frames. Iji's quit keys use it so they work on a busy Mac.
+- Headless builds that were stopped now kill their Wine and remove their temporary wrapp, and the next start ends the Wine left behind by any build that was killed or crashed. The app ignores SIGPIPE so this cleanup is no longer cut short.
+- Fixed smaller issues: wrapp frame clock files are removed when a game ends, a child's output is read until end-of-file, late puppet replies can't kill the wrapp, engine downloads fetch the newest released version, and the unit test for disc image years now uses UTC.
+- run-in: sharded runs are followed again after Screen Slots restarts, stopping one starts none of its other runs, Steam games can be kept to one named slot, and wrapps built from Big Fish or Steam get what they need in the slot. Big Fish tests are no longer limited to one Mac account at a time, and the load gate lets a game be tested after a minute instead of holding it back.
+- Documentation: notes on why Armadillo's decryption is slow under Rosetta, corrected notes on why Big Fish trials fail, the removed --on flag and screen lease dropped from the docs, and a record of the web helper deadlock's fix.
+
+</details>
+
 ## 2.3.0 — 2026-12-11
 
 ### New
